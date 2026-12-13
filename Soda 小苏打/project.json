@@ -1,0 +1,8 @@
+{
+  "icon" : {
+    "symbol" : "newspaper.fill",
+    "tint" : "red"
+  },
+  "name" : "Soda 小苏打",
+  "template" : "blank"
+}

@@ -1,0 +1,380 @@
+import SwiftUI
+import SwiftData
+
+// MARK: - 客户簿
+
+struct CustomersView: View {
+    /// 从侧边栏整屏打开时走页眉制（App 自己的大标题 + 加客户 + 关闭）
+    var asPage: Bool = false
+
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+
+    @Query(sort: [SortDescriptor(\Customer.createdAt)])
+    private var customers: [Customer]
+
+    @State private var showingAdd = false
+    @State private var pendingDelete: Customer?
+    @State private var confirmingDelete = false
+
+    private var totalDebt: Double {
+        customers.reduce(0) { $0 + $1.debt }
+    }
+
+    private var overdueCount: Int {
+        customers.reduce(0) { partial, customer in
+            partial + customer.outstanding.filter { $0.overdueDays != nil }.count
+        }
+    }
+
+    var body: some View {
+        List {
+                if customers.isEmpty {
+                    // 一户都没记：一张空状态卡（图标 + 一句话 + 一个动作），和今天页同一个语气
+                    Section {
+                        EmptyStateView(
+                            icon: "person.2",
+                            title: "客户簿还空着",
+                            message: "把常来的几位记下来，对账时不用翻聊天记录。"
+                        ) {
+                            Button("记下第一位客户") { showingAdd = true }
+                                .buttonStyle(InkSolidButtonStyle())
+                        }
+                        .cardRow()
+                    }
+                }
+
+                if !customers.isEmpty {
+                    Section {
+                        LabeledContent("待收合计") {
+                            AmountText(value: totalDebt)
+                        }
+                        .cardRow(top: true, bottom: overdueCount == 0)
+                        if overdueCount > 0 {
+                            LabeledContent("逾期") {
+                                Text("\(overdueCount) 笔")
+                                    .monospacedDigit()
+                            }
+                            .cardRow(bottom: true)
+                        }
+                    }
+
+                    Section {
+                        ForEach(Array(customers.enumerated()), id: \.element.id) { index, customer in
+                            NavigationLink {
+                                CustomerDetailView(customer: customer)
+                            } label: {
+                                customerRow(customer)
+                            }
+                            .cardRow(top: index == 0, bottom: index == customers.count - 1)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                Button("删除户头", systemImage: "trash", role: .destructive) {
+                                    // 先问一句：删户头不删账，账会转成散客
+                                    pendingDelete = customer
+                                    confirmingDelete = true
+                                }
+                            }
+                        }
+                    } header: {
+                        // 和全 App 其他分组同一套分组标题（系统分组标题在玻璃卡上字重不对）
+                        Text("常来常往").pinnedHeader()
+                    }
+                }
+            }
+            .listStyle(.inset)
+            .listSectionSpacing(Radius.gap)
+            .paperBackground()
+            .navigationTitle(asPage ? "" : "客户")
+            // 四个 Tab 页自己画标题、收了系统导航栏；这一页是推入的，得把导航栏要回来
+            .toolbar(asPage ? .hidden : .visible, for: .navigationBar)
+            // 从侧边栏整屏打开：壁纸一通到底，页眉用 App 自己的
+            .pageChrome("客户", enabled: asPage) {
+                PageActionButton(icon: "person.badge.plus", label: "加客户") {
+                    showingAdd = true
+                }
+                PageCloseButton(label: "关闭客户簿") { dismiss() }
+            }
+            .toolbar {
+                if !asPage {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            showingAdd = true
+                        } label: {
+                            RoundIconLabel(icon: "person.badge.plus")
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("加客户")
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                }
+            }
+            .sheet(isPresented: $showingAdd) {
+                AddCustomerView()
+            }
+            .confirmationDialog(
+                "删除这个户头？",
+                isPresented: $confirmingDelete,
+                titleVisibility: .visible,
+                presenting: pendingDelete
+            ) { customer in
+                Button("删掉户头", role: .destructive) { delete(customer) }
+                Button("算了", role: .cancel) { pendingDelete = nil }
+            } message: { customer in
+                Text(deleteMessage(for: customer))
+            }
+    }
+
+    /// 删客户只删户头：名下的账全都保留，只是不再挂在谁名下
+    private func deleteMessage(for customer: Customer) -> String {
+        let rows = customer.entries
+        guard !rows.isEmpty else {
+            return "「\(customer.nameLine)」名下没有账目，删掉就没了。"
+        }
+        let unsettled = rows.filter { !$0.isExpense && !$0.isSettled }.count
+        var line = "名下的 \(rows.count) 笔账会保留，转成散客，不跟着删。"
+        if unsettled > 0 {
+            line += "其中 \(unsettled) 笔还没收到钱，转到散客后仍在待收里。"
+        }
+        return line
+    }
+
+    private func delete(_ customer: Customer) {
+        // 先把账目从户头下摘下来（删关系不删账），再删户头
+        Feedback.play(.deleted)
+        let rows = customer.entries
+        rows.forEach { $0.customer = nil }
+        context.delete(customer)
+        SaveHelper.save(context, "删除户头")
+        pendingDelete = nil
+    }
+
+    /// 一行只占两行：店名一行（超长截断），逾期挂在名字下面的橙胶囊里，
+    /// 地址 + 结算约定跟在一行灰色小字里
+    private func customerRow(_ customer: Customer) -> some View {
+        var parts: [String] = []
+        if let address = customer.addressLine, !address.isEmpty { parts.append(address) }
+        parts.append(customer.term.isEmpty ? "未约定结算" : customer.term)
+
+        let subtitle = parts.joined(separator: " · ")
+        let debt = customer.debt
+        let status = customer.worstOverdueDays.map { StatusDescriptor.overdue(days: $0) }
+
+        return NameLineRow(
+            title: customer.nameLine,
+            subtitle: subtitle,
+            amount: debt > 0 ? debt : nil,
+            trailingText: debt > 0 ? nil : "已结清",
+            status: status
+        )
+        .accessibilityLabel(
+            "\(customer.nameLine)，\(debt > 0 ? "还欠 " + Money.text(debt) : "已结清")"
+                + (status.map { "，\($0.spoken)" } ?? "")
+                + "，\(subtitle)"
+        )
+    }
+}
+
+// MARK: - 一户的账
+
+struct CustomerDetailView: View {
+    @Environment(\.modelContext) private var context
+
+    @Bindable var customer: Customer
+
+    @State private var draft: EntryDraft?
+    /// 删掉的往来：4.5 秒内抽得回来
+    @State private var undo: UndoBanner?
+
+    private var sortedEntries: [LedgerEntry] {
+        customer.entries.sorted { $0.date > $1.date }
+    }
+
+    private var dealTotal: Double {
+        customer.entries
+            .filter { !$0.isExpense }
+            .reduce(0) { $0 + $1.amount }
+    }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+        List {
+            Section {
+                // 客户卡：四个动作，点「排配送」原地形变成排期器（第 24 轮）
+                CustomerActionCard(
+                    customer: customer,
+                    onRecord: { draft = EntryDraft(customer: customer) },
+                    onLedger: {
+                        withAnimation(Motion.spring) {
+                            proxy.scrollTo("ledger", anchor: .top)
+                        }
+                    }
+                )
+                .cardRow(strong: true)
+            }
+
+            if sortedEntries.isEmpty {
+                Section {
+                    EmptyStateView(
+                        icon: "book",
+                        title: "这一页还空着",
+                        message: "记上第一笔，欠款就会开始累计。"
+                    ) {
+                        Button("给他记一笔") { draft = EntryDraft(customer: customer) }
+                            .buttonStyle(InkSolidButtonStyle())
+                    }
+                    .cardRow()
+                }
+            } else {
+                Section {
+                    ForEach(Array(sortedEntries.enumerated()), id: \.element.id) { index, entry in
+                        entryRow(entry)
+                            .cardRow(top: index == 0, bottom: index == sortedEntries.count - 1)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button("删除", systemImage: "trash", role: .destructive) {
+                                    deleteEntry(entry)
+                                }
+                            }
+                            .swipeActions(edge: .leading) {
+                                if !entry.isExpense && !entry.isSettled {
+                                    Button("标记已收", systemImage: "checkmark") {
+                                        Haptics.success()
+                                        entry.isSettled = true
+                                        if !SaveHelper.save(context, "标记已收") {
+                                            entry.isSettled = false
+                                        }
+                                    }
+                                    .tint(Brand.color)
+                                }
+                            }
+                    }
+                } header: {
+                    // 和其他分组同一套分组标题（系统分组标题在玻璃卡上字重对不上）
+                    Text("往来").pinnedHeader()
+                        .id("ledger")
+                }
+
+                Section {
+                    LabeledContent("累计成交") {
+                        AmountText(value: dealTotal, weight: .semibold)
+                    }
+                    .cardRow()
+                }
+            }
+        }
+        .listStyle(.inset)
+        .listSectionSpacing(Radius.gap)
+        .paperBackground()
+        .undoInset($undo)
+        .navigationTitle(customer.name)
+        .navigationBarTitleDisplayMode(.inline)
+        // 从「今天」或客户簿推入：上层收起了导航栏，这里要把返回按钮要回来
+        .toolbar(.visible, for: .navigationBar)
+        .sheet(item: $draft) { item in
+            AddEntryView(draft: item)
+        }
+        }
+    }
+
+    private func entryRow(_ entry: LedgerEntry) -> some View {
+        // 待收/逾期交给胶囊说；支出没胶囊，在这写「支出」
+        let detail = "\(entry.date.shortDay) · \(entry.category)" + (entry.isExpense ? " · 支出" : "")
+
+        return Button {
+            // 点一行就改这一笔：金额、日期、收没收到都能在这里改
+            draft = EntryDraft(entry: entry)
+        } label: {
+            LedgerRowView(
+                title: entry.displayTitle,
+                detail: detail,
+                status: StatusDescriptor.entry(entry),
+                amount: entry.amount,
+                isExpense: entry.isExpense
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("点开可以改这一笔")
+    }
+
+    private func deleteEntry(_ entry: LedgerEntry) {
+        Feedback.play(.deleted)
+        let snapshot = entry.snapshot
+        withAnimation(Motion.rows(false)) { context.delete(entry) }
+        SaveHelper.save(context, "删除这一笔")
+        withAnimation(Motion.slide(false)) {
+            undo = UndoBanner(message: "已删除这一笔") {
+                snapshot.restore(in: context)
+            }
+        }
+    }
+}
+
+// MARK: - 新建客户
+
+struct AddCustomerView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
+
+    @State private var name = ""
+    @State private var term = ""
+    @State private var phone = ""
+    @FocusState private var nameFocused: Bool
+
+    private var canSave: Bool {
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("例如：南桥老街 王家阿婆小卖部", text: $name, axis: .vertical)
+                        .lineLimit(1...3)
+                        .focused($nameFocused)
+                    VoiceFill(text: $name, buttonTitle: "语音说出客户名")
+
+                    Text(canSave
+                         ? "名字可以写长一点，地址和店名一起记，找起来更方便。"
+                         : "名字是必填的。地址和店名一起记，找起来更方便。")
+                        .formNote()
+                } header: {
+                    Text("户头")
+                }
+
+                Section("结算约定") {
+                    TextField("例如：半月结、月结、现结", text: $term)
+
+                    TextField("电话（客户卡上直接拨）", text: $phone)
+                        .keyboardType(.phonePad)
+                        .monospacedDigit()
+                }
+            }
+            // 和别的编辑页一样垫壁纸，不再是系统分组灰底
+            .paperBackground()
+            .tint(.primary)
+            .navigationTitle("新客户")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("记上") { save() }
+                        .disabled(!canSave)
+                }
+            }
+            .onAppear { nameFocused = true }
+        }
+    }
+
+    private func save() {
+        let customer = Customer(
+            name: name.trimmingCharacters(in: .whitespacesAndNewlines),
+            term: term.trimmingCharacters(in: .whitespacesAndNewlines),
+            phone: phone.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+        context.insert(customer)
+        guard SaveHelper.save(context, "这位客户") else { return }
+        Haptics.success()
+        dismiss()
+    }
+}

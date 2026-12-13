@@ -1,0 +1,692 @@
+import SwiftUI
+import SwiftData
+
+// MARK: - 一行配送
+
+/// 列表里的一单：谁、状态、点了什么、地址、电话；已送达的带上反馈。
+/// 状态胶囊单独占一行、紧贴在名字下面：扫读时先看到「待送还是已送达」，再看货品和地址。
+/// 已送达整行降为次要灰，金额也灰掉（绿只留在对勾和胶囊上）。
+struct DeliveryRow: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.openURL) private var openURL
+
+    let delivery: Delivery
+    /// 点整行去编辑；地址和电话自己吃掉点击，不会顺带把编辑页开出来
+    var onEdit: (() -> Void)? = nil
+
+    /// 超大字号下横排会把地址和电话都挤成碎片，让每行自己换行
+    private var stacks: Bool { typeSize.isAccessibilitySize }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            header
+
+            detailLine
+
+            contactRow
+        }
+        .padding(.vertical, 2)
+        .contentShape(Rectangle())
+        .onTapGesture { onEdit?() }
+        // 送达那一刻：对勾、金额变灰、胶囊换绿，一起走同一个弹簧
+        .animation(Motion.pill(reduceMotion), value: delivery.isDone)
+        // VoiceOver：整行当一个元素一次读完（名字、状态、货品、金额），
+        // 地址/电话/编辑改成自定义动作，不会在列表里多出三四个零碎元素
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(delivery.accessibilityLine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("双击改这一单；上下滑动有打开地图和拨打电话")
+        .accessibilityAction { onEdit?() }
+        .accessibilityAction(named: "在地图里打开") {
+            if let mapURL { openURL(mapURL) }
+        }
+        .accessibilityAction(named: "拨打电话") {
+            if let dialURL { openURL(dialURL) }
+        }
+    }
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    // MARK: 抬头：对勾 + 名字 + 金额；状态另起一行
+
+    @ViewBuilder
+    private var header: some View {
+        if stacks {
+            VStack(alignment: .leading, spacing: 6) {
+                nameBlock
+                amountBlock
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                nameBlock
+                Spacer(minLength: 6)
+                amountBlock
+            }
+        }
+    }
+
+    /// 状态行：胶囊 + 一行说明（货品、说好的时间或反馈），整行只占一条。
+    /// 说明挤在胶囊右边、只占一行，配送卡才能在默认字号下压到 110 以内。
+    /// 胶囊统一从 StatusDescriptor 来，和今天页、搜索结果、分组计数同规格。
+    private var detailLine: some View {
+        HStack(spacing: 6) {
+            StatusPill(StatusDescriptor.delivery(delivery))
+
+            if !detailText.isEmpty {
+                Text(detailText)
+                    .font(.caption)
+                    .foregroundStyle(Ink.secondary)
+                    .lineLimit(stacks ? nil : 1)
+                    .truncationMode(.tail)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// 待送：货品 · 说好几点；已送达：货品 · 反馈（不再单起一行，行高省下来）
+    private var detailText: String {
+        var parts: [String] = []
+        if !delivery.items.isEmpty { parts.append(delivery.items) }
+        if delivery.isDone {
+            if !delivery.feedback.isEmpty { parts.append("反馈：" + delivery.feedback) }
+        } else if let scheduleNote {
+            parts.append(scheduleNote)
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// 地址和电话共用一条 44 高的行：地址占剩余宽度（超长截断），电话靠右固定。
+    /// 两边都是墨色 + 图标，不下划线；各是一个独立按钮，命中区都是完整 44。
+    @ViewBuilder
+    private var contactRow: some View {
+        if stacks {
+            VStack(alignment: .leading, spacing: 0) {
+                if !delivery.address.isEmpty { addressButton }
+                if let dialURL { phoneButton(dialURL) }
+            }
+        } else if !delivery.address.isEmpty || dialURL != nil {
+            HStack(spacing: 10) {
+                if !delivery.address.isEmpty { addressButton }
+                if let dialURL { phoneButton(dialURL) }
+            }
+            .frame(height: 44)
+        }
+    }
+
+    private var scheduleNote: String? {
+        guard !delivery.isDone, let expected = delivery.expectedAt else { return nil }
+        let calendar = Calendar.current
+        let day = calendar.isDateInToday(expected) ? "" : expected.dayTitle + " "
+        return "说好 " + day + expected.clockText
+    }
+
+    @ViewBuilder
+    private var nameBlock: some View {
+        HStack(spacing: 5) {
+            if delivery.isDone {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(Brand.color)
+                    .accessibilityHidden(true)
+            }
+
+            Text(delivery.displayName)
+                .font(.body.weight(.semibold))
+                // 已送达：名字也降到次要灰，整行安静下去（粗体保留，层次不塌）
+                .foregroundStyle(delivery.isDone ? Ink.secondary : Color.primary)
+                .lineLimit(stacks ? nil : 1)
+                .truncationMode(.tail)
+        }
+    }
+
+    @ViewBuilder
+    private var amountBlock: some View {
+        if delivery.amount > 0 {
+            // 每行只留一个最强的元素（名字），金额退成中黑中性色，但仍等宽
+            AmountText(value: delivery.amount, font: .subheadline, weight: .medium, muted: true)
+                .fixedSize(horizontal: true, vertical: false)
+        }
+    }
+
+    private var statusTone: StatusTone { delivery.statusTone }
+
+    // MARK: 地址与电话：可点（墨色 + 下划线 + 前置图标，命中区 44）
+
+    private var addressButton: some View {
+        Button {
+            if let mapURL { openURL(mapURL) }
+        } label: {
+            InlineActionLabel(
+                icon: "mappin.and.ellipse",
+                text: delivery.address,
+                muted: delivery.isDone,
+                lineLimit: 1
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(mapURL == nil)
+        .accessibilityLabel("地址" + delivery.address)
+        .accessibilityHint("在地图里打开")
+    }
+
+    private func phoneButton(_ url: URL) -> some View {
+        Button {
+            openURL(url)
+        } label: {
+            InlineActionLabel(
+                icon: "phone",
+                text: delivery.phone,
+                muted: delivery.isDone,
+                lineLimit: 1,
+                flexible: false
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("电话" + delivery.phone)
+        .accessibilityHint("拨打这个号码")
+    }
+
+    private var dialURL: URL? {
+        let digits = delivery.dialNumber
+        guard digits.count >= 3 else { return nil }
+        return URL(string: "tel://" + digits)
+    }
+
+    private var mapURL: URL? {
+        let text = delivery.address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        var comps = URLComponents()
+        comps.scheme = "maps"
+        comps.queryItems = [URLQueryItem(name: "q", value: text)]
+        return comps.url
+    }
+}
+
+// MARK: - 配送列表（今天页点开）
+
+struct DeliveryListView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
+    @Environment(AppShell.self) private var shell: AppShell?
+
+    /// 从侧边栏进来时是页面，从今天页进来时是弹窗（多一个「完成」）
+    var isSheet: Bool = true
+    /// 整屏「页」：页眉用 App 自己的大标题 + 关闭（侧边栏打开时）
+    var asPage: Bool = false
+
+    @Query(sort: [SortDescriptor(\Delivery.createdAt, order: .reverse)])
+    private var deliveries: [Delivery]
+
+    @State private var editing: Delivery?
+    @State private var adding = false
+    /// 删掉的配送单：4.5 秒内抽得回来
+    @State private var undo: UndoBanner?
+    /// 已送达默认只摆最近 30 单，剩下的点一行展开（以前是硬截断，第 31 单起看不到）
+    @State private var showAllFinished = false
+
+    /// 待送：说好先到的排在前面，没写时间的按下单时间
+    private var pending: [Delivery] {
+        deliveries
+            .filter { !$0.isDone }
+            .sorted { ($0.expectedAt ?? $0.orderedAt) < ($1.expectedAt ?? $1.orderedAt) }
+    }
+
+    /// 已送达：最近送的在前
+    private var finished: [Delivery] {
+        deliveries
+            .filter { $0.isDone }
+            .sorted { ($0.deliveredAt ?? .distantPast) > ($1.deliveredAt ?? .distantPast) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if !pending.isEmpty {
+                    Section {
+                        ForEach(Array(pending.enumerated()), id: \.element.id) { index, delivery in
+                            row(delivery)
+                                .cardRow(top: index == 0, bottom: index == pending.count - 1)
+                        }
+                    } header: {
+                        groupHeader("待送", count: pending.count)
+                    }
+                }
+
+                if !finished.isEmpty {
+                    let shown = showAllFinished ? finished : Array(finished.prefix(30))
+
+                    Section {
+                        ForEach(Array(shown.enumerated()), id: \.element.id) { index, delivery in
+                            row(delivery)
+                                .cardRow(
+                                    top: index == 0,
+                                    bottom: index == shown.count - 1 && finished.count == shown.count
+                                )
+                        }
+
+                        if finished.count > shown.count {
+                            Button {
+                                Haptics.tap()
+                                withAnimation(Motion.rows(true)) { showAllFinished = true }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Text("还有 \(finished.count - shown.count) 单 · 全部展开")
+                                    Image(systemName: "chevron.down")
+                                        .font(.caption2.weight(.semibold))
+                                    Spacer(minLength: 0)
+                                }
+                                .font(.subheadline)
+                                .foregroundStyle(Ink.secondary)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .cardRow(bottom: true)
+                        }
+
+                        Text("点一行能补反馈；反馈会留在这一单里。")
+                            .sectionNote()
+                    } header: {
+                        groupHeader("已送达", count: finished.count)
+                    }
+                }
+            }
+            .listStyle(.inset)
+            .listSectionSpacing(Radius.gap)
+            .paperBackground()
+            .undoInset($undo)
+            .navigationTitle(asPage ? "" : "配送列表")
+            .navigationBarTitleDisplayMode(isSheet ? .inline : .large)
+            // 从侧边栏整屏打开：壁纸一通到底，页眉用 App 自己的
+            .pageChrome("配送", enabled: asPage) {
+                PageActionButton(icon: "plus", label: "新增配送") { adding = true }
+                PageCloseButton(label: "关闭配送列表") { dismiss() }
+            }
+            .overlay {
+                if deliveries.isEmpty { empty }
+            }
+            .toolbar {
+                if !isSheet && !asPage {
+                    ToolbarItem(placement: .topBarLeading) { SidebarMenuButton() }
+                }
+                if isSheet {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("完成") { dismiss() }
+                    }
+                }
+                if !asPage {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button {
+                            adding = true
+                        } label: {
+                            RoundIconLabel(icon: "plus")
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("新增配送")
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                }
+            }
+            // 只在侧边栏停靠后收导航栏/底栏，拖拽过程中不改安全区
+            .toolbar(asPage || shell?.sidebarOpen == true ? .hidden : .visible, for: .navigationBar)
+            .sheet(isPresented: $adding) {
+                DeliveryEditorView()
+            }
+            .sheet(item: $editing) { delivery in
+                DeliveryEditorView(delivery: delivery)
+            }
+        }
+    }
+
+    /// 分组标题：标题 + 右侧计数胶囊（「待送」[2 单]），和今天页页眉同一套字号
+    private func groupHeader(_ title: String, count: Int) -> some View {
+        HStack(spacing: 6) {
+            Text(title)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Ink.secondary)
+
+            StatusPill(text: "\(count) 单", tone: .neutral, small: true)
+
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func row(_ delivery: Delivery) -> some View {
+        DeliveryRow(delivery: delivery) {
+            editing = delivery
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: !delivery.isDone) {
+            Button("删除", systemImage: "trash", role: .destructive) {
+                delete(delivery)
+            }
+
+            if !delivery.isDone {
+                Button("送达", systemImage: "checkmark.circle") {
+                    markDelivered(delivery)
+                }
+                .tint(Brand.color)
+            }
+        }
+    }
+
+    private var empty: some View {
+        // 空状态统一走 EmptyStateView（和今天/待办/经营同一套字号与呼吸图标）
+        EmptyStateView(
+            icon: "bicycle",
+            title: "还没有配送单",
+            message: "新单一来，记上电话和地址；送到后标一下，顺手记一句反馈。"
+        ) {
+            Button("记一单") { adding = true }
+                .buttonStyle(InkSolidButtonStyle())
+        }
+    }
+
+    private func markDelivered(_ delivery: Delivery) {
+        Haptics.success()
+        let previous = delivery.deliveredAt
+        delivery.deliveredAt = .now
+        if !SaveHelper.save(context, "标为已送达") {
+            delivery.deliveredAt = previous
+        }
+    }
+
+    private func delete(_ delivery: Delivery) {
+        Feedback.play(.deleted)
+        let snapshot = delivery.snapshot
+        withAnimation(Motion.rows(true)) {
+            context.delete(delivery)
+        }
+        SaveHelper.save(context, "删除配送单")
+        withAnimation(Motion.slide(true)) {
+            undo = UndoBanner(
+                message: "已删除「\(snapshot.guestName.isEmpty ? "这一单" : snapshot.guestName)」"
+            ) {
+                snapshot.restore(in: context)
+            }
+        }
+    }
+}
+
+// MARK: - 新建 / 编辑一单
+
+struct DeliveryEditorView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
+    @Environment(\.openURL) private var openURL
+
+    private let delivery: Delivery?
+
+    @State private var name: String
+    @State private var phone: String
+    @State private var address: String
+    @State private var items: String
+    @State private var amountText: String
+    @State private var orderedAt: Date
+    @State private var hasExpected: Bool
+    @State private var expectedAt: Date
+    @State private var isDone: Bool
+    @State private var deliveredAt: Date
+    @State private var feedback: String
+
+    @FocusState private var nameFocused: Bool
+
+    init(delivery: Delivery? = nil, defaultExpected: Date? = nil) {
+        self.delivery = delivery
+
+        let calendar = Calendar.current
+        let expected = delivery?.expectedAt
+            ?? defaultExpected
+            ?? calendar.date(byAdding: .minute, value: 30, to: .now)
+            ?? .now
+
+        _name = State(initialValue: delivery?.guestName ?? "")
+        _phone = State(initialValue: delivery?.phone ?? "")
+        _address = State(initialValue: delivery?.address ?? "")
+        _items = State(initialValue: delivery?.items ?? "")
+        _amountText = State(initialValue: (delivery?.amount ?? 0) > 0 ? (delivery?.amount.plainAmount ?? "") : "")
+        _orderedAt = State(initialValue: delivery?.orderedAt ?? .now)
+        _hasExpected = State(initialValue: delivery?.expectedAt != nil || delivery == nil)
+        _expectedAt = State(initialValue: expected)
+        _isDone = State(initialValue: delivery?.isDone ?? false)
+        _deliveredAt = State(initialValue: delivery?.deliveredAt ?? .now)
+        _feedback = State(initialValue: delivery?.feedback ?? "")
+    }
+
+    private let quickFeedback = ["放门口了", "客人签收", "交给物业", "没人在家，改天送", "客人说下次早点"]
+
+    private var trimmedPhone: String {
+        phone.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var dialURL: URL? {
+        let digits = phone.filter { $0.isNumber }
+        guard digits.count >= 3 else { return nil }
+        return URL(string: "tel://" + digits)
+    }
+
+    private var mapURL: URL? {
+        let text = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        var comps = URLComponents()
+        comps.scheme = "maps"
+        comps.queryItems = [URLQueryItem(name: "q", value: text)]
+        return comps.url
+    }
+
+    private var amount: Double {
+        let cleaned = amountText
+            .replacingOccurrences(of: ",", with: "")
+            .replacingOccurrences(of: "¥", with: "")
+            .trimmingCharacters(in: .whitespaces)
+        guard let value = Double(cleaned), value > 0 else { return 0 }
+        return value
+    }
+
+    private var canSave: Bool {
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !trimmedPhone.isEmpty
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("客人怎么称呼", text: $name)
+                        .focused($nameFocused)
+
+                    HStack(spacing: 8) {
+                        TextField("电话", text: $phone)
+                            .keyboardType(.phonePad)
+                            .monospacedDigit()
+
+                        if let dialURL {
+                            Button {
+                                openURL(dialURL)
+                            } label: {
+                                Image(systemName: "phone.fill")
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("拨打这单的电话")
+                        }
+                    }
+
+                    HStack(alignment: .top, spacing: 8) {
+                        TextField("配送地址", text: $address, axis: .vertical)
+                            .lineLimit(1...3)
+
+                        if let mapURL {
+                            Button {
+                                openURL(mapURL)
+                            } label: {
+                                Image(systemName: "map")
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("在地图里打开这个地址")
+                        }
+                    }
+
+                    VoiceFill(text: $address, buttonTitle: "语音说地址")
+
+                    Text("电话和地址都写上，送的时候就不用再问一遍。")
+                        .formNote()
+                } header: {
+                    Text("送到谁手上")
+                }
+
+                Section {
+                    TextField("点了什么（如：两荤一素、3 箱水）", text: $items, axis: .vertical)
+                        .lineLimit(1...3)
+
+                    HStack(spacing: 8) {
+                        Text("金额")
+                            .foregroundStyle(Ink.secondary)
+                        Spacer(minLength: 8)
+                        TextField("0.00", text: $amountText)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                            .monospacedDigit()
+                    }
+
+                    DatePicker("下单时间", selection: $orderedAt, displayedComponents: [.date, .hourAndMinute])
+
+                    Toggle("说好几点送到", isOn: $hasExpected.animation())
+                    if hasExpected {
+                        DatePicker(
+                            "说好的时间",
+                            selection: $expectedAt,
+                            displayedComponents: [.date, .hourAndMinute]
+                        )
+                    }
+
+                    Text("过了说好的时间还没标送达，今天页会写「晚了多少」。")
+                        .formNote()
+                } header: {
+                    Text("这单是什么")
+                }
+
+                Section {
+                    Toggle("已送达", isOn: $isDone.animation())
+
+                    if isDone {
+                        DatePicker(
+                            "送达时间",
+                            selection: $deliveredAt,
+                            displayedComponents: [.date, .hourAndMinute]
+                        )
+
+                        TextField("送完反馈（如：放门口了）", text: $feedback, axis: .vertical)
+                            .lineLimit(1...3)
+
+                        quickFeedbackChips
+                    }
+
+                    Text(isDone
+                         ? "反馈会留在这一单里，下次打开还看得到。"
+                         : "送到后打开开关，顺手记一句反馈：放门口了、交给物业、没人在家。")
+                        .formNote()
+                } header: {
+                    Text("送完了吗")
+                }
+
+                if delivery != nil {
+                    Section {
+                        Button("删掉这单", role: .destructive) {
+                            if let delivery {
+                                context.delete(delivery)
+                                guard SaveHelper.save(context, "删除这一单") else { return }
+                            }
+                            dismiss()
+                        }
+                    }
+                }
+            }
+            .navigationTitle(delivery == nil ? "新配送" : "这一单")
+            .navigationBarTitleDisplayMode(.inline)
+            .paperBackground()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("记上") { save() }
+                        .disabled(!canSave)
+                }
+            }
+            .onAppear {
+                if delivery == nil { nameFocused = true }
+            }
+        }
+    }
+
+    private var quickFeedbackChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(quickFeedback, id: \.self) { text in
+                    let used = feedback.contains(text)
+                    Button {
+                        appendFeedback(text)
+                    } label: {
+                        Text(text)
+                            .font(.caption)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(used ? Brand.color : Color.secondary)
+                    .accessibilityAddTraits(used ? .isSelected : [])
+                }
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
+    private func appendFeedback(_ text: String) {
+        let trimmed = feedback.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            feedback = text
+        } else if !trimmed.contains(text) {
+            feedback = trimmed + "；" + text
+        }
+    }
+
+    private func save() {
+        let guest = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let addr = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        let itemText = items.trimmingCharacters(in: .whitespacesAndNewlines)
+        let note = feedback.trimmingCharacters(in: .whitespacesAndNewlines)
+        let value = amount
+
+        if let delivery {
+            delivery.guestName = guest
+            delivery.phone = trimmedPhone
+            delivery.address = addr
+            delivery.items = itemText
+            delivery.amount = value
+            delivery.orderedAt = orderedAt
+            delivery.expectedAt = hasExpected ? expectedAt : nil
+            delivery.deliveredAt = isDone ? deliveredAt : nil
+            delivery.feedback = note
+        } else {
+            let created = Delivery(
+                guestName: guest,
+                phone: trimmedPhone,
+                address: addr,
+                items: itemText,
+                amount: value,
+                orderedAt: orderedAt,
+                expectedAt: hasExpected ? expectedAt : nil,
+                deliveredAt: isDone ? deliveredAt : nil,
+                feedback: note
+            )
+            context.insert(created)
+        }
+
+        // 写不进去就留在编辑页：电话、地址、反馈都还在
+        guard SaveHelper.save(context, delivery == nil ? "这一单配送" : "这一单的改动") else { return }
+        Haptics.success()
+        dismiss()
+    }
+}
