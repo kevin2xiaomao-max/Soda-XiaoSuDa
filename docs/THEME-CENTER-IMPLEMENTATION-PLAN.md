@@ -24,7 +24,7 @@
 ## 1. 交付摘要
 
 1. 主题中心 = **两个新轴**（视觉材质、全局外观），叠加在**已有四套颜色状态**（Paper 系列 / ThemeAccent / WallpaperStore / FestivalThemeStore）之上，**不复制**任何节日或壁纸逻辑。
-2. 三材质只需改**两个渲染收敛点**：`GlassBackdrop`（`Glass.swift:18`）与 `GlassControlBackground`（`Glass.swift:310`）。卡片类（`glassCard`/`cardRow`/`CardBlock`/`Bento*`/`heroCard`/`liquidCard`）**全部**最终落到 `GlassBackdrop`，因此 8 个页面零逐页改动。
+2. 材质只需改**两个渲染收敛点**：`GlassBackdrop`（`Glass.swift:18`）与 `GlassControlBackground`（`Glass.swift:310`）。卡片类（`glassCard`/`cardRow`/`CardBlock`/`Bento*`/`heroCard`/`liquidCard`）**全部**最终落到 `GlassBackdrop`，因此 8 个页面零逐页改动。
 3. 两个收敛点的既有签名带默认值（`GlassBackdrop(shape:strength:)`，`strength` 默认 `.light`，见 `Glass.swift:19-20`）⇒ 新增 `material` 参数**带默认值 `.liquid`** 即可保持全部现有调用点零改动，并使"单点回退"成立。
 4. 外观三态注入点为 `App.swift` 根级 `.preferredColorScheme(_:)`；默认 `.system` ⇒ 参数 `nil` ⇒ 与现状**逐像素等价**。
 5. 默认 `.liquid` + `.system`：升级后现有用户视觉**零变化**。
@@ -246,7 +246,7 @@ final class ThemeCenterStore {           // 与 WallpaperStore 同构：单例 +
 
 ---
 
-## 7. 三材质技术方案
+## 7. 材质技术方案
 
 ### 7.1 统一背板（新增 `ThemeMaterialView.swift`）
 
@@ -259,8 +259,7 @@ struct MaterialBackdrop<S: InsettableShape>: View {
         switch material {
         case .liquid:   existingLiquid(shape, strength)   // 现状路径，原样保留
         case .frosted:  shape.fill(.ultraThinMaterial)    // + 现有 hairline
-        case .gaussian: GaussianBlurPlate(shape: shape)   // UIViewRepresentable
-        }
+        case .gaussian:         }
     }
 }
 ```
@@ -270,8 +269,7 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 
 ### 7.2 三档真实差异（技术对比）
 
-| | Frosted 毛玻璃 | Gaussian 高斯模糊 | Liquid 液态玻璃（现状） |
-|---|---|---|---|
+| | Frosted 毛玻璃 | |---|---|---|---|
 | 背板 | SwiftUI `Material`（`.ultraThinMaterial`） | `UIVisualEffectView(effect: UIBlurEffect(style:))` | `.glassEffect(.clear/.regular, in:)`（`Glass.swift:57/:339`） |
 | 采到身后内容 | 是 | 是 | 是 |
 | 磨砂颗粒/活力色 | **有** | **无** | 有（系统镜面） |
@@ -280,11 +278,9 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 | 相对成本 | 中 | 低（通常最省） | 高（折射+内影+高光+棱） |
 | 半径可调 | 系统固定 | 系统固定，**无公开 API** | 系统固定 |
 
-### 7.3 Gaussian 实现要点（关键约束）
-
+### 7.3 
 ```swift
-struct GaussianBlurPlate<S: InsettableShape>: UIViewRepresentable {
-    let shape: S
+struct     let shape: S
     func makeUIView(context: Context) -> UIVisualEffectView {
         let v = UIVisualEffectView(effect: UIBlurEffect(style: .regular))
         v.isUserInteractionEnabled = false        // 不吞手势
@@ -448,8 +444,7 @@ struct GaussianBlurPlate<S: InsettableShape>: UIViewRepresentable {
 | 文件 | 内容 | 批次 |
 |---|---|---|
 | `ThemeCenter.swift` | `VisualMaterial`、`AppearanceMode`、`ThemeCenterStore`（`theme.material`/`theme.appearance`）、`effective(reduceTransparency:quality:)` | B1 |
-| `ThemeMaterialView.swift` | `MaterialBackdrop`、`FrostedPlate`、`GaussianBlurPlate` | B2 |
-| `ThemeCenterSection.swift` | 主题中心 UI（卡级样张、三材质、三外观、生效状态与原因、壁纸只读入口） | B4 |
+| `ThemeMaterialView.swift` | `MaterialBackdrop`、`FrostedPlate`、`| `ThemeCenterSection.swift` | 主题中心 UI（卡级样张、材质、三外观、生效状态与原因、壁纸只读入口） | B4 |
 | `AppearanceBridge.swift` | **仅当 B0-A 证明 V1 失败时**新增 | B3（条件） |
 
 ### 11.2 修改
@@ -517,7 +512,7 @@ struct GaussianBlurPlate<S: InsettableShape>: UIViewRepresentable {
 
 ---
 
-### B2 · 三材质落到两个收敛点
+### B2 · 材质落到两个收敛点
 
 **改动范围**
 - 新增 `ThemeMaterialView.swift`。
@@ -527,7 +522,7 @@ struct GaussianBlurPlate<S: InsettableShape>: UIViewRepresentable {
 **不做**：不动 `solidPanel`（D3）、不动 `Sidebar`（D3）、不动 `Intro/Guide/Clock/Share*`、不动 `Glass.swift:33/:321` 判据。
 
 **验收标准**
-1. 8 个页面 + 搜索页 × 三材质截图齐全；三档**肉眼可分辨**（不是透明度差）。
+1. 8 个页面 + 搜索页 × 材质截图齐全；三档**肉眼可分辨**（不是透明度差）。
 2. 布局零变化：行高、圆角、`cardRow` 首末行圆角、间距、滚动位置、点击热区与现状一致。
 3. **降级为既有行为，本批只验证 + 暴露原因**：开"降低透明度"→ 三档都实色；`economy` → 实色；均不开 → 用户材质。**不得**改动 `VisualFX.swift:40` 或 `Glass.swift:33/:321`。
 4. 高斯档**不吞手势**（卡内按钮、滑动删除、`SlideToConfirm` 可用）。
@@ -591,7 +586,7 @@ struct GaussianBlurPlate<S: InsettableShape>: UIViewRepresentable {
 - `ThemeCenterSection` 增加说明："弹层与侧边栏使用实色，为可读性有意保留。"
 
 **验收标准**
-1. 两处在三材质下表现与公共卡一致；同屏内与相邻卡无观感断裂。
+1. 两处在材质下表现与公共卡一致；同屏内与相邻卡无观感断裂。
 2. 布局与交互零变化；深浅色都正常。
 3. 说明文字存在且不被截断。
 4. **不**把 `solidPanel` / `Sidebar` 改成跟材质。
@@ -624,8 +619,8 @@ struct GaussianBlurPlate<S: InsettableShape>: UIViewRepresentable {
 | 9 | 最大字号 | liquid | 深色 glowInk |
 
 **验收标准**
-1. 三材质的内存与冷启动相对现状**差值可解释**：不得出现新增一整屏量级（≥10MB）的稳定增量；瞬时尖峰需说明来源。
-2. 待办页与客户页（`cardRow` 最多）长列表滚动，三材质均无明显掉帧；与现状 liquid 对比不劣化。
+1. 材质的内存与冷启动相对现状**差值可解释**：不得出现新增一整屏量级（≥10MB）的稳定增量；瞬时尖峰需说明来源。
+2. 待办页与客户页（`cardRow` 最多）长列表滚动，材质均无明显掉帧；与现状 liquid 对比不劣化。
 3. 无新增整屏壁纸层、无新增卡级 `compositingGroup`；`ReadingViews.swift:1026/1038` 的双层填色**未增加**（比对 `-perf` 的 `[perf][SIZE]` 最大面积）。
 4. Reduce Transparency / Reduce Motion / `economy` 三开关：正确降级且不破相。
 5. 冷启动首帧：读默认材质不得让首帧变慢。
@@ -660,9 +655,9 @@ struct GaussianBlurPlate<S: InsettableShape>: UIViewRepresentable {
 | Reduce Transparency | 三档材质 → 实色；`WallpaperSurface` 既有降透分支保持；主题中心显示原因 |
 | Reduce Motion | 材质/外观切换只做淡变；`Motion.swift` 既有降级函数不动 |
 | Dynamic Type | 主题中心所有行在最大字号下不裁切；选项纵向可自适应 |
-| VoiceOver | 三材质、三外观各有 label + value + `.isSelected`；"当前生效"行可读；壁纸入口有 hint |
-| 对比度 | 三材质下正文与卡片背景对比度不低于现状；高斯档尤其需查（无活力色可能致文字发灰） |
-| 深色 | 三材质 × 深色全部验证；hairline 与棱在 gaussian 下不能消失到看不清 |
+| VoiceOver | 材质、三外观各有 label + value + `.isSelected`；"当前生效"行可读；壁纸入口有 hint |
+| 对比度 | 材质下正文与卡片背景对比度不低于现状；高斯档尤其需查（无活力色可能致文字发灰） |
+| 深色 | 材质 × 深色全部验证；hairline 与棱在 gaussian 下不能消失到看不清 |
 
 ---
 
@@ -670,7 +665,7 @@ struct GaussianBlurPlate<S: InsettableShape>: UIViewRepresentable {
 
 **页面级**：今天、待办、日历、经营、备忘录、客户、配送、工作台、小工具、搜索、设置、侧边栏、壁纸页、备份页、AI 页、阅读页（含文章顶栏）、介绍页。
 
-**每页检查项**：① 布局/间距/行高 ② 首末行圆角 ③ 滚动与吸顶 ④ 点击/滑动手势 ⑤ 弹层与确认卡 ⑥ 深色/浅色 ⑦ 三材质 ⑧ 降低透明度 ⑨ `economy` ⑩ 最大字号 ⑪ VoiceOver 朗读顺序。
+**每页检查项**：① 布局/间距/行高 ② 首末行圆角 ③ 滚动与吸顶 ④ 点击/滑动手势 ⑤ 弹层与确认卡 ⑥ 深色/浅色 ⑦ 材质 ⑧ 降低透明度 ⑨ `economy` ⑩ 最大字号 ⑪ VoiceOver 朗读顺序。
 
 **功能级（必须无回归）**：记一笔/编辑/删除/撤销、待办完成与逾期、日历切换、经营汇总与对账（`BusinessView:125-132/444-448`）、配送状态、客户往来、搜索、备份导出与恢复、AI 解析确认卡、语音输入、节日自动识别与手动切换、壁纸浅深两槽与试铺、照片壁纸、强调色同步。
 
@@ -739,8 +734,7 @@ struct GaussianBlurPlate<S: InsettableShape>: UIViewRepresentable {
 更正6处：Sidebar:146-151（消费320/321/332/396/501）｜壁纸入口 ProfileView:132-133｜PageBandBackground 4 处调用+阅读顶栏双层｜B4 不动 :277 小字｜B2 降级只验证不改判据｜红线禁入 ArticleReadingPage.topBar
 新L1事实：ProfileView:9 恰 10 case ⇒ 5×2 确认｜PageHeader:13 band 默认 .wallpaper ⇒ 页眉默认整屏重绘｜GlassBackdrop(shape:strength:) 带默认值 ⇒ 新参数可零改动+单点回退
 降级链已存在：VisualFX:40 usesGlass != .economy、Glass:33/:321 —— 只新增"读原因"，不重写
-三材质：Frosted=Material｜Gaussian=UIVisualEffectView+UIBlurEffect｜Liquid=glassEffect 现状
-默认值：.liquid + .system ⇒ 升级逐像素不变（B1 验收项）
+材质：Frosted=Material｜默认值：.liquid + .system ⇒ 升级逐像素不变（B1 验收项）
 改动预算：改 3 个现有文件（App/Glass/ProfileView）+B5 两文件 + 3(4) 个新文件
 待实测：V1 动态色跟随｜V2 与 Wallpaper:85 优先级｜V3 iOS 27 UIBlurEffect 观感（B0 三项，不过不进 B1）
 待批准：B0 开工；若 B0-C 失败，是否接受"Material 去高光去棱"替代高斯档
