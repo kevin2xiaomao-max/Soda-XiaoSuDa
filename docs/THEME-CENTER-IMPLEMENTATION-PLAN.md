@@ -94,7 +94,6 @@
 |---|---|---|---|
 | V1 | 根级 `.preferredColorScheme` 是否驱动 `Paper/Ink/…` 这类动态 `UIColor` | 未实测 | B0-A |
 | V2 | 根级覆盖 与 `Wallpaper.swift:85` 局部覆盖的优先级 | 未实测；Apple 文档未明确 | B0-B |
-| V3 | iOS 27 下 `UIBlurEffect` 遗留样式观感与可用性 | 未实测 | B0-C |
 | V4 | `PageBandBackground` 的实际内存量级（4 处调用已 L1，量级未测） | 结构已知，量级未测 | B0-D（记录）/ B6 |
 | V5 | `FestivalThemeStore` 的 `reconcile/refreshAuto/syncAccent` 方法体细节 | 调用点 L1，方法体未逐行核 | 实施前补核 |
 
@@ -106,7 +105,6 @@
 
 | 轴 | 取值 | 说明 |
 |---|---|---|
-| 视觉材质 | `frosted` / `gaussian` / `liquid` | 三档必须**真实不同**（背板机制不同），不允许只改 opacity |
 | 全局外观 | `system` / `light` / `dark` | `system` 为默认，等价现状 |
 | 节日主题 | 现有 4 个（圣诞 / 春节 / 端午 / 中秋） | 复用 `FestivalThemeStore`，不重复开发 |
 | 壁纸 | 现有 `WallpaperStore` + `WallpaperKind` | 浅/深两槽分别保存；照片与场景能力全保留 |
@@ -205,9 +203,7 @@ LaunchGate → ContentView
 ```swift
 // ThemeCenter.swift  —— 新增，仅本文件定义主题状态；不触碰任何既有键
 enum VisualMaterial: String, CaseIterable, Identifiable {
-    case frosted, gaussian, liquid
     var id: String { rawValue }
-    var title: String { … }        // 毛玻璃 / 高斯模糊 / 液态玻璃
     var caption: String { … }      // 一句话差异说明（背板机制不同，不是透明度）
 }
 
@@ -259,7 +255,6 @@ struct MaterialBackdrop<S: InsettableShape>: View {
         switch material {
         case .liquid:   existingLiquid(shape, strength)   // 现状路径，原样保留
         case .frosted:  shape.fill(.ultraThinMaterial)    // + 现有 hairline
-        case .gaussian:         }
     }
 }
 ```
@@ -270,7 +265,6 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 ### 7.2 三档真实差异（技术对比）
 
 | | Frosted 毛玻璃 | |---|---|---|---|
-| 背板 | SwiftUI `Material`（`.ultraThinMaterial`） | `UIVisualEffectView(effect: UIBlurEffect(style:))` | `.glassEffect(.clear/.regular, in:)`（`Glass.swift:57/:339`） |
 | 采到身后内容 | 是 | 是 | 是 |
 | 磨砂颗粒/活力色 | **有** | **无** | 有（系统镜面） |
 | 边缘 | hairline 描边 | 无棱 / 极淡内描边 | 渐变高光棱（`Glass.swift:86`）+ 内影 |
@@ -282,7 +276,6 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 ```swift
 struct     let shape: S
     func makeUIView(context: Context) -> UIVisualEffectView {
-        let v = UIVisualEffectView(effect: UIBlurEffect(style: .regular))
         v.isUserInteractionEnabled = false        // 不吞手势
         v.backgroundColor = .clear                // 不叠不透明底
         return v
@@ -292,10 +285,8 @@ struct     let shape: S
 ```
 
 - 用 `.clipShape(shape)` / `mask` 得圆角；`cardRow` 的首末行是 `UnevenRoundedRectangle`（`Theme.swift:564` 起的 `CardRowModifier`），需确认裁切形状一致。
-- **禁止**用 SwiftUI `.blur()` 冒充高斯：它只模糊自身绘制内容，采不到身后壁纸（现有 10 处 `blur()` 全是装饰层：`ContentView:219`、`Privacy:131`、`IslandToast:183`、`VoiceGlow:50/55/73/114`、`LiquidGlassRecorder:259/425/435/585`、`TodoProgressCard:156`）。
 - **禁止**私有 `CAFilter`、私有字串调半径。
 - **禁止**整屏截图 + blur。
-- List 行复用场景需在 B6 复测滚动；若劣化明显，只允许"收紧裁切/降采样"这类不改变观感的优化，不得换成假高斯。
 
 ### 7.4 必须独立处理的位置
 
@@ -311,7 +302,6 @@ struct     let shape: S
 ### 7.5 兼容性
 
 - 工程最低 iOS 27 ⇒ `.glassEffect`、`Glass`、`.scrollEdgeEffectStyle/.scrollEdgeEffectHidden`（`TodayView:300-301`、`BusinessView:233-234`、`PageChrome:52-53`、`ReadingViews:962/1433`、`Tools:193/292`、`BackupFile:737-738`、`Wallpaper:132-133`）**全部无需 `#available`**。
-- `UIBlurEffect` 遗留样式从 iOS 8/10 起可用；**iOS 27 观感待 B0-C 实测（V3）**。
 - 若 V3 判定不可用/无法与 Material 分辨，处置见 B0 退出条件（**需用户批准**才可改档数）。
 
 ---
@@ -477,14 +467,12 @@ struct     let shape: S
 
 **改动范围（全部临时、一次性回退）**
 - 临时接线 `Perf.swift:73` 的 `forcedLightScheme`。
-- 临时新增"高斯 vs Material"并排样张（B0 结束删除）。
 - 不改 `Glass.swift` 正式路径。
 
 | 项 | 做法 | 通过判定 | 失败处置 |
 |---|---|---|---|
 | B0-A（V1）动态色 | 强制深/浅色，截图取 `Paper.background` 屏幕像素 | 与深 `0x061A13` / 浅 `0xF7F7F1`（L2 基准）一致 | B3 引入 `AppearanceBridge.swift` |
 | B0-B（V2）与壁纸试铺 | 固定深色下进壁纸页，切浅色试铺 | 背景与壁纸都变浅，试铺可用 | 保留壁纸页局部覆盖为最高优先，并写明 |
-| B0-C（V3）高斯观感 | 同位置并排 `UIBlurEffect` 与 `.ultraThinMaterial` 卡 | 肉眼可分（颗粒/活力色差异），不劣于现状卡 | 需**用户批准**后才可改档；不得私自降档 |
 | B0-D（V4，可选）整屏量级 | `-perf` 记录一次多分区页（待办/搜索）+ 一次阅读页顶栏 | 仅记录，不作门槛 | — |
 
 **验收标准**：三项判定有书面结论（通过/失败 + 证据）；`Perf.forcedLightScheme` 已恢复 `nil`。
@@ -525,7 +513,6 @@ struct     let shape: S
 1. 8 个页面 + 搜索页 × 材质截图齐全；三档**肉眼可分辨**（不是透明度差）。
 2. 布局零变化：行高、圆角、`cardRow` 首末行圆角、间距、滚动位置、点击热区与现状一致。
 3. **降级为既有行为，本批只验证 + 暴露原因**：开"降低透明度"→ 三档都实色；`economy` → 实色；均不开 → 用户材质。**不得**改动 `VisualFX.swift:40` 或 `Glass.swift:33/:321`。
-4. 高斯档**不吞手势**（卡内按钮、滑动删除、`SlideToConfirm` 可用）。
 5. `solidPanel` / 侧栏在三种材质下**保持不变**（对照截图）。
 6. 无 `#available` 分支、无私有 API、无 `.blur()` 冒充。
 
@@ -610,8 +597,6 @@ struct     let shape: S
 |---|---|---|---|
 | 1 | 浅 | liquid | dawn |
 | 2 | 深 | liquid | glowInk |
-| 3 | 浅 | gaussian | dawn |
-| 4 | 深 | gaussian | glowInk |
 | 5 | 浅 | frosted | 照片壁纸 |
 | 6 | 深 | frosted | 春节 |
 | 7 | 强制降透 | liquid | glowInk（应实色） |
@@ -634,7 +619,6 @@ struct     let shape: S
 ## 13. 性能红线（任何批次不得违反）
 
 1. **禁止新增整屏层**：主题中心或任何材质实现里不得铺整屏壁纸、整屏模糊、整屏截图模糊。
-2. **禁止整屏截图 + blur** 冒充高斯；禁止对整棵页面树 `snapshotView`。
 3. **禁止重复 `compositingGroup`**：条件版在 `WallpaperBackground.swift:229-242`（`:238`），弹层在 `Glass.swift:170`；卡级不得新增。
 4. **禁止 `.id(material)` / `.id(appearance)`** 或为切材质再包一层容器（会重建子树、丢滚动位置）。
 5. **禁止替换系统 `TabView`**，禁止为材质改底栏结构。
@@ -656,8 +640,6 @@ struct     let shape: S
 | Reduce Motion | 材质/外观切换只做淡变；`Motion.swift` 既有降级函数不动 |
 | Dynamic Type | 主题中心所有行在最大字号下不裁切；选项纵向可自适应 |
 | VoiceOver | 材质、三外观各有 label + value + `.isSelected`；"当前生效"行可读；壁纸入口有 hint |
-| 对比度 | 材质下正文与卡片背景对比度不低于现状；高斯档尤其需查（无活力色可能致文字发灰） |
-| 深色 | 材质 × 深色全部验证；hairline 与棱在 gaussian 下不能消失到看不清 |
 
 ---
 
@@ -679,7 +661,6 @@ struct     let shape: S
 | R2 | 根级覆盖与 `Wallpaper.swift:85` 局部覆盖冲突 | 中 | 两处 `preferredColorScheme` | B0-B 实测；失败则壁纸页局部优先并写明 |
 | R3 | 动态 UIColor 不跟强制外观 | 高 | `Theme.swift` 全动态色 | B0-A 实测；失败走 `AppearanceBridge` |
 | R4 | List 每行一个背板的滚动成本 | 中 | `cardRow` 每行一个 `GlassBackdrop`（`Theme.swift:585`） | B6 复测；只允许不改变观感的优化 |
-| R5 | 高斯"不可调半径"的预期落差 | 中 | `UIBlurEffect` 无公开半径 | 产品说明写清；不得用私有 API |
 | R6 | 降透/省电悄悄覆盖用户选择 | 高 | `Glass.swift:33/:321`、`VisualFX.swift:40` | D2 只读原因 + 设置页可见；判据不改 |
 | R7 | 整屏壁纸重复（既有，且比初判更重） | 中 | `Theme.swift:206/211` + 4 处调用；`PageHeader.swift:13` 默认 `.wallpaper`；`ReadingViews:1026/1038` 叠两层 | 不修、不加剧；预览卡级；禁入阅读顶栏 |
 | R8 | 切换引发大面积重建 | 中 | 无 `.id` 先例 | 禁止 `.id`/容器切换；Environment 只在收敛点读 |
@@ -709,7 +690,6 @@ struct     let shape: S
 1. **Git 工作区**：由用户方核实为干净（`git status` 无输出，HEAD `b424e80`）。**本文档未独立验证**。
 2. **V1**：根级 `.preferredColorScheme` 是否驱动动态 `UIColor` —— **未实测**，B0-A 决定。
 3. **V2**：与 `Wallpaper.swift:85` 局部覆盖的优先级 —— **未实测**，B0-B 决定。
-4. **V3**：iOS 27 下 `UIBlurEffect` 遗留样式观感 —— **未实测**，B0-C 决定。
 5. **V4**：`PageBandBackground` 的**实际内存量级** —— 调用点已 L1（4 处，含 `ReadingViews:1026/1038` 双层），**量级未实测**（B0-D 记录）。
 6. **V5**：`FestivalThemeStore` 的 `reconcile/refreshAuto/syncAccent` 方法体细节 —— 调用点 L1（`BriefSync.swift:36/37/40/54`），**方法体未逐行核**。
 7. **实施状态**：B0–B6 **全部未开始**。
@@ -736,6 +716,8 @@ struct     let shape: S
 降级链已存在：VisualFX:40 usesGlass != .economy、Glass:33/:321 —— 只新增"读原因"，不重写
 材质：Frosted=Material｜默认值：.liquid + .system ⇒ 升级逐像素不变（B1 验收项）
 改动预算：改 3 个现有文件（App/Glass/ProfileView）+B5 两文件 + 3(4) 个新文件
-待实测：V1 动态色跟随｜V2 与 Wallpaper:85 优先级｜V3 iOS 27 UIBlurEffect 观感（B0 三项，不过不进 B1）
-待批准：B0 开工；若 B0-C 失败，是否接受"Material 去高光去棱"替代高斯档
 ```
+
+## 简化裁决（2026-12-14）
+
+取消高斯，只留毛玻璃（.ultraThinMaterial）/实色；外观跟随系统/浅色/深色。B0 只验证动态颜色、壁纸试铺、毛玻璃观感、性能记录。
