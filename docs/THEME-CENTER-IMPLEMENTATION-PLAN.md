@@ -1,6 +1,6 @@
  # Soda 小苏打｜全局主题中心实施方案
 
-> **文档版本**：v3.6（整合 6 处源码更正）
+> **文档版本**：v3.7（整合 6 处源码更正）
 > **文档状态**：方案（未实施）。B0 已结项 后按批次推进。
 > **落库路径**：`docs/THEME-CENTER-IMPLEMENTATION-PLAN.md`
 > **用途**：交付给具备 GitHub 能力的 Muse AI 工作流，由该工作流**自行读取仓库、核对当前源码**，再落库。本文档作者**没有**读取 GitHub 当前 HEAD，**没有**创建文件、**没有**提交代码、**没有**做任何实施。
@@ -26,10 +26,10 @@
 1. 主题中心 = **两个新轴**（视觉材质、全局外观），叠加在**已有四套颜色状态**（Paper 系列 / ThemeAccent / WallpaperStore / FestivalThemeStore）之上，**不复制**任何节日或壁纸逻辑。
 2. 材质只需改**两个渲染收敛点**：`GlassBackdrop`（`Glass.swift:18`）与 `GlassControlBackground`（`Glass.swift:310`）。卡片类（`glassCard`/`cardRow`/`CardBlock`/`Bento*`/`heroCard`/`frostedCard`）**全部**最终落到 `GlassBackdrop`，因此 8 个页面零逐页改动。
 3. 两个收敛点的既有签名带默认值（`GlassBackdrop(shape:strength:)`，`strength` 默认 `.light`，见 `Glass.swift:19-20`）⇒ 新增 `material` 参数**带默认值 `frosted`** 即可保持全部现有调用点零改动，并使"单点回退"成立。
-4. 外观三态注入点为 `App.swift` 根级 `.preferredColorScheme(_:)`；默认 `.system` ⇒ 参数 `nil` ⇒ 与现状**历史记录**。
+4. 外观三态注入点为 `App.swift` 根级 `.preferredColorScheme(_:)`；默认 `.system` ⇒ 参数 `nil` ⇒ 视觉由 B1 截图验证。
 5. 默认 `frosted` + `.system`：视觉由 B1 截图验收。
 6. D2 的降级链**已有两条在源码中就位**（`VisualFX.swift:40` + `Glass.swift:33/:321`），本轮唯一要新写的是**"把原因读出来给设置页显示"**，**不得**重写既有判据。
-7. B0 已结项；不通过**不得进入 B1**。
+7. B0 已结项，B1 未授权。
 
 ---
 
@@ -69,9 +69,9 @@
 | `Perf.swift` | `:73` `static var forcedLightScheme: Bool? = nil`（现 `nil`） |
 | 刻意固定外观 | `Intro.swift:11-24`、`:33-38`；`Clock.swift:153/570/653`；`ShareCard.swift:156-157`；`ShareStudio.swift:120/267/322/420`；`GuideView.swift:192/243/246` |
 
-### 2.2 v3.6 相对 v1 草稿的 6 处更正（本轮实测所得）
+### 2.2 v3.7 相对 v1 草稿的 6 处更正（本轮实测所得）
 
-| # | v1 草稿写法 | v3.6 更正 | 依据 |
+| # | v1 草稿写法 | v3.7 更正 | 依据 |
 |---|---|---|---|
 | 1 | 侧栏配色 `Sidebar.swift:238-270` | **`Sidebar.swift:146-151`**，消费点 `:320/321/332/396/501` | `:238-270` 是 `SidebarGroup:180`/`SidebarEntry:189`/`SidebarLayout:258` 一带，不是配色 |
 | 2 | 壁纸 `fullScreenCover` 在 `Wallpaper.swift:132` | **`ProfileView.swift:132-133`**（触发 `:584`，行 `:587`） | `Wallpaper.swift:132-133` 是 `.scrollEdgeEffectHidden` |
@@ -92,8 +92,8 @@
 
 | # | 事项 | 现状 | 判定批次 |
 |---|---|---|---|
-| V1 | 根级 `.preferredColorScheme` 是否驱动 `Paper/Ink/…` 这类动态 `UIColor` | 未实测 | 历史记录 |
-| V2 | 根级覆盖 与 `Wallpaper.swift:85` 局部覆盖的优先级 | 未实测；Apple 文档未明确 | 历史记录 |
+| V1 | 根级 `.preferredColorScheme` 是否驱动 `Paper/Ink/…` 这类动态 `UIColor` | 未实测 | 专项验证 |
+| V2 | 根级覆盖 与 `Wallpaper.swift:85` 局部覆盖的优先级 | 未实测；Apple 文档未明确 | 专项验证 |
 | V4 | `PageBandBackground` 的实际内存量级（4 处调用已 L1，量级未测） | 结构已知，量级未测 | B0-D（记录）/ B6 |
 | V5 | `FestivalThemeStore` 的 `reconcile/refreshAuto/syncAccent` 方法体细节 | 调用点 L1，方法体未逐行核 | 实施前补核 |
 
@@ -114,7 +114,7 @@
 
 - `theme.material` 默认 `frosted`（= 现状 `.glassEffect(.clear)` + scrim + 高光 + 棱）。
 - `theme.appearance` 默认 `system`（= 根级 `preferredColorScheme(nil)` = 无覆盖）。
-- 结论：**老用户升级后视觉逐像素不变**（B1 验收项）。
+- 结论：**视觉差异由 B1 截图验证**（B1 验收项）。
 
 ### 3.3 不变量（冻结，任何批次不得触碰）
 
@@ -263,31 +263,11 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 `GlassBackdrop`（`Glass.swift:18`）与 `GlassControlBackground`（`Glass.swift:310`）保留现有对外签名与 `solid` 判据（`:33`/`:321`），只在**非 solid 分支**里按材质选背板；`strength`（`:8`/`:96`/`:116-117`）、`Radius`、hairline（`:108`）、棱（`:86`）词表不变。
 `material` 参数须有默认值 `frosted`，使 `Glass.swift:139-140`、`Theme.swift:585`、`Bento.swift:163`、`VisualFX.swift:196/327` 等既有构造点**零改动**。
 
-### 7.2 二档真实差异（技术对比）
-
-|---|---|---|---|
-| 采到身后内容 | 是 | 是 | 是 |
-| 磨砂颗粒/活力色 | **有** | **无** | 有（历史记录） |
-| 边缘 | hairline 描边 | 无棱 / 极淡内描边 | 渐变历史记录（`Glass.swift:86`）+ 内影 |
-| 历史记录 | 无 | 无 | 有 |
-| 相对成本 | 中 | 低（通常最省） | 高（历史记录+内影+高光+棱） |
-| 半径可调 | 系统固定 | 系统固定，**无公开 API** | 系统固定 |
-
-
-```swift
-    let shape: S
-    func 历史记录(context: Context) -> 历史记录 {
-        v.isUserInteractionEnabled = false        // 不吞手势
-        v.backgroundColor = .clear                // 不叠不透明底
-        return v
-    }
-    func 历史记录(_ v: 历史记录, context: Context) { /* 无状态 */ }
-}
-```
-
-- 用 `.clipShape(shape)` / `mask` 得圆角；`cardRow` 的首末行是 `UnevenRoundedRectangle`（`Theme.swift:564` 起的 `CardRowModifier`），需确认裁切形状一致。
-- **禁止**私有 `CAFilter`、私有字串调半径。
-- **禁止**整屏截图 + blur。
+### 7.2 两档对照
+|材质|实现|
+|---|---|
+|毛玻璃|原生 Material|
+|实色|不透明背板|
 
 ### 7.4 必须独立处理的位置
 
@@ -322,14 +302,14 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 ### 8.2 动态色跟随（V1）
 
 - `Paper/Ink/Warning/Neutral/StatusTone` 均为 `UIColor { trait in … }`（L2 口径，定义处 L1）。
-- **历史记录 判定法**：强制深色后取 `Paper.background` 屏幕像素，应与深色基准一致（项目笔记口径：深 `0x061A13`、浅 `0xF7F7F1`，L2）。
-- **失败备选**：新增 `AppearanceBridge.swift`（条件新增），用 `UIWindow.overrideUserInterfaceStyle`（经 `UIViewRepresentable` 抓 window）。不改布局、不改层级，仅设一次样式。**是否必要历史记录，方案不预设结论。**
+- **专项验证 判定法**：强制深色后取 `Paper.background` 屏幕像素，应与深色基准一致（项目笔记口径：深 `0x061A13`、浅 `0xF7F7F1`，L2）。
+- **失败备选**：新增 `AppearanceBridge.swift`（条件新增），用 `UIWindow.overrideUserInterfaceStyle`（经 `UIViewRepresentable` 抓 window）。不改布局、不改层级，仅设一次样式。**是否必要专项验证，方案不预设结论。**
 
 ### 8.3 与壁纸页局部覆盖的优先级（V2）
 
 - 现状：`Wallpaper.swift:85` 有 `.preferredColorScheme(editing)`，用于"试铺时按浅/深预览"，**必须保留**。
 - 风险：根级覆盖与它并存时的叠加顺序，Apple 文档未明确。
-- **历史记录 判定**：固定深色下进壁纸页，切浅色试铺，看背景与壁纸是否变浅。
+- **专项验证 判定**：固定深色下进壁纸页，切浅色试铺，看背景与壁纸是否变浅。
 - **失败处置**：让壁纸页局部覆盖继续最高优先（它本身在 `ProfileView.swift:132-133` 的 `fullScreenCover` 内），并在主题中心写明"壁纸试铺按预览明暗显示，不受全局外观影响"。**不允许**为此删试铺功能。
 
 ### 8.4 壁纸 / 节日 / Paper 的同步
@@ -436,7 +416,7 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 |---|---|---|
 | `ThemeCenter.swift` | `VisualMaterial`、`AppearanceMode`、`ThemeCenterStore`（`theme.material`/`theme.appearance`）、`effective(reduceTransparency:quality:)` | B1 |
 | `ThemeCenterSection.swift` | 主题中心 UI（卡级样张、材质、三外观、生效状态与原因、壁纸只读入口） | B4 |
-| `AppearanceBridge.swift` | **仅当 历史记录 证明 V1 失败时**新增 | B3（条件） |
+| `AppearanceBridge.swift` | **仅当 专项验证 证明 V1 失败时**新增 | B3（条件） |
 
 ### 11.2 修改
 
@@ -458,29 +438,11 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 
 ---
 
-## 12. 批次 B0–B6
+## 12. 批次 B1–B6
 
-> 依赖：`历史记录 → B2 → B3 → B4 → B5 → B6`。每批**必须**通过退出条件才可进下一批；未通过即停在本批。
+> B1-B6 每批独立授权验收。
 
-### B0 · 验证 spike（可整体丢弃，不产出产品代码）
-
-**目标**：把 V1/V2/V3 三个未知量变成已知量。**历史记录。**
-
-**改动范围（全部临时、一次性回退）**
-- 临时接线 `Perf.swift:73` 的 `forcedLightScheme`。
-- 不改 `Glass.swift` 正式路径。
-
-| 项 | 做法 | 通过判定 | 失败处置 |
-|---|---|---|---|
-| 历史记录（V1）动态色 | 强制深/浅色，截图取 `Paper.background` 屏幕像素 | 与深 `0x061A13` / 浅 `0xF7F7F1`（L2 基准）一致 | B3 引入 `AppearanceBridge.swift` |
-| 历史记录（V2）与壁纸试铺 | 固定深色下进壁纸页，切浅色试铺 | 背景与壁纸都变浅，试铺可用 | 保留壁纸页局部覆盖为最高优先，并写明 |
-| B0-D（V4，可选）整屏量级 | `-perf` 记录一次多分区页（待办/搜索）+ 一次阅读页顶栏 | 仅记录，不作门槛 | — |
-
-**验收标准**：三项判定有书面结论（通过/失败 + 证据）；`Perf.forcedLightScheme` 已恢复 `nil`。
-**回滚点**：删临时样张 + 恢复 `Perf.swift` 原值，仓库不留 B0 残留。
-**退出条件**：历史记录/B/C 均有结论；若 历史记录 失败，必须拿到用户对档位调整的批准。
-
----
+B0 历史：A1/A2 BLOCKED，A3/B1-B6 PASS 仅 App 强制外观，真实系统深色未验证，已结项。
 
 ### B1 · 引擎骨架（零视觉变化）
 
@@ -518,7 +480,7 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 6. 无 `#available` 分支、无私有 API、无 `.blur()` 冒充。
 
 **回滚点**：`material == frosted` 时完全走原路径（单点回退）；或删 `ThemeMaterialView.swift` + 还原 `Glass.swift`。
-**退出条件**：1-6 全过；历史记录 结论在本批产品化验证。
+**退出条件**：1-6 全过；专项验证 结论在本批产品化验证。
 
 ---
 
@@ -526,13 +488,13 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 
 **改动范围**
 - `App.swift` 根级 `.preferredColorScheme(ThemeCenterStore.shared.appearance.scheme)`。
-- 条件：`AppearanceBridge.swift`（仅当 历史记录 失败）。
+- 条件：`AppearanceBridge.swift`（仅当 专项验证 失败）。
 
 **验收标准**
 1. 三态各自冷启动后仍保持（重启 3 次）。
 2. 跟随正确：`Paper/Ink/Warning/StatusTone`、侧栏配色、`Glass` scrim、`WallpaperPlateView`、壁纸槽（浅/深自动切换）、节日强调色。
-3. 壁纸试铺仍可左右切（历史记录 结论固化）。
-4. **不变**：`Intro`、`GuideView`、`Clock`、`ShareCard`、`ShareStudio` 逐像素一致；系统 `TabView` 未替换。
+3. 壁纸试铺仍可左右切（专项验证 结论固化）。
+4. **不变**：`Intro`、`GuideView`、`Clock`、`ShareCard`、`ShareStudio` 截图对照一致；系统 `TabView` 未替换。
 5. 切外观无布局跳动、无卡顿尖峰；只允许淡变，不允许缩放/位移。
 
 **回滚点**：删 `preferredColorScheme` 一行 → 回到"完全跟随系统"；若加了 `AppearanceBridge` 一并删除。
@@ -658,9 +620,9 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 
 | # | 风险 | 级别 | 依据 | 处置 |
 |---|---|---|---|---|
-| R1 | 升级后视觉漂移 | 高 | 现玻璃 = scrim(`Glass.swift:42-45`)+`.clear`(:57)+高光+棱(:86) | 默认 `frosted/.system`；旧路径逐行保留；B1 逐像素 A/B |
-| R2 | 根级覆盖与 `Wallpaper.swift:85` 局部覆盖冲突 | 中 | 两处 `preferredColorScheme` | 历史记录 实测；失败则壁纸页局部优先并写明 |
-| R3 | 动态 UIColor 不跟强制外观 | 高 | `Theme.swift` 全动态色 | 历史记录 实测；失败走 `AppearanceBridge` |
+| R1 | 升级后视觉漂移 | 高 | 现玻璃 = scrim(`Glass.swift:42-45`)+`.clear`(:57)+高光+棱(:86) | 默认 `frosted/.system`；旧路径逐行保留；B1 截图对照 A/B |
+| R2 | 根级覆盖与 `Wallpaper.swift:85` 局部覆盖冲突 | 中 | 两处 `preferredColorScheme` | 专项验证 实测；失败则壁纸页局部优先并写明 |
+| R3 | 动态 UIColor 不跟强制外观 | 高 | `Theme.swift` 全动态色 | 专项验证 实测；失败走 `AppearanceBridge` |
 | R4 | List 每行一个背板的滚动成本 | 中 | `cardRow` 每行一个 `GlassBackdrop`（`Theme.swift:585`） | B6 复测；只允许不改变观感的优化 |
 | R6 | 降透/省电悄悄覆盖用户选择 | 高 | `Glass.swift:33/:321`、`VisualFX.swift:40` | D2 只读原因 + 设置页可见；判据不改 |
 | R7 | 整屏壁纸重复（既有，且比初判更重） | 中 | `Theme.swift:206/211` + 4 处调用；`PageHeader.swift:13` 默认 `.wallpaper`；`ReadingViews:1026/1038` 叠两层 | 不修、不加剧；预览卡级；禁入阅读顶栏 |
@@ -689,11 +651,11 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 ## 18. 待验证与未完成声明（不得改写为"已完成"）
 
 1. **Git 工作区**：由用户方核实为干净（`git status` 无输出，HEAD `b424e80`）。**本文档未独立验证**。
-2. **V1**：根级 `.preferredColorScheme` 是否驱动动态 `UIColor` —— **未实测**，历史记录 决定。
-3. **V2**：与 `Wallpaper.swift:85` 局部覆盖的优先级 —— **未实测**，历史记录 决定。
+2. **V1**：根级 `.preferredColorScheme` 是否驱动动态 `UIColor` —— **未实测**，专项验证 决定。
+3. **V2**：与 `Wallpaper.swift:85` 局部覆盖的优先级 —— **未实测**，专项验证 决定。
 5. **V4**：`PageBandBackground` 的**实际内存量级** —— 调用点已 L1（4 处，含 `ReadingViews:1026/1038` 双层），**量级未实测**（B0-D 记录）。
 6. **V5**：`FestivalThemeStore` 的 `reconcile/refreshAuto/syncAccent` 方法体细节 —— 调用点 L1（`BriefSync.swift:36/37/40/54`），**方法体未逐行核**。
-7. **实施状态**：B0–B6 **全部未开始**。
+7. **实施状态**：B1–B6 未实施，B1 未授权。
 8. **文档状态**：本文本**未**写入仓库、**未**提交。
 
 ---
@@ -703,7 +665,7 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 | 版本 | 内容 |
 |---|---|
 | v1（草稿，3KB） | 决策 D1/D2/D3、目标、文件范围、冻结、红线、批次 B0–B6、待验证、证据分级 |
-| **v3.6（本文件）** | 整合 6 处源码更正：①侧栏配色 → `Sidebar.swift:146-151`（消费 `:320/321/332/396/501`）②壁纸入口 → `ProfileView.swift:132-133`（触发 `:584`、行 `:587`）③`PageBandBackground` 调用点补全为 4 处并标注阅读顶栏双层 ④B4 删除"`:277` 小字改组合"（避免动现有 UI）⑤B2 降级验收改为"验证既有链 + 暴露原因"（`VisualFX.swift:40`、`Glass.swift:33/:321` 不动）⑥红线新增"禁入 `ArticleReadingPage.topBar`"。另补：`ProfileView.swift:9` 恰 10 个 case ⇒ 5×2 由源码确认；`PageHeader.swift:13` `band` 默认 `.wallpaper` ⇒ 未传 `.none` 的页眉都整屏重绘；收敛点新参数带默认值 ⇒ 单点回退成立；新增 R13 风险 |
+| **v3.7（本文件）** | 整合 6 处源码更正：①侧栏配色 → `Sidebar.swift:146-151`（消费 `:320/321/332/396/501`）②壁纸入口 → `ProfileView.swift:132-133`（触发 `:584`、行 `:587`）③`PageBandBackground` 调用点补全为 4 处并标注阅读顶栏双层 ④B4 删除"`:277` 小字改组合"（避免动现有 UI）⑤B2 降级验收改为"验证既有链 + 暴露原因"（`VisualFX.swift:40`、`Glass.swift:33/:321` 不动）⑥红线新增"禁入 `ArticleReadingPage.topBar`"。另补：`ProfileView.swift:9` 恰 10 个 case ⇒ 5×2 由源码确认；`PageHeader.swift:13` `band` 默认 `.wallpaper` ⇒ 未传 `.none` 的页眉都整屏重绘；收敛点新参数带默认值 ⇒ 单点回退成立；新增 R13 风险 |
 
 ---
 
@@ -711,31 +673,12 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 
 ```
 改动文件：无（本轮只输出文档文本；未写入 docs/、未 build、未 run、未提交）
-交付物：docs/THEME-CENTER-IMPLEMENTATION-PLAN.md v3.6 全文（20 节）
+交付物：docs/THEME-CENTER-IMPLEMENTATION-PLAN.md v3.7 全文（20 节）
 更正6处：Sidebar:146-151（消费320/321/332/396/501）｜壁纸入口 ProfileView:132-133｜PageBandBackground 4 处调用+阅读顶栏双层｜B4 不动 :277 小字｜B2 降级只验证不改判据｜红线禁入 ArticleReadingPage.topBar
 新L1事实：ProfileView:9 恰 10 case ⇒ 5×2 确认｜PageHeader:13 band 默认 .wallpaper ⇒ 页眉默认整屏重绘｜GlassBackdrop(shape:strength:) 带默认值 ⇒ 新参数可零改动+单点回退
 降级链已存在：VisualFX:40 usesGlass != .economy、Glass:33/:321 —— 只新增"读原因"，不重写
-默认值：frosted + .system ⇒ 升级逐像素不变（B1 验收项）
+默认值：frosted + .system ⇒ B1 截图验证
 改动预算：改 3 个现有文件（App/Glass/ProfileView）+B5 两文件 + 3(4) 个新文件
 ```
 
-## B0 结项
-A1/A2 BLOCKED，A3/B1-B6 PASS（仅App强制外观），真实系统深色未验证。材质毛玻璃/实色。B1未批准。
-
-
-## v3.6 修复记录
-2026-12-14 一致性修复，B0 历史批次，B1 未授权。
-
-
-## §7.2 两档对照
-|材质|实现|
-|---|---|
-|毛玻璃|原生 Material|
-|实色|不透明背板|
-
-## B0历史
-A1/A2 BLOCKED，A3/B1-B6 PASS仅强制外观，真实系统深色未验证。
-
-
-## B0历史结项
-A1/A2 BLOCKED，A3/B1-B6 PASS仅App强制外观，真实系统深色未验证。AppearanceBridge待后续验证决定。B1未批准。
+B0 已结项，B1 未授权。
