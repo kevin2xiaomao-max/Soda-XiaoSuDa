@@ -1,6 +1,6 @@
  # Soda 小苏打｜全局主题中心实施方案
 
-> **文档版本**：v3.7（整合 6 处源码更正）
+> **文档版本**：v3.8（整合 6 处源码更正）
 > **文档状态**：方案（未实施）。B0 已结项 后按批次推进。
 > **落库路径**：`docs/THEME-CENTER-IMPLEMENTATION-PLAN.md`
 > **用途**：交付给具备 GitHub 能力的 Muse AI 工作流，由该工作流**自行读取仓库、核对当前源码**，再落库。本文档作者**没有**读取 GitHub 当前 HEAD，**没有**创建文件、**没有**提交代码、**没有**做任何实施。
@@ -69,9 +69,9 @@
 | `Perf.swift` | `:73` `static var forcedLightScheme: Bool? = nil`（现 `nil`） |
 | 刻意固定外观 | `Intro.swift:11-24`、`:33-38`；`Clock.swift:153/570/653`；`ShareCard.swift:156-157`；`ShareStudio.swift:120/267/322/420`；`GuideView.swift:192/243/246` |
 
-### 2.2 v3.7 相对 v1 草稿的 6 处更正（本轮实测所得）
+### 2.2 v3.8 相对 v1 草稿的 6 处更正（本轮实测所得）
 
-| # | v1 草稿写法 | v3.7 更正 | 依据 |
+| # | v1 草稿写法 | v3.8 更正 | 依据 |
 |---|---|---|---|
 | 1 | 侧栏配色 `Sidebar.swift:238-270` | **`Sidebar.swift:146-151`**，消费点 `:320/321/332/396/501` | `:238-270` 是 `SidebarGroup:180`/`SidebarEntry:189`/`SidebarLayout:258` 一带，不是配色 |
 | 2 | 壁纸 `fullScreenCover` 在 `Wallpaper.swift:132` | **`ProfileView.swift:132-133`**（触发 `:584`，行 `:587`） | `Wallpaper.swift:132-133` 是 `.scrollEdgeEffectHidden` |
@@ -94,7 +94,7 @@
 |---|---|---|---|
 | V1 | 根级 `.preferredColorScheme` 是否驱动 `Paper/Ink/…` 这类动态 `UIColor` | 未实测 | 专项验证 |
 | V2 | 根级覆盖 与 `Wallpaper.swift:85` 局部覆盖的优先级 | 未实测；Apple 文档未明确 | 专项验证 |
-| V4 | `PageBandBackground` 的实际内存量级（4 处调用已 L1，量级未测） | 结构已知，量级未测 | B0-D（记录）/ B6 |
+| V4 | `PageBandBackground` 的实际内存量级（4 处调用已 L1，量级未测） | 结构已知，量级未测 | 历史记录（记录）/ B6 |
 | V5 | `FestivalThemeStore` 的 `reconcile/refreshAuto/syncAccent` 方法体细节 | 调用点 L1，方法体未逐行核 | 实施前补核 |
 
 ---
@@ -653,7 +653,7 @@ B0 历史：A1/A2 BLOCKED，A3/B1-B6 PASS 仅 App 强制外观，真实系统深
 1. **Git 工作区**：由用户方核实为干净（`git status` 无输出，HEAD `b424e80`）。**本文档未独立验证**。
 2. **V1**：根级 `.preferredColorScheme` 是否驱动动态 `UIColor` —— **未实测**，专项验证 决定。
 3. **V2**：与 `Wallpaper.swift:85` 局部覆盖的优先级 —— **未实测**，专项验证 决定。
-5. **V4**：`PageBandBackground` 的**实际内存量级** —— 调用点已 L1（4 处，含 `ReadingViews:1026/1038` 双层），**量级未实测**（B0-D 记录）。
+5. **V4**：`PageBandBackground` 的**实际内存量级** —— 调用点已 L1（4 处，含 `ReadingViews:1026/1038` 双层），**量级未实测**（历史记录 记录）。
 6. **V5**：`FestivalThemeStore` 的 `reconcile/refreshAuto/syncAccent` 方法体细节 —— 调用点 L1（`BriefSync.swift:36/37/40/54`），**方法体未逐行核**。
 7. **实施状态**：B1–B6 未实施，B1 未授权。
 8. **文档状态**：本文本**未**写入仓库、**未**提交。
@@ -665,15 +665,15 @@ B0 历史：A1/A2 BLOCKED，A3/B1-B6 PASS 仅 App 强制外观，真实系统深
 | 版本 | 内容 |
 |---|---|
 | v1（草稿，3KB） | 决策 D1/D2/D3、目标、文件范围、冻结、红线、批次 B0–B6、待验证、证据分级 |
-| **v3.7（本文件）** | 整合 6 处源码更正：①侧栏配色 → `Sidebar.swift:146-151`（消费 `:320/321/332/396/501`）②壁纸入口 → `ProfileView.swift:132-133`（触发 `:584`、行 `:587`）③`PageBandBackground` 调用点补全为 4 处并标注阅读顶栏双层 ④B4 删除"`:277` 小字改组合"（避免动现有 UI）⑤B2 降级验收改为"验证既有链 + 暴露原因"（`VisualFX.swift:40`、`Glass.swift:33/:321` 不动）⑥红线新增"禁入 `ArticleReadingPage.topBar`"。另补：`ProfileView.swift:9` 恰 10 个 case ⇒ 5×2 由源码确认；`PageHeader.swift:13` `band` 默认 `.wallpaper` ⇒ 未传 `.none` 的页眉都整屏重绘；收敛点新参数带默认值 ⇒ 单点回退成立；新增 R13 风险 |
+| **v3.8（本文件）** | 整合 6 处源码更正：①侧栏配色 → `Sidebar.swift:146-151`（消费 `:320/321/332/396/501`）②壁纸入口 → `ProfileView.swift:132-133`（触发 `:584`、行 `:587`）③`PageBandBackground` 调用点补全为 4 处并标注阅读顶栏双层 ④B4 删除"`:277` 小字改组合"（避免动现有 UI）⑤B2 降级验收改为"验证既有链 + 暴露原因"（`VisualFX.swift:40`、`Glass.swift:33/:321` 不动）⑥红线新增"禁入 `ArticleReadingPage.topBar`"。另补：`ProfileView.swift:9` 恰 10 个 case ⇒ 5×2 由源码确认；`PageHeader.swift:13` `band` 默认 `.wallpaper` ⇒ 未传 `.none` 的页眉都整屏重绘；收敛点新参数带默认值 ⇒ 单点回退成立；新增 R13 风险 |
 
 ---
 
-**本文件到此结束。B0 已结项；B0 三项若有一项失败，需用户决定替代方案后才继续。**
+**本文件到此结束。B0 已结项；历史记录。**
 
 ```
-改动文件：无（本轮只输出文档文本；未写入 docs/、未 build、未 run、未提交）
-交付物：docs/THEME-CENTER-IMPLEMENTATION-PLAN.md v3.7 全文（20 节）
+改动文件：无（本轮只输出文档文本；未写入 docs/、未 build、未 run、历史记录）
+交付物：docs/THEME-CENTER-IMPLEMENTATION-PLAN.md v3.8 全文（20 节）
 更正6处：Sidebar:146-151（消费320/321/332/396/501）｜壁纸入口 ProfileView:132-133｜PageBandBackground 4 处调用+阅读顶栏双层｜B4 不动 :277 小字｜B2 降级只验证不改判据｜红线禁入 ArticleReadingPage.topBar
 新L1事实：ProfileView:9 恰 10 case ⇒ 5×2 确认｜PageHeader:13 band 默认 .wallpaper ⇒ 页眉默认整屏重绘｜GlassBackdrop(shape:strength:) 带默认值 ⇒ 新参数可零改动+单点回退
 降级链已存在：VisualFX:40 usesGlass != .economy、Glass:33/:321 —— 只新增"读原因"，不重写
