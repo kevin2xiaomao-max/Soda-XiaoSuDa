@@ -1,6 +1,6 @@
  # Soda 小苏打｜全局主题中心实施方案
 
-> **文档版本**：v3.5（整合 6 处源码更正）
+> **文档版本**：v3.6（整合 6 处源码更正）
 > **文档状态**：方案（未实施）。B0 已结项 后按批次推进。
 > **落库路径**：`docs/THEME-CENTER-IMPLEMENTATION-PLAN.md`
 > **用途**：交付给具备 GitHub 能力的 Muse AI 工作流，由该工作流**自行读取仓库、核对当前源码**，再落库。本文档作者**没有**读取 GitHub 当前 HEAD，**没有**创建文件、**没有**提交代码、**没有**做任何实施。
@@ -69,9 +69,9 @@
 | `Perf.swift` | `:73` `static var forcedLightScheme: Bool? = nil`（现 `nil`） |
 | 刻意固定外观 | `Intro.swift:11-24`、`:33-38`；`Clock.swift:153/570/653`；`ShareCard.swift:156-157`；`ShareStudio.swift:120/267/322/420`；`GuideView.swift:192/243/246` |
 
-### 2.2 v3.5 相对 v1 草稿的 6 处更正（本轮实测所得）
+### 2.2 v3.6 相对 v1 草稿的 6 处更正（本轮实测所得）
 
-| # | v1 草稿写法 | v3.5 更正 | 依据 |
+| # | v1 草稿写法 | v3.6 更正 | 依据 |
 |---|---|---|---|
 | 1 | 侧栏配色 `Sidebar.swift:238-270` | **`Sidebar.swift:146-151`**，消费点 `:320/321/332/396/501` | `:238-270` 是 `SidebarGroup:180`/`SidebarEntry:189`/`SidebarLayout:258` 一带，不是配色 |
 | 2 | 壁纸 `fullScreenCover` 在 `Wallpaper.swift:132` | **`ProfileView.swift:132-133`**（触发 `:584`，行 `:587`） | `Wallpaper.swift:132-133` 是 `.scrollEdgeEffectHidden` |
@@ -276,12 +276,12 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 
 ```swift
     let shape: S
-    func makeUIView(context: Context) -> 历史记录 {
+    func 历史记录(context: Context) -> 历史记录 {
         v.isUserInteractionEnabled = false        // 不吞手势
         v.backgroundColor = .clear                // 不叠不透明底
         return v
     }
-    func updateUIView(_ v: 历史记录, context: Context) { /* 无状态 */ }
+    func 历史记录(_ v: 历史记录, context: Context) { /* 无状态 */ }
 }
 ```
 
@@ -323,7 +323,7 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 
 - `Paper/Ink/Warning/Neutral/StatusTone` 均为 `UIColor { trait in … }`（L2 口径，定义处 L1）。
 - **历史记录 判定法**：强制深色后取 `Paper.background` 屏幕像素，应与深色基准一致（项目笔记口径：深 `0x061A13`、浅 `0xF7F7F1`，L2）。
-- **失败备选**：新增 `AppearanceBridge.swift`（条件新增），用 `UIWindow.overrideUserInterfaceStyle`（经 `UIViewRepresentable` 抓 window）。不改布局、不改层级，仅设一次样式。**是否必要由 B0 决定，方案不预设结论。**
+- **失败备选**：新增 `AppearanceBridge.swift`（条件新增），用 `UIWindow.overrideUserInterfaceStyle`（经 `UIViewRepresentable` 抓 window）。不改布局、不改层级，仅设一次样式。**是否必要历史记录，方案不预设结论。**
 
 ### 8.3 与壁纸页局部覆盖的优先级（V2）
 
@@ -460,7 +460,7 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 
 ## 12. 批次 B0–B6
 
-> 依赖：`B0 → B1 → B2 → B3 → B4 → B5 → B6`。每批**必须**通过退出条件才可进下一批；未通过即停在本批。
+> 依赖：`历史记录 → B2 → B3 → B4 → B5 → B6`。每批**必须**通过退出条件才可进下一批；未通过即停在本批。
 
 ### B0 · 验证 spike（可整体丢弃，不产出产品代码）
 
@@ -703,7 +703,7 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 | 版本 | 内容 |
 |---|---|
 | v1（草稿，3KB） | 决策 D1/D2/D3、目标、文件范围、冻结、红线、批次 B0–B6、待验证、证据分级 |
-| **v3.5（本文件）** | 整合 6 处源码更正：①侧栏配色 → `Sidebar.swift:146-151`（消费 `:320/321/332/396/501`）②壁纸入口 → `ProfileView.swift:132-133`（触发 `:584`、行 `:587`）③`PageBandBackground` 调用点补全为 4 处并标注阅读顶栏双层 ④B4 删除"`:277` 小字改组合"（避免动现有 UI）⑤B2 降级验收改为"验证既有链 + 暴露原因"（`VisualFX.swift:40`、`Glass.swift:33/:321` 不动）⑥红线新增"禁入 `ArticleReadingPage.topBar`"。另补：`ProfileView.swift:9` 恰 10 个 case ⇒ 5×2 由源码确认；`PageHeader.swift:13` `band` 默认 `.wallpaper` ⇒ 未传 `.none` 的页眉都整屏重绘；收敛点新参数带默认值 ⇒ 单点回退成立；新增 R13 风险 |
+| **v3.6（本文件）** | 整合 6 处源码更正：①侧栏配色 → `Sidebar.swift:146-151`（消费 `:320/321/332/396/501`）②壁纸入口 → `ProfileView.swift:132-133`（触发 `:584`、行 `:587`）③`PageBandBackground` 调用点补全为 4 处并标注阅读顶栏双层 ④B4 删除"`:277` 小字改组合"（避免动现有 UI）⑤B2 降级验收改为"验证既有链 + 暴露原因"（`VisualFX.swift:40`、`Glass.swift:33/:321` 不动）⑥红线新增"禁入 `ArticleReadingPage.topBar`"。另补：`ProfileView.swift:9` 恰 10 个 case ⇒ 5×2 由源码确认；`PageHeader.swift:13` `band` 默认 `.wallpaper` ⇒ 未传 `.none` 的页眉都整屏重绘；收敛点新参数带默认值 ⇒ 单点回退成立；新增 R13 风险 |
 
 ---
 
@@ -711,7 +711,7 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 
 ```
 改动文件：无（本轮只输出文档文本；未写入 docs/、未 build、未 run、未提交）
-交付物：docs/THEME-CENTER-IMPLEMENTATION-PLAN.md v3.5 全文（20 节）
+交付物：docs/THEME-CENTER-IMPLEMENTATION-PLAN.md v3.6 全文（20 节）
 更正6处：Sidebar:146-151（消费320/321/332/396/501）｜壁纸入口 ProfileView:132-133｜PageBandBackground 4 处调用+阅读顶栏双层｜B4 不动 :277 小字｜B2 降级只验证不改判据｜红线禁入 ArticleReadingPage.topBar
 新L1事实：ProfileView:9 恰 10 case ⇒ 5×2 确认｜PageHeader:13 band 默认 .wallpaper ⇒ 页眉默认整屏重绘｜GlassBackdrop(shape:strength:) 带默认值 ⇒ 新参数可零改动+单点回退
 降级链已存在：VisualFX:40 usesGlass != .economy、Glass:33/:321 —— 只新增"读原因"，不重写
@@ -723,7 +723,7 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 A1/A2 BLOCKED，A3/B1-B6 PASS（仅App强制外观），真实系统深色未验证。材质毛玻璃/实色。B1未批准。
 
 
-## v3.5 修复记录
+## v3.6 修复记录
 2026-12-14 一致性修复，B0 历史批次，B1 未授权。
 
 
