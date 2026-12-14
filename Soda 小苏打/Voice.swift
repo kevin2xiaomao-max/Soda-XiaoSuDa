@@ -941,7 +941,7 @@ struct VoiceSettingsSection: View {
     var body: some View {
         Section {
             Toggle("语音播报", isOn: $enabled)
-                .cardRow(top: true, bottom: !enabled)
+                .settingsRow()
                 .onChange(of: enabled) { _, on in
                     if on {
                         Haptics.tap()
@@ -953,10 +953,10 @@ struct VoiceSettingsSection: View {
 
             if enabled {
                 rateRow
-                    .cardRow()
+                    .settingsRow()
 
                 pitchRow
-                    .cardRow()
+                    .settingsRow()
 
                 Button {
                     Haptics.tap()
@@ -983,14 +983,13 @@ struct VoiceSettingsSection: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .cardRow(bottom: true)
+                .settingsRow()
                 .accessibilityLabel(previewing ? "停止试听" : "试听一句")
             }
 
-            Text("AI 回复、晨报播报、经营分析结果都走这里选的嗓子。手动点一定出声（手机拨到静音也读）；自动播报跟着铃声开关走，静音时不出声。切页面、切后台、来电话会自动停。")
-                .sectionNote()
+            SettingsHint("AI 回复、晨报播报、经营分析结果都走这里选的嗓子。手动点一定出声（手机拨到静音也读）；自动播报跟着铃声开关走，静音时不出声。切页面、切后台、来电话会自动停。")
         } header: {
-            Text("语音播报").pinnedHeader()
+            Text("语音播报")
         }
     }
 
@@ -1081,35 +1080,33 @@ struct DoubaoSettingsSection: View {
     var body: some View {
         Section {
             engineRow
-                .cardRow(top: true, bottom: engine == .system)
+                .settingsRow()
 
             if engine == .doubao {
                 appIDRow
-                    .cardRow()
+                    .settingsRow()
 
                 tokenRow
-                    .cardRow()
+                    .settingsRow()
 
                 voiceRow
-                    .cardRow(bottom: false)
+                    .settingsRow()
 
                 previewRow
-                    .cardRow(bottom: true)
+                    .settingsRow()
 
                 if let errorNote = reader.errorNote {
                     errorRow(errorNote)
                 }
             }
 
-            Text(engine.caption)
-                .sectionNote()
+            SettingsHint(engine.caption)
 
             if engine == .doubao {
-                Text("AppID、音色 ID 走本机设置，Token 只进这台设备的钥匙串：不进源码、不进备份 JSON、不进日志，界面上只显示后 4 位。合成走 https://openspeech.bytedance.com（只发要读的那句话），账本数据不会跟着出去；断网或失败时自动用系统语音把这一段读完，错误码留在这一组里。")
-                    .sectionNote()
+                SettingsHint("AppID、音色 ID 走本机设置，Token 只进这台设备的钥匙串：不进源码、不进备份 JSON、不进日志，界面上只显示后 4 位。合成走 https://openspeech.bytedance.com（只发要读的那句话），账本数据不会跟着出去；断网或失败时自动用系统语音把这一段读完，错误码留在这一组里。")
             }
         } header: {
-            Text("AI 声音").pinnedHeader()
+            Text("AI 声音")
         }
         .task {
             if savedToken == nil {

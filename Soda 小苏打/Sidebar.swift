@@ -39,9 +39,10 @@ enum AppTab: String, Hashable, CaseIterable, Identifiable {
 // MARK: - 侧边栏能打开的东西
 
 /// 侧边栏里只有原「我的」页的入口：没有今天/待办/日历/经营。
-/// 另外两个：底部左侧设置按钮打开设置页，右侧铅笔打开「记一笔」
+/// 另外两个：底部左侧设置按钮打开设置页，右侧铅笔打开「记一笔」。
+/// 导出 CSV / 备份 JSON 两个入口本批已从侧边栏摸除，统一归到「设置 → 数据管理」。
 enum SidebarSheet: String, Identifiable, Hashable {
-    case guide, memos, customers, deliveries, csv, json, entry, settings
+    case guide, memos, customers, deliveries, entry, settings
     /// 工作台：一页便当格（经营大格 / 今日三件事 / 天气节日临期 / RSS / 快捷六格 / 番茄钟 / 车况）
     case workbench
     /// 小工具合集：一个入口、一页格子（计算器 / 找零 / 收款码 / 临期 / 天气 / 节日）
@@ -68,7 +69,7 @@ final class AppShell {
     var progress: CGFloat = 0
     /// 侧边栏里点开的那个弹窗（功能介绍/客户簿/外卖配送/导出/备份/设置/记一笔）
     var sheet: SidebarSheet?
-    /// 侧边栏里点开、但应该是「一页」而不是弹窗的那几项（备忘、备份 JSON）：整屏盖上来，自带页眉和关闭
+    /// 侧边栏里点开、但应该是「一页」而不是弹窗的那几项（备忘、设置）：整屏盖上来，自带页眉和关闭
     var page: SidebarSheet?
     /// 当前选中的那一项：侧边栏滑出来时它带浅灰胶囊底
     var lastOpened: SidebarSheet?
@@ -94,7 +95,7 @@ final class AppShell {
         progress = 0
         lastOpened = item
         UserDefaults.standard.set(item.rawValue, forKey: Self.lastOpenedKey)
-        // 备忘、备份 JSON、设置、客户簿、外卖配送、导出 CSV、功能介绍、搜索：都是「页」不是弹窗。
+        // 备忘、设置、客户簿、外卖配送、功能介绍、搜索：都是「页」不是弹窗。
         // 系统弹窗的毛玻璃导航条会把壁纸糊成一条白雾、标题洗得发灰，分区标题带也接不上壁纸。
         // 只剩「记一笔」还是弹窗（一张短表单，不需要页眉）。
         if item == .entry {
@@ -134,7 +135,7 @@ struct SidebarMenuButton: View {
         }
         .buttonStyle(.pressScale)
         .accessibilityLabel("打开侧边栏")
-        .accessibilityHint("阅读、功能介绍、备忘、客户簿、外卖配送、小工具、导出 CSV、备份 JSON")
+        .accessibilityHint("阅读、功能介绍、备忘、客户簿、外卖配送、小工具")
     }
 }
 
@@ -164,9 +165,9 @@ private enum SidebarPalette {
 
 // MARK: - 侧边栏的条目
 
+/// 导出 CSV / 备份 JSON 摸掉之后只剩「常用」一组（导出与备份统一在设置里）。
 enum SidebarGroup: String, CaseIterable, Identifiable {
     case common = "常用"
-    case data = "导出与备份"
 
     var id: String { rawValue }
 }
@@ -181,7 +182,6 @@ enum SidebarEntry: String, CaseIterable, Identifiable {
     case guide, memos, customers, deliveries, tools
     /// 不是一页：点一下把今天晨报读出来（再点一下停）。放在小工具下面，行高和其他行一致
     case brief
-    case csv, json
 
     var id: String { rawValue }
 
@@ -195,8 +195,6 @@ enum SidebarEntry: String, CaseIterable, Identifiable {
         case .deliveries: "外卖配送"
         case .tools: "小工具"
         case .brief: "晨报播报"
-        case .csv: "导出 CSV"
-        case .json: "备份 JSON"
         }
     }
 
@@ -210,8 +208,6 @@ enum SidebarEntry: String, CaseIterable, Identifiable {
         case .deliveries: "bicycle"
         case .tools: "square.grid.2x2"
         case .brief: "speaker.wave.2.fill"
-        case .csv: "tablecells"
-        case .json: "externaldrive"
         }
     }
 
@@ -226,15 +222,12 @@ enum SidebarEntry: String, CaseIterable, Identifiable {
         case .deliveries: .deliveries
         case .tools: .tools
         case .brief: nil
-        case .csv: .csv
-        case .json: .json
         }
     }
 
     var group: SidebarGroup {
         switch self {
         case .workbench, .reading, .guide, .memos, .customers, .deliveries, .tools, .brief: .common
-        case .csv, .json: .data
         }
     }
 }
@@ -765,10 +758,6 @@ struct SidebarSheetHost: View {
             }
         case .deliveries:
             DeliveryListView()
-        case .csv:
-            ExportSheet()
-        case .json:
-            BackupPageView()
         case .entry:
             AddEntryView(draft: EntryDraft())
         case .settings:
@@ -801,10 +790,6 @@ struct SidebarPageHost: View {
             }
         case .deliveries:
             DeliveryListView(isSheet: false, asPage: true)
-        case .csv:
-            ExportSheet(asPage: true)
-        case .json:
-            BackupPageView()
         case .settings:
             ProfileView(asPage: true)
         case .workbench:
@@ -823,7 +808,7 @@ struct SidebarPageHost: View {
 
 /// 导出 CSV：文本预览，可以复制，也能存成真文件（和备份 JSON 一样，不再只能抸一段文字）
 struct ExportSheet: View {
-    /// 从侧边栏整屏打开时走页眉制
+    /// 从设置 → 数据管理整屏打开时走页眉制
     var asPage: Bool = false
 
     @Query private var entries: [LedgerEntry]

@@ -98,7 +98,7 @@ struct CarTile: View {
 
     private var subtitle: String {
         if let snapshot { return "\(snapshot.name) · \(snapshot.updatedText)" }
-        if car.needsAuth { return "令牌过期或还没填，去设置重新授权" }
+        if car.needsAuth { return "令牌过期或还没填，点开填一下" }
         if car.loading { return "正在读车况…" }
         return "只读：电量、续航、锁、胎压、充电"
     }
@@ -166,6 +166,8 @@ struct CarPage: View {
 
     @Environment(\.openURL) private var openURL
     @State private var car = CarStore.shared
+    /// 区域 / 令牌的配置：设置里的「车辆」入口摘了，配置收进这一页里的「车辆设置」
+    @State private var showingSettings = false
 
     var body: some View {
         ToolPage(title: "车况", onBack: onBack) {
@@ -184,6 +186,8 @@ struct CarPage: View {
                         failureCard(failure)
                     }
 
+                    settingsPanel
+
                     Text("只读：这里只发两条 GET（车列表、车况），不发解锁、空调这类控制命令，也不在后台取位置。令牌只进本机钥匙串，不进备份、不进日志；过期了只会明说重新授权，不会自己偷偷重试。")
                         .formNote()
                         .padding(.horizontal, 4)
@@ -196,6 +200,50 @@ struct CarPage: View {
             .refreshable { await car.refresh() }
         }
         .task { await car.refreshIfNeeded() }
+        .sheet(isPresented: $showingSettings) {
+            CarSettingsSheet()
+        }
+    }
+
+    /// 这一页自带的「车辆设置」入口：区域 + Fleet API 令牌（钥匙串）+ 现在读一次。
+    /// 全 App 只有这一份车况页面，配置也归到同一页里。
+    private var settingsPanel: some View {
+        BentoPanel(title: "车辆设置", footnote: "令牌只进这台设备的钥匙串：不进备份 JSON、不进日志，界面上只显示后 4 位。") {
+            CardLine(showsDivider: false) {
+                Button {
+                    Haptics.tap()
+                    showingSettings = true
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 15))
+                            .foregroundStyle(Brand.color)
+                            .accessibilityHidden(true)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("接口区域与 Fleet API 令牌")
+                                .font(.subheadline)
+                                .foregroundStyle(.primary)
+
+                            Text(CarConfig.region.title + " · " + (car.isConfigured ? "已填令牌" : "还没填令牌"))
+                                .font(.caption)
+                                .foregroundStyle(Ink.secondary)
+                        }
+
+                        Spacer(minLength: 8)
+
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Ink.tertiary)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("车辆设置，接口区域与 Fleet API 令牌")
+            }
+        }
     }
 
     // MARK: 没读到时
@@ -209,7 +257,7 @@ struct CarPage: View {
                         title: car.loading ? "正在读车况…" : "还没读到车",
                         message: car.isConfigured
                             ? "点下面这颗按钮真读一次。车睡着时会读不到，先在 Tesla App 里唤醒一下。"
-                            : "到 设置 → 车辆 里选区域、贴一枚 Tesla Fleet API 令牌，回来再读。"
+                            : "点下面「车辆设置」选区域、贴一枚 Tesla Fleet API 令牌，回来再读。"
                     )
 
                     Button {
@@ -458,9 +506,29 @@ struct CarPage: View {
     }
 }
 
-// MARK: - 设置里的「车辆」
+// MARK: - 车辆设置（车况页里那一层）
 
-/// 设置 → 车辆：区域 + 令牌（钥匙串）+ 现在读一次。
+/// 区域 + 令牌（钥匙串）+ 现在读一次。
+/// 设置首页的「车辆」入口已摘除，配置统一从车况页的「车辆设置」进来；数据和存储键一个都没动。
+struct CarSettingsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List { CarSettingsSection() }
+                .settingsListChrome()
+                .navigationTitle("车辆设置")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("完成") { dismiss() }
+                    }
+                }
+        }
+    }
+}
+
+/// 车况 → 车辆设置：区域 + 令牌（钥匙串）+ 现在读一次。
 /// 令牌过期不静默：这里和格子、详情页都明说「重新授权」。
 struct CarSettingsSection: View {
     @AppStorage(CarConfig.regionKey) private var regionRaw = CarRegion.china.rawValue
@@ -478,13 +546,13 @@ struct CarSettingsSection: View {
     var body: some View {
         Section {
             regionRow
-                .cardRow(top: true, bottom: false)
+                .settingsRow()
 
             tokenRow
-                .cardRow(top: false, bottom: false)
+                .settingsRow()
 
             statusRow
-                .cardRow(top: false, bottom: false)
+                .settingsRow()
 
             Button {
                 Haptics.tap()
@@ -509,17 +577,15 @@ struct CarSettingsSection: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .cardRow(bottom: true)
+            .settingsRow()
             .disabled(car.loading || savedToken == nil)
             .accessibilityLabel("现在读一次车况")
 
-            Text("只读。这个 App 不发送解锁、空调、鸣笛这类控制命令，也不在后台追踪车的位置；打开小工具页或这一页才各读一次（一分钟内不重复问）。")
-                .sectionNote()
+            SettingsHint("只读。这个 App 不发送解锁、空调、鸣笛这类控制命令，也不在后台追踪车的位置；打开工作台、车况页或这一页才各读一次（一分钟内不重复问）。")
 
-            Text("令牌只进这台设备的钥匙串：不进源码、不进备份 JSON、不进日志，界面上只显示后 4 位。Fleet API 的令牌会过期（通常几小时），过期后这里会写明「重新授权」，不会自己重试。电量低于 \(CarSnapshot.lowBattery)% 时，格子和详情页转橙，晨报播报也会带一句车况。")
-                .sectionNote()
+            SettingsHint("令牌只进这台设备的钥匙串：不进源码、不进备份 JSON、不进日志，界面上只显示后 4 位。Fleet API 的令牌会过期（通常几小时），过期后这里会写明「重新授权」，不会自己重试。电量低于 \(CarSnapshot.lowBattery)% 时，格子和详情页转橙，晨报播报也会带一句车况。")
         } header: {
-            Text("车辆").pinnedHeader()
+            Text("车辆")
         }
         .task {
             if savedToken == nil {

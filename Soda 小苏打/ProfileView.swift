@@ -1,75 +1,31 @@
 import SwiftUI
 import SwiftData
 
-// MARK: - 设置分组
+// MARK: - 设置（原生分组列表）
 
-/// 设置首页一格 = 一个分组，点进二级页。
-/// 首页只放「AI 余额」一块大格，其余全部收进格子里；长说明都搬到二级页底部。
-enum SettingsGroup: String, CaseIterable, Hashable, Identifiable {
-    case ai, car, privacy, reminder, feel, voice, appearance, visual, intro, data
+/// 设置首页能推开的二级页：AI 服务 / 隐私显示 / 周期提醒 / 声音与触感 / 外观。
+/// 首页只做入口与分组，全是系统原生分组列表，不再有 5×2 便当格、不再有 AI 余额大卡。
+enum SettingsPage: String, Hashable, Identifiable {
+    case ai, privacy, reminder, sound, appearance
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .ai: "AI 接入"
-        case .car: "车辆"
-        case .privacy: "隐私"
-        case .reminder: "提醒"
-        case .feel: "音效与触感"
-        case .voice: "语音播报"
+        case .ai: "AI 服务"
+        case .privacy: "隐私显示"
+        case .reminder: "周期提醒"
+        case .sound: "声音与触感"
         case .appearance: "外观"
-        case .visual: "视觉效果"
-        case .intro: "介绍"
-        case .data: "数据与关于"
         }
     }
-
-    var icon: String {
-        switch self {
-        case .ai: "sparkles"
-        case .car: "car"
-        case .privacy: "eye.slash"
-        case .reminder: "bell"
-        case .feel: "hand.tap"
-        case .voice: "waveform"
-        case .appearance: "photo.on.rectangle.angled"
-        case .visual: "circle.hexagongrid"
-        case .intro: "book"
-        case .data: "externaldrive"
-        }
-    }
-
-    /// 格子里那一行小字（一级页只留这些，长说明在二级页）
-    var caption: String {
-        switch self {
-        case .ai: "服务商、Key、模型"
-        case .car: "令牌与只读车况"
-        case .privacy: "收款金额藏不藏"
-        case .reminder: "每日一条摘要"
-        case .feel: "点击音色与震动"
-        case .voice: "语速音调与引擎"
-        case .appearance: "网格或相册照片"
-        case .visual: "玻璃高光与动效"
-        case .intro: "四页功能介绍"
-        case .data: "示例、清空、版本"
-        }
-    }
-
-    /// 一级页的五排（每排两格）
-    static let rows: [[SettingsGroup]] = [
-        [.ai, .car],
-        [.privacy, .reminder],
-        [.feel, .voice],
-        [.appearance, .visual],
-        [.intro, .data]
-    ]
 }
 
-// MARK: - 设置
+// MARK: - 设置首页
 
-/// 设置：便当盒一级页（顶部只留 AI 余额）+ 每个分组一块格子，点进二级页。
-/// 所有开关仍读写原来那几个 AppStorage / 钥匙串键，存储逻辑一处没改。
+/// 设置：一页原生分组列表，按归并后的六组 + AI 服务排下去。
+/// 所有开关仍读写原来那几个 AppStorage / 钥匙串键，存储逻辑一处没改；
+/// 数据导出 / 备份恢复仍走原来的 `ExportSheet` / `BackupPageView`，清空仍走 `BackupFile.wipe`。
 struct ProfileView: View {
     /// 从侧边栏整屏打开时走页眉制（App 自己的大标题 + 关闭圆钮）
     var asPage: Bool = false
@@ -79,24 +35,17 @@ struct ProfileView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     @Query private var entries: [LedgerEntry]
-    @Query private var customers: [Customer]
-    @Query private var todos: [TodoItem]
-    @Query private var memos: [Memo]
     @Query private var rules: [RecurringRule]
-    @Query private var deliveries: [Delivery]
 
-    @AppStorage("businessSinceEpoch") private var sinceEpoch: Double = 0
     @AppStorage(MorningBrief.enabledKey) private var briefOn = false
     /// 每日提醒的时间：只存时分两个整数（默认 8:00）
     @AppStorage(MorningBrief.hourKey) private var briefHour = MorningBrief.defaultHour
     @AppStorage(MorningBrief.minuteKey) private var briefMinute = MorningBrief.defaultMinute
-    /// 视觉效果三档（完整 / 精简 / 省电）
-    @AppStorage(VisualQuality.key) private var qualityRaw = VisualQuality.full.rawValue
     /// 示例数据载入过的标记，退出重进也不会又给一次机会
     @AppStorage("sampleSeeded") private var seeded = false
     /// 收款金额藏不藏：和今天页、经营页共用一个键
     @AppStorage(Privacy.key) private var amountHidden = false
-    /// 反馈：两个总开关（声音 / 震动）+ 四个时机各一个
+    /// 反馈：两个总开关 + 四个时机各一个
     @AppStorage(Feedback.soundKey) private var feedbackSound = true
     @AppStorage(Feedback.hapticKey) private var feedbackHaptic = true
     @AppStorage("feedback.cue.launch") private var cueLaunch = true
@@ -106,37 +55,32 @@ struct ProfileView: View {
     /// 点击音效 / 触感：设置页那一行要跟着变，所以也挂 @AppStorage
     @AppStorage(Feel.soundKey) private var feelSoundRaw = ClickSound.classic.rawValue
     @AppStorage(Feel.hapticKey) private var feelHapticRaw = ClickHaptic.light.rawValue
+    /// 首页「AI 服务」那一行只露服务商和有没有填 Key，不露余额数字
+    @AppStorage("aiProvider") private var aiProviderRaw = AIProvider.deepseek.rawValue
 
-    /// 绿色介绍页（老版介绍页，第 57 轮按原样恢复）：墨绿一整屏，随时可以重看。
-    /// 新版本第一次开启时它也会自动弹一次（作为「版本更新内容」），这里只是入口。
-    @State private var showingWelcome = false
     @State private var confirmingClear = false
     @State private var confirmingSeed = false
     @State private var briefDenied = false
-    @State private var showingWallpaper = false
-    /// 音效与触感：和工具页共用同一块设置内容
-    @State private var showingFeel = false
-    /// 动效样片：液体玻璃录音
-    @State private var showingRecorder = false
-    /// 玻璃主题（Theme Center）
-    @State private var showingGlassCenter = false
-    @State private var glass = GlassThemeStore.shared
+    /// 数据管理：CSV 预览 / 备份恢复（都是原来的整屏页）
+    @State private var showingCSV = false
+    @State private var showingBackup = false
+    /// 关于 → 功能介绍：和侧边栏「功能介绍」同一个页面、同一份内容
+    @State private var showingGuide = false
+    @State private var hasAIKey = false
     /// 壁纸选择（格子里显示当前那张的名字）
     @State private var store = WallpaperStore.shared
+
+    private var provider: AIProvider {
+        AIProvider(rawValue: aiProviderRaw) ?? .deepseek
+    }
 
     var body: some View {
         NavigationStack {
             home
-                .navigationDestination(for: SettingsGroup.self) { group in
-                    SettingsDetailShell(title: group.title) {
-                        detailList(group)
+                .navigationDestination(for: SettingsPage.self) { page in
+                    SettingsDetailShell(title: page.title) {
+                        detailPage(page)
                     }
-                }
-                .fullScreenCover(isPresented: $showingWallpaper) {
-                    WallpaperView(asPage: true)
-                }
-                .fullScreenCover(isPresented: $showingRecorder) {
-                    LiquidGlassRecorderDemo()
                 }
                 .navigationTitle(asPage ? "" : "设置")
                 .navigationBarTitleDisplayMode(.inline)
@@ -154,13 +98,14 @@ struct ProfileView: View {
                         }
                     }
                 }
-                .sheet(isPresented: $showingWelcome) {
-                    IntroView {
-                        showingWelcome = false
-                    }
+                .fullScreenCover(isPresented: $showingCSV) {
+                    ExportSheet(asPage: true)
                 }
-                .sheet(isPresented: $showingFeel) {
-                    FeelSettingsSheet()
+                .fullScreenCover(isPresented: $showingBackup) {
+                    BackupPageView()
+                }
+                .fullScreenCover(isPresented: $showingGuide) {
+                    GuideView(asPage: true)
                 }
                 .confirmationDialog(
                     "清空全部数据？",
@@ -190,546 +135,188 @@ struct ProfileView: View {
                 } message: {
                     Text("要收到每日提醒，得先在系统设置里允许「\(Soda.name)」发通知。")
                 }
+                .task {
+                    hasAIKey = AIKeychain.read() != nil
+                }
         }
     }
 
-    // MARK: 便当盒首页
+    // MARK: 首页（原生分组列表）
 
-    /// 顶部一块 AI 余额，下面五排两列。没有车辆卡、没有流水卡。
     private var home: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Radius.gap) {
-                balanceTile
+        List {
+            Section {
+                NavigationLink(value: SettingsPage.ai) {
+                    SettingsRowLabel(icon: "sparkles", title: "AI 服务", value: aiStatus)
+                }
+                .settingsRow()
+            } header: {
+                Text("AI")
+            }
 
-                ForEach(Array(SettingsGroup.rows.enumerated()), id: \.offset) { _, row in
-                    HStack(alignment: .top, spacing: Radius.gap) {
-                        ForEach(row) { group in
-                            tile(group)
-                        }
+            Section {
+                Toggle("隐藏收款金额", isOn: $amountHidden.animation())
+                    .onChange(of: amountHidden) { _, _ in Haptics.tap() }
+                    .settingsRow()
+
+                NavigationLink(value: SettingsPage.privacy) {
+                    SettingsRowLabel(
+                        icon: "eye.slash",
+                        title: "隐私显示",
+                        value: amountHidden ? "样张已隐藏金额" : "样张显示金额"
+                    )
+                }
+                .settingsRow()
+            } header: {
+                Text("隐私与安全")
+            }
+
+            Section {
+                Toggle("每日摘要", isOn: $briefOn)
+                    .onChange(of: briefOn) { _, on in
+                        handleBriefToggle(on)
                     }
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 6)
-            .padding(.bottom, 28)
-        }
-        .paperBackground()
-    }
+                    .settingsRow()
 
-    /// 余额格：整张卡就是 AIWalletCard，外面一层玻璃
-    private var balanceTile: some View {
-        AIWalletCard()
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .glassCard(.strong)
-    }
-
-    /// 一格：图标 + 名字 + 一行小字 + 箭头
-    private func tile(_ group: SettingsGroup) -> some View {
-        NavigationLink(value: group) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: group.icon)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Brand.color)
-                        .frame(width: 30, height: 30)
-                        .background(
-                            Brand.color.opacity(0.14),
-                            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        )
-                        .accessibilityHidden(true)
-
-                    Spacer(minLength: 0)
-
-                    Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Ink.tertiary)
-                        .accessibilityHidden(true)
+                if briefOn {
+                    DatePicker("提醒时间", selection: briefTime, displayedComponents: .hourAndMinute)
+                        .settingsRow()
                 }
 
-                Text(group.title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-
-                Text(caption(for: group))
-                    .font(.caption)
-                    .foregroundStyle(Ink.tertiary)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(height: captionBox, alignment: .topLeading)
+                NavigationLink(value: SettingsPage.reminder) {
+                    SettingsRowLabel(
+                        icon: "arrow.triangle.2.circlepath",
+                        title: "周期提醒",
+                        value: rules.isEmpty ? "未设" : "\(rules.count) 条"
+                    )
+                }
+                .settingsRow()
+            } header: {
+                Text("提醒")
             }
-            .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
-            .padding(14)
-            .glassCard(.light)
-            .contentShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(group.title)，\(caption(for: group))")
-        .accessibilityHint("打开\(group.title)设置")
-    }
 
-    /// 两行小字固定占位，一排两格才能高低平齐
-    @ScaledMetric(relativeTo: .caption) private var captionBox: CGFloat = 30
+            Section {
+                NavigationLink(value: SettingsPage.sound) {
+                    SettingsRowLabel(icon: "hand.tap", title: "声音与触感", value: feelSummary)
+                }
+                .settingsRow()
+            } header: {
+                Text("声音与触感")
+            }
 
-    /// 格子里的小字：有的格带当前值（壁纸名字、音效组合、提醒时间）
-    private func caption(for group: SettingsGroup) -> String {
-        switch group {
-        case .feel: feelSummary
-        case .appearance: store.kind(for: colorScheme).title
-        case .reminder: briefOn ? "每天 \(MorningBrief.timeText)" : "现在关着"
-        case .intro: "墨绿一整屏"
-        case .data: sampleLoaded ? "示例已载入" : "示例、清空、版本"
-        case .visual: glass.theme == .atmos ? "\(quality.title) · 大气玻璃" : "\(quality.title) · 玻璃关闭"
-        default: group.caption
+            Section {
+                NavigationLink(value: SettingsPage.appearance) {
+                    SettingsRowLabel(
+                        icon: "photo.on.rectangle.angled",
+                        title: "主题与外观",
+                        value: store.kind(for: colorScheme).title
+                    )
+                }
+                .settingsRow()
+            } header: {
+                Text("主题与外观")
+            }
+
+            Section {
+                Button {
+                    Haptics.tap()
+                    showingCSV = true
+                } label: {
+                    SettingsRowLabel(icon: "tablecells", title: "导出 CSV")
+                }
+                .settingsRow()
+
+                Button {
+                    Haptics.tap()
+                    showingBackup = true
+                } label: {
+                    SettingsRowLabel(icon: "externaldrive", title: "备份与恢复 JSON")
+                }
+                .settingsRow()
+
+                Button {
+                    confirmingSeed = true
+                } label: {
+                    SettingsRowLabel(
+                        icon: "tray.and.arrow.down",
+                        title: sampleLoaded ? "示例数据已载入" : "载入示例数据"
+                    )
+                }
+                .disabled(sampleLoaded)
+                .settingsRow()
+
+                Button(role: .destructive) {
+                    confirmingClear = true
+                } label: {
+                    Label("清空全部数据", systemImage: "trash")
+                        .foregroundStyle(Warning.color)
+                }
+                .settingsRow()
+            } header: {
+                Text("数据管理")
+            }
+
+            Section {
+                LabeledContent("版本") {
+                    Text(Soda.versionLine)
+                        .foregroundStyle(Ink.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                .settingsRow()
+
+                Button {
+                    Haptics.tap()
+                    showingGuide = true
+                } label: {
+                    SettingsRowLabel(icon: "book.closed", title: "功能介绍")
+                }
+                .settingsRow()
+
+                SettingsHint("账本存在这台手机上，不上传、不用注册账号。语音识别由系统处理，可能用到网络。")
+            } header: {
+                Text("关于 Soda")
+            }
         }
+        .settingsListChrome()
     }
 
     // MARK: 二级页
 
     @ViewBuilder
-    private func detailList(_ group: SettingsGroup) -> some View {
-        switch group {
+    private func detailPage(_ page: SettingsPage) -> some View {
+        switch page {
         case .ai:
-            // 这一组自带余额卡与两段说明（服务商 / 地址 / Key / 模型 / 测试连接）
+            // 服务商 / 地址 / Key / 模型 / 测试连接 + 默认隐藏的余额
             List { AISettingsSection() }
-                .settingsList()
-
-        case .car:
-            List { CarSettingsSection() }
-                .settingsList()
+                .settingsListChrome()
 
         case .privacy:
-            List {
-                Section {
-                    Toggle("隐藏收款金额", isOn: $amountHidden.animation())
-                        .cardRow(top: true, bottom: true)
-                        .onChange(of: amountHidden) { _, _ in Haptics.tap() }
-
-                    // 小组件 / 锁屏样张：这个 App 没有扩展，用两张实时样张说明同一开关的效果
-                    PrivacySurfacesPreview()
-                        .listRowInsets(EdgeInsets(top: 8, leading: 32, bottom: 8, trailing: 32))
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color.clear)
-                } header: {
-                    Text("隐私").pinnedHeader()
-                }
-
-                Section {
-                    Text("小组件和锁屏卡片（上面两张样张）读的就是这一个开关，今天页、经营页的收款数字也跟着藏。点今天页收款卡右上角的眼睛、或把卡角往右下拖，也能藏/显；状态重启后还在。")
-                        .sectionNote()
-                } header: {
-                    Text("说明").pinnedHeader()
-                }
-            }
-            .settingsList()
+            PrivacyDisplayPage()
 
         case .reminder:
-            List {
-                Section {
-                    Toggle("每日提醒", isOn: $briefOn)
-                        .cardRow(top: true, bottom: !briefOn)
-                        .onChange(of: briefOn) { _, on in
-                            handleBriefToggle(on)
-                        }
+            RecurringReminderPage()
 
-                    if briefOn {
-                        DatePicker("提醒时间", selection: briefTime, displayedComponents: .hourAndMinute)
-                            .cardRow(bottom: true)
-                    }
-                } header: {
-                    Text("提醒").pinnedHeader()
-                }
-
-                Section {
-                    Text("每天 \(MorningBrief.timeText) 留一条摘要：只写今天记了几笔、还有几笔没收（有逾期再提一句），金额和客户名一个都不写。不出声、不弹横幅，只在通知中心和锁屏上等你打开；笔数是每次打开 App 时按账本重算的。今天页那张「今日晨报」卡是 App 里的，不会另外再推一条。")
-                        .sectionNote()
-                } header: {
-                    Text("说明").pinnedHeader()
-                }
-            }
-            .settingsList()
-
-        case .feel:
-            List {
-                Section {
-                    Toggle("声音", isOn: $feedbackSound)
-                        .cardRow(top: true)
-                        .onChange(of: feedbackSound) { _, on in
-                            if on { Feedback.play(.checked) }
-                        }
-
-                    Toggle("震动", isOn: $feedbackHaptic)
-                        .cardRow()
-                        .onChange(of: feedbackHaptic) { _, on in
-                            if on { Haptics.tap() }
-                        }
-                } header: {
-                    Text("总开关").pinnedHeader()
-                }
-
-                Section {
-                    ForEach(FeedbackCue.allCases) { cue in
-                        feedbackRow(cue, isOn: cueBinding(cue))
-                    }
-                } header: {
-                    Text("什么时候出声").pinnedHeader()
-                }
-
-                Section {
-                    Button {
-                        showingFeel = true
-                    } label: {
-                        HStack(spacing: 10) {
-                            Label("音效与触感", systemImage: "hand.tap")
-                                .foregroundStyle(.primary)
-                            Spacer(minLength: 8)
-                            Text(feelSummary)
-                                .font(.subheadline)
-                                .foregroundStyle(Ink.secondary)
-                            Image(systemName: "chevron.right")
-                                .font(.caption)
-                                .foregroundStyle(Ink.tertiary)
-                        }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .cardRow()
-                } header: {
-                    Text("音效与触感").pinnedHeader()
-                }
-
-                Section {
-                    Text("手机拨到侧边静音时不出声，震动照旧（只震不响）。")
-                        .sectionNote()
-                    Text("四个时机可以分开关：关掉一个，它就不出声也不震，别的照常。")
-                        .sectionNote()
-                    Text("点击音效：关 / 经典 / 清脆 / 柔和 / 纯净；点击触感：关 / 轻触 / 选择 / 柔和 / 标准 / 强烈。选的时候当场响一声、震一下，改完全 App 立刻生效，重启也还在。")
-                        .sectionNote()
-                } header: {
-                    Text("说明").pinnedHeader()
-                }
-            }
-            .settingsList()
-
-        case .voice:
-            // 播报（开关 / 语速 / 音调 / 试听）+ AI 声音（系统语音或豆包）
-            List {
-                VoiceSettingsSection()
-                DoubaoSettingsSection()
-            }
-            .settingsList()
+        case .sound:
+            SoundHapticsPage()
 
         case .appearance:
-            List {
-                Section {
-                    wallpaperRow
-                } header: {
-                    Text("外观").pinnedHeader()
-                }
-
-                Section {
-                    Text("浅色和深色可以各设一张：6 张内置网格渐变，或从相册选照片（自动模糊 + 按平均色压暗/提亮，对比度 ≥4.5:1）。只存本机。")
-                        .sectionNote()
-                } header: {
-                    Text("说明").pinnedHeader()
-                }
-            }
-            .settingsList()
-
-        case .visual:
-            List {
-                Section {
-                    Button {
-                        Haptics.tap()
-                        showingGlassCenter = true
-                    } label: {
-                        glassThemeRow
-                    }
-                    .buttonStyle(.plain)
-                    .cardRow(top: true, bottom: true)
-                    .fullScreenCover(isPresented: $showingGlassCenter) {
-                        GlassThemeCenterView()
-                    }
-                } header: {
-                    Text("玻璃主题").pinnedHeader()
-                }
-
-                Section {
-                    ForEach(VisualQuality.allCases) { option in
-                        qualityRow(option)
-                    }
-                } header: {
-                    Text("视觉效果").pinnedHeader()
-                }
-
-                Section {
-                    LiquidGlassRecorderEntry()
-                } header: {
-                    Text("动效样片").pinnedHeader()
-                }
-
-                Section {
-                    Text("「完整」才有陀螺仪高光和水面微波；「省电」把卡片换成实色、动画全停。系统开了「减弱动态效果」时，高光和动画同样会自动让路。")
-                        .sectionNote()
-                    Text("一段会伸缩的玻璃录音条：点麦克风长成胶囊、计时数着走、玻璃里一层品牌绿的彩光随音量呼吸；拖它会往手指方向拉长再弹回，点方块收回成一颗圆钮。语音记账页里用的就是这一块（那里接的是真实麦克风电平）。")
-                        .sectionNote()
-                } header: {
-                    Text("说明").pinnedHeader()
-                }
-            }
-            .settingsList()
-
-        case .intro:
-            List {
-                Section {
-                    Button {
-                        Haptics.tap()
-                        showingWelcome = true
-                    } label: {
-                        introRow("重新介绍", icon: "leaf.fill", note: "墨绿一整屏，四件事看完", top: true, bottom: true)
-                    }
-                    .buttonStyle(.plain)
-                    .cardRow(top: true, bottom: true)
-                    .accessibilityHint("打开绿色介绍页")
-                } header: {
-                    Text("介绍").pinnedHeader()
-                }
-
-                Section {
-                    Text("墨绿一整屏的老式介绍页：应用图标、Soda 小苏打、slogan、四件事，最底下一颗「开始记账」。")
-                        .sectionNote()
-                    Text("新增功能后版本号递增，那一版第一次开启时会自动弹一次这一页作为「版本更新内容」。看完、跳过、往下滑关掉都算看过，记下版本号，之后不再弹。")
-                        .sectionNote()
-                    Text("平时冷启动只有开屏的图标、名字和 slogan。四页功能介绍（经营 / AI 助手 / 阅读 · 小工具 / 外观）在侧边栏的「功能介绍」里。")
-                        .sectionNote()
-                } header: {
-                    Text("说明").pinnedHeader()
-                }
-            }
-            .settingsList()
-
-        case .data:
-            List {
-                Section {
-                    Button(sampleLoaded ? "示例数据已载入" : "载入示例数据") {
-                        confirmingSeed = true
-                    }
-                    .foregroundStyle(sampleLoaded ? Ink.secondary : .primary)
-                    .disabled(sampleLoaded)
-                    .cardRow()
-                } header: {
-                    Text("示例数据").pinnedHeader()
-                }
-
-                Section {
-                    Button("清空全部数据", role: .destructive) {
-                        confirmingClear = true
-                    }
-                    .cardRow()
-                }
-
-                Section {
-                    LabeledContent("版本") {
-                        Text(Soda.versionLine)
-                            .foregroundStyle(Ink.secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
-                    .cardRow()
-                }
-
-                Section {
-                    Text("示例数据用来检查长名字、五位数和逾期；会往当前账本里写 4 位客户、6 笔账、4 件待办、3 单外卖和 1 条备忘。清空全部数据后可以再载入一次。")
-                        .sectionNote()
-                    Text("客户、账目、待办、备忘、周期规则、配送单和临期货都会删掉，没法恢复。")
-                        .sectionNote()
-                    Text("账本存在这台手机上，不上传、不用注册账号。语音识别由系统处理，可能用到网络。")
-                        .sectionNote()
-                } header: {
-                    Text("说明").pinnedHeader()
-                }
-            }
-            .settingsList()
+            AppearanceSettingsPage()
         }
     }
 
-    /// 介绍组的行：一枚方牌图标 + 名字 + 一行小字 + 箭头（点整行就开）
-    private func introRow(
-        _ title: String,
-        icon: String,
-        note: String,
-        top: Bool,
-        bottom: Bool
-    ) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Brand.color)
-                .frame(width: 30, height: 30)
-                .background(
-                    Brand.color.opacity(0.14),
-                    in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-                )
-                .accessibilityHidden(true)
+    // MARK: 首页行尾的值
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.primary)
-                Text(note)
-                    .font(.caption)
-                    .foregroundStyle(Ink.tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Spacer(minLength: 8)
-
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Ink.tertiary)
-                .accessibilityHidden(true)
-        }
-        .frame(minHeight: 44)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(title)，\(note)")
+    /// AI 服务那一行：服务商 + 有没有填 Key（不露余额数字）
+    private var aiStatus: String {
+        "\(provider.title) · \(hasAIKey ? "已配置" : "还没填 Key")"
     }
 
-    /// 玻璃主题那一行：当前主题 + 箭头（点开 Theme Center）
-    private var glassThemeRow: some View {
-        HStack(spacing: 10) {
-            Label("主题中心", systemImage: "square.stack.3d.up")
-                .foregroundStyle(.primary)
-            Spacer(minLength: 8)
-            Text(glass.theme.title)
-                .font(.subheadline)
-                .foregroundStyle(Ink.secondary)
-            Image(systemName: "chevron.right")
-                .font(.caption)
-                .foregroundStyle(Ink.tertiary)
-        }
-        .frame(minHeight: 44)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("主题中心，当前\(glass.theme.title)")
-        .accessibilityHint("打开玻璃主题中心")
-    }
-
-    private var wallpaperRow: some View {
-        Button {
-            showingWallpaper = true
-        } label: {
-            HStack(spacing: 10) {
-                Label("壁纸", systemImage: "photo.on.rectangle.angled")
-                    .foregroundStyle(.primary)
-                Spacer(minLength: 8)
-                Text(store.kind(for: colorScheme).title)
-                    .font(.subheadline)
-                    .foregroundStyle(Ink.secondary)
-                Image(systemName: "chevron.right")
-                    .font(.caption)
-                    .foregroundStyle(Ink.tertiary)
-            }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .cardRow()
-    }
-
-    // MARK: 反馈
-
-    /// 设置页那一行行尾：现在的音效和触感
+    /// 声音与触感那一行行尾：现在的音效和触感
     private var feelSummary: String {
         let sound = ClickSound(rawValue: feelSoundRaw) ?? .classic
         let haptic = ClickHaptic(rawValue: feelHapticRaw) ?? .light
         return sound.title + " · " + haptic.title
-    }
-
-    /// 四个时机各要一个 @AppStorage，这里按 cue 取回对应的 Binding
-    private func cueBinding(_ cue: FeedbackCue) -> Binding<Bool> {
-        switch cue {
-        case .launch: $cueLaunch
-        case .saved: $cueSaved
-        case .checked: $cueChecked
-        case .deleted: $cueDeleted
-        }
-    }
-
-    /// 一行一个时机：打开时当场响一声，听完就知道这一声是什么
-    private func feedbackRow(_ cue: FeedbackCue, isOn: Binding<Bool>) -> some View {
-        Toggle(isOn: isOn) {
-            HStack(spacing: 10) {
-                Image(systemName: cue.icon)
-                    .font(.system(size: 15))
-                    .foregroundStyle(Ink.secondary)
-                    .frame(width: 22)
-                    .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(cue.title)
-                        .font(.subheadline)
-                        .foregroundStyle(.primary)
-                    Text(cue.note)
-                        .font(.caption)
-                        .foregroundStyle(Ink.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        }
-        .cardRow(top: cue == .launch, bottom: cue == .deleted)
-        .onChange(of: isOn.wrappedValue) { _, on in
-            if on { Feedback.play(cue) }
-        }
-    }
-
-    // MARK: 视觉效果
-
-    private var quality: VisualQuality {
-        VisualQuality(rawValue: qualityRaw) ?? .full
-    }
-
-    /// 一档一行：名字 + 一句说明 + 选中勾（绿只给这一个勾）
-    private func qualityRow(_ option: VisualQuality) -> some View {
-        let all = VisualQuality.allCases
-        let isOn = quality == option
-
-        return Button {
-            guard quality != option else { return }
-            Haptics.tap()
-            qualityRaw = option.rawValue
-        } label: {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(option.title)
-                        .font(.subheadline.weight(isOn ? .semibold : .regular))
-                        .foregroundStyle(.primary)
-                    Text(option.caption)
-                        .font(.caption)
-                        .foregroundStyle(Ink.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .multilineTextAlignment(.leading)
-                }
-
-                Spacer(minLength: 8)
-
-                if isOn {
-                    Image(systemName: "checkmark")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Brand.color)
-                        .accessibilityHidden(true)
-                }
-            }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .cardRow(top: all.first == option, bottom: all.last == option)
-        .accessibilityLabel("\(option.title)，\(option.caption)")
-        .accessibilityAddTraits(isOn ? [.isSelected] : [])
     }
 
     // MARK: 动作
@@ -737,6 +324,7 @@ struct ProfileView: View {
     /// 示例数据是否已经入过账本：只看持久标记。不再拿招牌数据去猜——
     /// 用户自己的账本里真有一个同名客户时，会被误判成「已载入」而永远不能再用示例。
     private var sampleLoaded: Bool { seeded }
+
     /// 每日提醒的时间：存的是时分两个整数，这里换成 DatePicker 要的 Date
     private var briefTime: Binding<Date> {
         Binding(
@@ -916,6 +504,306 @@ struct ProfileView: View {
     }
 }
 
+// MARK: - 二级页：隐私显示
+
+/// 隐私与安全下的第二项：小组件 / 锁屏那两张样张（同一个开关的实时预览）。
+private struct PrivacyDisplayPage: View {
+    var body: some View {
+        List {
+            Section {
+                PrivacySurfacesPreview()
+                    .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+                    .settingsRow()
+
+                SettingsHint("小组件和锁屏卡片（上面两张样张）读的就是首页「隐私与安全 → 隐藏收款金额」这一个开关；今天页、经营页的收款数字也跟着藏。点今天页收款卡右上角的眼睛、或把卡角往右下拖，也能藏/显；状态重启后还在。")
+            } header: {
+                Text("隐私显示")
+            }
+        }
+        .settingsListChrome()
+    }
+}
+
+// MARK: - 二级页：周期提醒
+
+/// 提醒组里的第三项：经营页那套周期记账规则的清单 + 加一条（同一个 `AddRecurringView`）。
+/// 只读这份清单；删除仍走经营页（长按规则可删，删错能撤销），不在这里再写一套。
+private struct RecurringReminderPage: View {
+    @Query private var rules: [RecurringRule]
+
+    @State private var adding = false
+
+    var body: some View {
+        List {
+            Section {
+                if rules.isEmpty {
+                    SettingsHint("还没设周期规则。房租、水电这类每月固定的一笔，可以加一条，到日子自动记进账本。")
+                } else {
+                    ForEach(rules) { rule in
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(rule.title)
+                                    .font(.body)
+                                    .foregroundStyle(.primary)
+
+                                Text("每月 \(rule.dayOfMonth) 日 · \(rule.category)")
+                                    .font(.caption)
+                                    .foregroundStyle(Ink.secondary)
+                            }
+
+                            Spacer(minLength: 8)
+
+                            AmountText(
+                                value: rule.amount,
+                                isExpense: rule.isExpense,
+                                font: .subheadline,
+                                weight: .medium,
+                                muted: true
+                            )
+                        }
+                        .settingsRow()
+                    }
+
+                    SettingsHint("删除规则仍然在「经营 → 周期记账」里：长按一条规则可删，删错了能撤销。")
+                }
+
+                Button {
+                    Haptics.tap()
+                    adding = true
+                } label: {
+                    SettingsRowLabel(icon: "plus.circle", title: "加一条周期规则")
+                }
+                .settingsRow()
+
+                SettingsHint("周期提醒就是经营页那套周期记账：同一个月只会生成一次，在这里加的和在经营页加的是同一份规则。")
+            } header: {
+                Text("周期提醒")
+            }
+        }
+        .settingsListChrome()
+        .sheet(isPresented: $adding) {
+            AddRecurringView()
+        }
+    }
+}
+
+// MARK: - 二级页：声音与触感
+
+/// 原来分成两级的「音效与触感」和「语音播报」合并成一页：
+/// 音效、震动、语音播报各占一个分区，不再有同名二级入口，语音播报也不再单独一级。
+/// 写回的还是同一批键：feedback.* / feel.click* / voice.*。
+private struct SoundHapticsPage: View {
+    @AppStorage(Feedback.soundKey) private var feedbackSound = true
+    @AppStorage(Feedback.hapticKey) private var feedbackHaptic = true
+    @AppStorage("feedback.cue.launch") private var cueLaunch = true
+    @AppStorage("feedback.cue.saved") private var cueSaved = true
+    @AppStorage("feedback.cue.checked") private var cueChecked = true
+    @AppStorage("feedback.cue.deleted") private var cueDeleted = true
+    @AppStorage(Feel.soundKey) private var soundRaw = ClickSound.classic.rawValue
+    @AppStorage(Feel.hapticKey) private var hapticRaw = ClickHaptic.light.rawValue
+
+    private var sound: ClickSound { ClickSound(rawValue: soundRaw) ?? .classic }
+    private var haptic: ClickHaptic { ClickHaptic(rawValue: hapticRaw) ?? .light }
+
+    var body: some View {
+        List {
+            Section {
+                Toggle("声音", isOn: $feedbackSound)
+                    .onChange(of: feedbackSound) { _, on in
+                        if on { Feedback.play(.checked) }
+                    }
+                    .settingsRow()
+
+                Toggle("震动", isOn: $feedbackHaptic)
+                    .onChange(of: feedbackHaptic) { _, on in
+                        if on { Haptics.tap() }
+                    }
+                    .settingsRow()
+
+                SettingsHint("手机拨到侧边静音时不出声，震动照旧（只震不响）。")
+            } header: {
+                Text("音效与震动")
+            }
+
+            Section {
+                ForEach(FeedbackCue.allCases) { cue in
+                    feedbackRow(cue, isOn: cueBinding(cue))
+                }
+
+                SettingsHint("四个时机可以分开关：关掉一个，它就不出声也不震，别的照常。")
+            } header: {
+                Text("什么时候出声")
+            }
+
+            Section {
+                ForEach(ClickSound.allCases) { option in
+                    optionRow(
+                        title: option.title,
+                        note: option.note,
+                        icon: option.icon,
+                        selected: sound == option
+                    ) {
+                        Feel.haptic.fire()
+                        soundRaw = option.rawValue
+                        Feel.preview(option)
+                    }
+                }
+
+                SettingsHint("点击音效：关 / 经典 / 清脆 / 柔和 / 纯净。选的时候当场响一声，改完全 App 立刻生效，重启也还在。")
+            } header: {
+                Text("点击音效")
+            }
+
+            Section {
+                ForEach(ClickHaptic.allCases) { option in
+                    optionRow(
+                        title: option.title,
+                        note: option.note,
+                        icon: option.icon,
+                        selected: haptic == option
+                    ) {
+                        hapticRaw = option.rawValue
+                        option.fire()
+                    }
+                }
+
+                SettingsHint("点击触感：关 / 轻触 / 选择 / 柔和 / 标准 / 强烈。选的时候当场震一下，改完全 App 立刻生效，重启也还在。")
+            } header: {
+                Text("点击触感")
+            }
+
+            // 播报（开关 / 语速 / 音调 / 试听）+ AI 声音（系统语音或豆包）
+            VoiceSettingsSection()
+            DoubaoSettingsSection()
+        }
+        .settingsListChrome()
+    }
+
+    // MARK: 四个时机
+
+    /// 四个时机各要一个 @AppStorage，这里按 cue 取回对应的 Binding
+    private func cueBinding(_ cue: FeedbackCue) -> Binding<Bool> {
+        switch cue {
+        case .launch: $cueLaunch
+        case .saved: $cueSaved
+        case .checked: $cueChecked
+        case .deleted: $cueDeleted
+        }
+    }
+
+    /// 一行一个时机：打开时当场响一声，听完就知道这一声是什么
+    private func feedbackRow(_ cue: FeedbackCue, isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            HStack(spacing: 10) {
+                Image(systemName: cue.icon)
+                    .font(.system(size: 15))
+                    .foregroundStyle(Ink.secondary)
+                    .frame(width: 22)
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(cue.title)
+                        .font(.subheadline)
+                        .foregroundStyle(.primary)
+                    Text(cue.note)
+                        .font(.caption)
+                        .foregroundStyle(Ink.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .settingsRow()
+        .onChange(of: isOn.wrappedValue) { _, on in
+            if on { Feedback.play(cue) }
+        }
+    }
+
+    // MARK: 音效 / 触感的一行
+
+    private func optionRow(
+        title: String,
+        note: String,
+        icon: String,
+        selected: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 16))
+                    .foregroundStyle(selected ? Brand.color : Ink.tertiary)
+                    .frame(width: 24)
+                    .environment(\.locale, Locale(identifier: "en_US"))
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.subheadline.weight(selected ? .semibold : .regular))
+                        .foregroundStyle(.primary)
+
+                    Text(note)
+                        .font(.caption)
+                        .foregroundStyle(Ink.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 8)
+
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Brand.color)
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .settingsRow()
+        .accessibilityLabel("\(title)，\(note)")
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+}
+
+// MARK: - 二级页：主题与外观
+
+/// 本批只留入口占位，指向现有的外观页（壁纸）。
+/// 文案改成中性的一句，不再提「网格或相册照片」「玻璃高光与动效」；
+/// 三材质选择器留到 T 段，这里不做。
+private struct AppearanceSettingsPage: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    @State private var showingWallpaper = false
+    @State private var store = WallpaperStore.shared
+
+    var body: some View {
+        List {
+            Section {
+                Button {
+                    Haptics.tap()
+                    showingWallpaper = true
+                } label: {
+                    SettingsRowLabel(
+                        icon: "photo.on.rectangle.angled",
+                        title: "壁纸",
+                        value: store.kind(for: colorScheme).title
+                    )
+                }
+                .settingsRow()
+
+                SettingsHint("浅色和深色可以各设一张壁纸；换好的外观立刻生效，只存在这台手机上。")
+            } header: {
+                Text("外观")
+            }
+        }
+        .settingsListChrome()
+        .fullScreenCover(isPresented: $showingWallpaper) {
+            WallpaperView(asPage: true)
+        }
+    }
+}
+
 // MARK: - 二级页外壳
 
 /// 二级页：内容 + App 自己的页眉（左上角返回、大标题）。
@@ -938,49 +826,6 @@ private struct SettingsDetailShell<Content: View>: View {
                 .buttonStyle(.pressScale)
                 .accessibilityLabel("返回设置")
             }
-    }
-}
-
-/// 二级页的列表底：inset 分组 + 统一间距 + 中性文字 + 壁纸
-private struct SettingsListStyle: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .listStyle(.inset)
-            .listSectionSpacing(Radius.gap)
-            .tint(.primary)
-            .paperBackground()
-    }
-}
-
-private extension View {
-    func settingsList() -> some View { modifier(SettingsListStyle()) }
-}
-
-/// 动效样片入口：点开全屏的液体玻璃录音
-private struct LiquidGlassRecorderEntry: View {
-    @State private var showing = false
-
-    var body: some View {
-        Button {
-            Haptics.tap()
-            showing = true
-        } label: {
-            HStack(spacing: 10) {
-                Label("液体玻璃录音", systemImage: "waveform.circle.fill")
-                    .foregroundStyle(.primary)
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right")
-                    .font(.caption)
-                    .foregroundStyle(Ink.tertiary)
-            }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .cardRow()
-        .fullScreenCover(isPresented: $showing) {
-            LiquidGlassRecorderDemo()
-        }
     }
 }
 

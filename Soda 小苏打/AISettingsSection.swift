@@ -19,6 +19,8 @@ struct AISettingsSection: View {
     @State private var modelNote: String?
     /// 列表里没有想要的？切回手输
     @State private var manualModel = false
+    /// AI 余额默认隐藏，点「查看余额」才拉一次、才显示（金额不摆在设置页上）
+    @State private var revealBalance = false
 
     /// 测试连接的三态：没试过 / 正在连 / 有结论
     enum Probe: Equatable {
@@ -48,31 +50,28 @@ struct AISettingsSection: View {
     var body: some View {
         Section {
             providerRow
-                .cardRow(top: true, bottom: false)
+                .settingsRow()
 
             baseURLRow
-                .cardRow(top: false, bottom: false)
+                .settingsRow()
 
             keyRow
-                .cardRow(top: false, bottom: false)
+                .settingsRow()
 
             modelRow
-                .cardRow(top: false, bottom: false)
+                .settingsRow()
 
-            // DeepSeek 余额：总 / 赠送 / 充值分开，进这页自动查一次，失败写明原因
-            AIWalletCard()
-                .cardRow(top: false, bottom: false)
+            // DeepSeek 余额：默认隐藏，点「查看余额」才开始查、才显示（总 / 赠送 / 充值分开，失败写明原因）
+            balanceRows
 
             testRow
-                .cardRow(top: false, bottom: true)
+                .settingsRow()
 
-            Text(provider.note)
-                .sectionNote()
+            SettingsHint(provider.note)
 
-            Text("Key 只进这台设备的钥匙串：不在源码里、不进备份 JSON、不同步 iCloud，界面上只显示后 4 位；清空账本也不会删掉它。配好之后：规则拿不准的句子（一句多事、分类不明）才会送去读，回来的金额分类仍要逐张确认。")
-                .sectionNote()
+            SettingsHint("Key 只进这台设备的钥匙串：不在源码里、不进备份 JSON、不同步 iCloud，界面上只显示后 4 位；清空账本也不会删掉它。配好之后：规则拿不准的句子（一句多事、分类不明）才会送去读，回来的金额分类仍要逐张确认。")
         } header: {
-            Text("AI 接入").pinnedHeader()
+            Text("AI 接入")
         }
         .task {
             // 每次进设置页都从钥匙串读一次（别处也可能清过）
@@ -84,6 +83,55 @@ struct AISettingsSection: View {
             if let savedKey, models.isEmpty {
                 await loadModels(quiet: true, key: savedKey)
             }
+        }
+    }
+
+    // MARK: 余额（默认隐藏）
+
+    @ViewBuilder
+    private var balanceRows: some View {
+        if revealBalance {
+            AIWalletCard()
+                .settingsRow()
+
+            Button {
+                Haptics.tap()
+                revealBalance = false
+            } label: {
+                HStack(spacing: 10) {
+                    Label("收起余额", systemImage: "eye.slash")
+                        .foregroundStyle(.primary)
+                    Spacer(minLength: 8)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .settingsRow()
+            .accessibilityLabel("收起余额")
+        } else {
+            Button {
+                Haptics.tap()
+                revealBalance = true
+            } label: {
+                HStack(spacing: 10) {
+                    Label("AI 余额", systemImage: "creditcard")
+                        .foregroundStyle(.primary)
+                    Spacer(minLength: 8)
+                    Text("已隐藏 · 点开查看")
+                        .font(.subheadline)
+                        .foregroundStyle(Ink.secondary)
+                    Image(systemName: "chevron.right")
+                        .font(.caption)
+                        .foregroundStyle(Ink.tertiary)
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .settingsRow()
+            .accessibilityLabel("AI 余额，已隐藏，点开查看")
         }
     }
 
