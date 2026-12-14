@@ -253,7 +253,7 @@ struct MaterialBackdrop<S: InsettableShape>: View {
     let strength: GlassStrength
     var body: some View {
         switch material {
-        case frosted:   existingLiquid(shape, strength)   // 现状路径，原样保留
+        case .solid: shape.fill(Paper.background)
         case .frosted:  shape.fill(.ultraThinMaterial)    // + 现有 hairline
         }
     }
