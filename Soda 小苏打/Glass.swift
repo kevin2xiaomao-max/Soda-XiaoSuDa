@@ -18,19 +18,37 @@ enum GlassStrength {
 struct GlassBackdrop<S: InsettableShape>: View {
     let shape: S
     var strength: GlassStrength = .light
+    /// 指定层级（Theme Center 的四级样本用）：不给就按 `strength` 做兼容映射
+    var tier: GlassTier? = nil
     /// 同一张卡里的中间行：不画上/下沿的描边，相邻行拼起来才像一张连续的玻璃
     var showsTopEdge: Bool = true
     var showsBottomEdge: Bool = true
+    /// 一叠行拼成一张卡时只在最后一行投一次阴影（同屏阴影面 ≤3）
+    var showsShadow: Bool = true
 
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorScheme) private var scheme
     /// 视觉效果档位：省电档把玻璃换成实色 Paper.card（和降低透明度同一个降级口径）
     @Environment(\.visualQuality) private var quality
+    /// 全局玻璃主题（Theme Center）：off = 旧路径逐像素不变，atmos = 按 Token 渲染
+    @Environment(\.glassTheme) private var theme
 
     private var dark: Bool { scheme == .dark }
 
     /// 走实色：系统降低透明度，或设置里选了「省电」
     private var solid: Bool { reduceTransparency || !quality.usesGlass || PerfExperiment.solidGlass }
+
+    /// 每次渲染**当场解析**，不缓存：主题 / 明暗 / 档位 / 降低透明度一变，当帧就换材质。
+    /// 这一句就是「切换主题不需要重进页面」的实现基础。
+    private var spec: GlassSpec {
+        GlassThemeResolver.spec(
+            tier: tier ?? strength.tier,
+            theme: theme,
+            scheme: scheme,
+            quality: quality,
+            reduceTransparency: reduceTransparency || PerfExperiment.solidGlass
+        )
+    }
 
     /// 定版（第 10 轮）：`.clear` 档。`.regular` 自带一层磨砂灰，玻璃看着像灰卡；
     /// `.clear` 更透，壁纸的光晕能真透上来，高光和棱才立得住。
@@ -46,16 +64,43 @@ struct GlassBackdrop<S: InsettableShape>: View {
     }
 
     var body: some View {
+        if spec.solid {
+            solidLayer
+        } else if spec.isAtmos {
+            atmosLayer
+        } else {
+            legacyLayer
+        }
+    }
+
+    // MARK: 实色降级（与改动前逐像素一致）
+
+    private var solidLayer: some View {
         ZStack {
-            if solid {
-                // 降低透明度 / 省电档：玻璃整体降级成实色卡，文字对比度回到正常纸面水平
-                shape.fill(Paper.card)
-            } else {
-                shape.fill(scrim)
-                Color.clear
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .glassEffect(glass, in: shape)
-            }
+            // 降低透明度 / 省电档：玻璃整体降级成实色卡，文字对比度回到正常纸面水平
+            shape.fill(Paper.card)
+
+            shape.fill(
+                LinearGradient(
+                    colors: [.clear, Color.black.opacity(dark ? 0.20 : 0.045)],
+                    startPoint: .center,
+                    endPoint: .bottom
+                )
+            )
+            .allowsHitTesting(false)
+
+            shape.strokeBorder(Paper.hairline, lineWidth: 0.75)
+        }
+    }
+
+    // MARK: 主题关闭（改动前的液态玻璃路径，逐像素保留）
+
+    private var legacyLayer: some View {
+        ZStack {
+            shape.fill(scrim)
+            Color.clear
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .glassEffect(glass, in: shape)
 
             // 内侧阴影：底部压一层极淡的暗，卡片才有厚度
             shape.fill(
@@ -67,46 +112,123 @@ struct GlassBackdrop<S: InsettableShape>: View {
             )
             .allowsHitTesting(false)
 
-            if !solid {
-                // 上沿高光：只擦过左上角一层。
-                // 深色下故意收得很淡（白字压在淡卡面上掉得最快）：亮度都交给边缘描边。
-                shape.fill(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(specularTop),
-                            Color.white.opacity(0.004)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .center
-                    )
+            // 上沿高光：只擦过左上角一层。
+            // 深色下故意收得很淡（白字压在淡卡面上掉得最快）：亮度都交给边缘描边。
+            shape.fill(
+                LinearGradient(
+                    colors: [
+                        Color.white.opacity(specularTop),
+                        Color.white.opacity(0.004)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .center
                 )
-                .allowsHitTesting(false)
+            )
+            .allowsHitTesting(false)
 
-                // 边缘高光：左上强、右下弱的一圈，玻璃的「棱」
-                shape.strokeBorder(
-                    LinearGradient(
-                        stops: [
-                            .init(color: .white.opacity(edgeTopLeading), location: 0),
-                            .init(color: .white.opacity(edgeMiddle), location: 0.5),
-                            .init(color: .white.opacity(edgeBottomTrailing), location: 1)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: strength == .strong ? 1.4 : 1
-                )
-                .mask {
-                    // 卡片中间的行不画上下沿，避免一行一道白线
-                    Rectangle()
-                        .fill(.white)
-                        .padding(.top, showsTopEdge ? 0 : 1.4)
-                        .padding(.bottom, showsBottomEdge ? 0 : 1.4)
-                }
-                .allowsHitTesting(false)
+            // 边缘高光：左上强、右下弱的一圈，玻璃的「棱」
+            shape.strokeBorder(
+                LinearGradient(
+                    stops: [
+                        .init(color: .white.opacity(edgeTopLeading), location: 0),
+                        .init(color: .white.opacity(edgeMiddle), location: 0.5),
+                        .init(color: .white.opacity(edgeBottomTrailing), location: 1)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                lineWidth: strength == .strong ? 1.4 : 1
+            )
+            .mask {
+                // 卡片中间的行不画上下沿，避免一行一道白线
+                Rectangle()
+                    .fill(.white)
+                    .padding(.top, showsTopEdge ? 0 : 1.4)
+                    .padding(.bottom, showsBottomEdge ? 0 : 1.4)
+            }
+            .allowsHitTesting(false)
+        }
+    }
+
+    // MARK: 大气玻璃（Theme Center · atmos）
+
+    /// 只用「填充 + 描边 + 高光 + 内暗边 + 阴影」把层级做出来：
+    /// 颜色来自壁纸（低 alpha 填充让壁纸透上来），不铺大面积白 / 彩实底；
+    /// Material 只有 T3 / T4 才挂，T1 / T2 一层都不挂。
+    private var atmosLayer: some View {
+        let values = spec
+
+        let core = ZStack {
+            // Material 只有 T3 / T4 有；T1 / T2 就是干净的半透明面
+            if let material = values.material {
+                shape.fill(material)
             }
 
-            if solid {
-                shape.strokeBorder(Paper.hairline, lineWidth: 0.75)
+            // D1 填充：同族低饱和色，绝不用纯白
+            shape.fill(values.fill.opacity(values.fillOpacity))
+
+            // D4 内暗边：底部压一层极淡的暗，面才有厚度（不是投影）
+            shape.fill(
+                LinearGradient(
+                    colors: [.clear, Color.black.opacity(values.innerEdge)],
+                    startPoint: .center,
+                    endPoint: .bottom
+                )
+            )
+            .allowsHitTesting(false)
+
+            // D3 顶部高光带：光从左上擦过，四级高度/亮度不同
+            shape.fill(
+                LinearGradient(
+                    colors: [
+                        Color.white.opacity(values.topHighlight),
+                        Color.white.opacity(0.004)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .center
+                )
+            )
+            .allowsHitTesting(false)
+
+            // D4 内侧 0.5pt 暗线：玻璃的凹槽感（不算投影，不叠阴影）
+            shape.strokeBorder(Color.black.opacity(values.innerEdge * 0.6), lineWidth: 0.5)
+                .padding(values.strokeWidth / 2)
+                .allowsHitTesting(false)
+
+            // D2 边缘高光：恒 0.5–0.75pt，白 alpha ≤0.5，绝不粗白描边
+            shape.strokeBorder(
+                LinearGradient(
+                    stops: [
+                        .init(color: .white.opacity(values.edgeLeading), location: 0),
+                        .init(color: .white.opacity(values.edgeMiddle), location: 0.5),
+                        .init(color: .white.opacity(values.edgeTrailing), location: 1)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                lineWidth: values.strokeWidth
+            )
+            .mask {
+                Rectangle()
+                    .fill(.white)
+                    .padding(.top, showsTopEdge ? 0 : max(1, values.strokeWidth))
+                    .padding(.bottom, showsBottomEdge ? 0 : max(1, values.strokeWidth))
+            }
+            .allowsHitTesting(false)
+        }
+        .compositingGroup()
+
+        return Group {
+            if showsShadow && values.shadowOpacity > 0 {
+                // D5 每面最多一条外阴影（合成后再投，只一趟）
+                core.shadow(
+                    color: .black.opacity(values.shadowOpacity),
+                    radius: values.shadowRadius,
+                    x: 0,
+                    y: values.shadowY
+                )
+            } else {
+                core
             }
         }
     }
@@ -162,16 +284,38 @@ struct SolidPanelModifier: ViewModifier {
     var radius: CGFloat = Radius.sheet
     var elevated: Bool = true
 
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.visualQuality) private var quality
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    /// Theme Center：弹层的**面**始终是实色纸面（字不能透过底下页面的字），
+    /// 但阴影 / 圆角 / 层级深度走 T4 Token
+    @Environment(\.glassTheme) private var theme
+
+    /// T4 的深度参数（atmos 时生效；off 时用原来的 0.18 / 26 / 12）
+    private var depth: (opacity: Double, radius: CGFloat, y: CGFloat) {
+        guard elevated else { return (0, 0, 0) }
+        let spec = GlassThemeResolver.spec(
+            tier: .modal,
+            theme: theme,
+            scheme: scheme,
+            quality: quality,
+            reduceTransparency: reduceTransparency
+        )
+        guard spec.isAtmos else { return (0.18, 26, 12) }
+        return (spec.shadowOpacity, spec.shadowRadius, spec.shadowY)
+    }
+
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let depth = self.depth
         return content
             .background { shape.fill(Paper.card) }
             .overlay { shape.strokeBorder(Paper.hairline, lineWidth: 0.75) }
             .compositingGroup()
             .shadow(
-                color: elevated ? .black.opacity(0.18) : .clear,
-                radius: elevated ? 26 : 0,
-                y: elevated ? 12 : 0
+                color: depth.opacity > 0 ? .black.opacity(depth.opacity) : .clear,
+                radius: depth.radius,
+                y: depth.y
             )
     }
 }
@@ -314,13 +458,59 @@ struct GlassControlBackground<S: Shape>: View {
 
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.visualQuality) private var quality
+    @Environment(\.colorScheme) private var scheme
+    /// Theme Center：off 走系统液态玻璃（不变），atmos 走 T1 描边 / 高光
+    @Environment(\.glassTheme) private var theme
+
+    /// 控件永远是 T1 Subtle：它只“勾出区域”，不承载内容
+    private var spec: GlassSpec {
+        GlassThemeResolver.spec(
+            tier: .subtle,
+            theme: theme,
+            scheme: scheme,
+            quality: quality,
+            reduceTransparency: reduceTransparency
+        )
+    }
 
     var body: some View {
         // 降低透明度 / 省电档：页眉胶囊、圆钮一律退回实色
-        if reduceTransparency || !quality.usesGlass {
+        if spec.solid {
             solid
+        } else if spec.isAtmos {
+            atmosSurface
         } else {
             glassSurface
+        }
+    }
+
+    /// 大气玻璃的控件面（T1）：薄雾填充 + 极窄高光 + 一道细边。
+    /// 染了品牌的胶囊（标记已收、正向动作）仍走系统 tinted 玻璃：
+    /// 那里的白字对比度是现成验过的，不为了统一而把它换成一层淡色（不偷换字色）。
+    private var atmosSurface: some View {
+        let values = spec
+
+        return ZStack {
+            if let tint {
+                Color.clear
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .glassEffect((interactive ? Glass.regular.interactive() : .regular).tint(tint), in: shape)
+            } else {
+                shape.fill(values.fill.opacity(values.fillOpacity))
+
+                shape.fill(
+                    LinearGradient(
+                        colors: [Color.white.opacity(values.topHighlight), Color.white.opacity(0.004)],
+                        startPoint: .topLeading,
+                        endPoint: .center
+                    )
+                )
+                .allowsHitTesting(false)
+            }
+
+            // D2：一圈 0.5pt 边缘高光，控件才有“棱”
+            shape.stroke(Color.white.opacity(values.edgeLeading), lineWidth: values.strokeWidth)
+                .allowsHitTesting(false)
         }
     }
 

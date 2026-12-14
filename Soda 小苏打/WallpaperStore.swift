@@ -153,6 +153,33 @@ final class WallpaperStore {
         }
     }
 
+    /// 把一个槽位恢复到某个选择（**含照片**）。
+    /// `setKind` 对 `.photo` 不生效（照片没有色板），而节日主题结束后要把用户原来的照片还原，
+    /// 所以单独走这一条：照片文件一直在磁盘上，重新读一次就行。
+    /// （A1 审计的最小修复用：节日不再吞掉用户自己选的壁纸。）
+    @discardableResult
+    func restoreKind(_ kind: WallpaperKind, for scheme: ColorScheme) -> Bool {
+        let light = scheme != .dark
+        if kind == .photo {
+            guard let image = UIImage(contentsOfFile: Self.fileURL(light: light).path) else { return false }
+            if light {
+                lightKind = .photo
+                lightPhoto = image
+                lightPhotoAverage = Self.averageColor(of: image)
+                defaults.set(WallpaperKind.photo.rawValue, forKey: Self.lightKindKey)
+            } else {
+                darkKind = .photo
+                darkPhoto = image
+                darkPhotoAverage = Self.averageColor(of: image)
+                defaults.set(WallpaperKind.photo.rawValue, forKey: Self.darkKindKey)
+            }
+            return true
+        }
+        guard kind.spec != nil else { return false }
+        setKind(kind, for: scheme)
+        return true
+    }
+
     /// 存一张相册照片（会先缩到 1000pt 以内做高斯模糊，免得滚动时反复算模糊）
     @discardableResult
     func setPhoto(_ data: Data, for scheme: ColorScheme) -> Bool {

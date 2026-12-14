@@ -586,7 +586,9 @@ private struct CardRowModifier: ViewModifier {
                     shape: shape,
                     strength: strength,
                     showsTopEdge: top,
-                    showsBottomEdge: bottom
+                    showsBottomEdge: bottom,
+                    // 一霍行拼成一张卡：阴影只在最后一行投一次（同屏阴影面 ≤3）
+                    showsShadow: bottom
                 )
                     .overlay(alignment: .bottom) {
                         if !bottom {

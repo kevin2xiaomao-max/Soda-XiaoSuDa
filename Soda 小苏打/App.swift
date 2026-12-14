@@ -6,6 +6,8 @@ import UserNotifications
 struct ShopkeeperApp: App {
     /// 视觉效果三档（设置 → 视觉效果），默认完整
     @AppStorage(VisualQuality.key) private var qualityRaw = VisualQuality.full.rawValue
+    /// 全局玻璃主题（Theme Center）：读它的 theme 注入环境；改一下全 App 当帧重算
+    @State private var glass = GlassThemeStore.shared
 
     init() {
         // 性能基线（Batch 1）：带 `-perf` 启动参数时记 T0 并开 1Hz 采样窗口。
@@ -32,6 +34,9 @@ struct ShopkeeperApp: App {
                 .tint(.primary)
                 // 玻璃卡、陀螺仪高光、卡内水位都读这一个档位；在设置里改完立刻生效
                 .environment(\.visualQuality, VisualQuality(rawValue: qualityRaw) ?? .full)
+                // Theme Center：默认 off = 今天的表现；改成 atmos 时全部玻璃卡 / 控件当帧换材质，
+                // 不需要重进页面、不需要重启（环境值变 → 读到它的视图重建）
+                .environment(\.glassTheme, glass.theme)
         }
     }
 }

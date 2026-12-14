@@ -229,6 +229,9 @@ final class FestivalThemeStore {
 
     private static let followKey = "festival.follow"
     private static let appliedKey = "festival.applied"
+    /// A1 修复新增的键：节日应用之前，用户自己的壁纸 / 强调色快照。
+    /// 只新增这一个键，既有的壁纸 / 节日 / 强调色键名与语义一个都没动。
+    private static let snapshotKey = "festival.snapshot"
     private let defaults = UserDefaults.standard
 
     /// 自动跟节日
@@ -255,19 +258,92 @@ final class FestivalThemeStore {
         apply(active)
     }
 
-    /// 把一个节（或 nil = 恢复默认）套到浅色和深色两张壁纸上，强调色跟着换
+    /// 把一个节（或 nil = 恢复原样）套到浅色和深色两张壁纸上，强调色跟着换。
+    ///
+    /// A1 修复（原 Bug：节日直接覆写两槽，结束时写回 `.dawn` / `.glowInk` 默认值，把用户
+    /// 自己选的壁纸 —— 包括照片 —— 一并吐掉）：
+    /// 1. 套节日之前，先把用户当下的两槽选择 + 强调色存一份快照；
+    /// 2. 套节日时仍然写两槽（节日壁纸照旧生效）；
+    /// 3. 节过之后从快照**恢复用户原选择**，快照里是照片就重新读图回来；
+    /// 4. 没有快照的旧数据只收回“还在节日上”的那一槽，用户自己选的不动。
+    /// 玻璃主题（`glassTheme`）在这里一次都不碰。
     func apply(_ theme: FestivalTheme?) {
         let store = WallpaperStore.shared
         if let theme {
+            saveSnapshotIfNeeded(store)
             store.setKind(theme.kind, for: .light)
             store.setKind(theme.kind, for: .dark)
-        } else if store.lightKind.isFestivalTheme || store.darkKind.isFestivalTheme {
-            store.setKind(.dawn, for: .light)
-            store.setKind(.glowInk, for: .dark)
+            ThemeAccent.shared.set(theme)
+        } else {
+            restoreUserChoice(store)
         }
-        ThemeAccent.shared.set(theme)
         applied = theme
         defaults.set(theme?.rawValue ?? "", forKey: Self.appliedKey)
+    }
+
+    // MARK: 快照（A1）
+
+    /// 快照：用户自己选的两槽壁纸 + 强调色
+    private struct Snapshot: Codable {
+        var light: String
+        var dark: String
+        var accent: String
+    }
+
+    private func loadSnapshot() -> Snapshot? {
+        guard let data = defaults.data(forKey: Self.snapshotKey) else { return nil }
+        return try? JSONDecoder().decode(Snapshot.self, from: data)
+    }
+
+    private func saveSnapshot(_ snapshot: Snapshot) {
+        guard let data = try? JSONEncoder().encode(snapshot) else { return }
+        defaults.set(data, forKey: Self.snapshotKey)
+    }
+
+    /// 套节日之前存一份：槽里如果已经是节日壁纸（旧的脏数据），快照就存默认值，
+    /// 不把节日壁纸当成“用户的选择”存进去。
+    private func saveSnapshotIfNeeded(_ store: WallpaperStore) {
+        guard loadSnapshot() == nil else { return }
+        let light = store.lightKind.isFestivalTheme ? WallpaperKind.dawn.rawValue : store.lightKind.rawValue
+        let dark = store.darkKind.isFestivalTheme ? WallpaperKind.glowInk.rawValue : store.darkKind.rawValue
+        saveSnapshot(Snapshot(light: light, dark: dark, accent: ThemeAccent.shared.theme?.rawValue ?? ""))
+    }
+
+    /// 恢复到用户自己的选择：优先快照，没快照就只收回节日那一槽
+    private func restoreUserChoice(_ store: WallpaperStore) {
+        if let snapshot = loadSnapshot() {
+            if let kind = WallpaperKind(rawValue: snapshot.light) {
+                _ = store.restoreKind(kind, for: .light)
+            }
+            if let kind = WallpaperKind(rawValue: snapshot.dark) {
+                _ = store.restoreKind(kind, for: .dark)
+            }
+            defaults.removeObject(forKey: Self.snapshotKey)
+            ThemeAccent.shared.set(snapshot.accent.isEmpty ? nil : FestivalTheme(rawValue: snapshot.accent))
+            return
+        }
+
+        // 旧数据（没快照）：只动还停在节日上的那一槽
+        if store.lightKind.isFestivalTheme { store.setKind(.dawn, for: .light) }
+        if store.darkKind.isFestivalTheme { store.setKind(.glowInk, for: .dark) }
+        ThemeAccent.shared.set(nil)
+    }
+
+    /// 节日开着的时候用户自己又换了壁纸：快照跟着改，节日结束时恢复的是**最新**的选择
+    /// （“用户永远优先”）。不在节日里（`applied == nil`）什么也不做。
+    private func patchSnapshotAfterManualPick() {
+        guard applied != nil, var snapshot = loadSnapshot() else { return }
+        let store = WallpaperStore.shared
+        var changed = false
+        if !store.lightKind.isFestivalTheme {
+            snapshot.light = store.lightKind.rawValue
+            changed = true
+        }
+        if !store.darkKind.isFestivalTheme {
+            snapshot.dark = store.darkKind.rawValue
+            changed = true
+        }
+        if changed { saveSnapshot(snapshot) }
     }
 
     /// 启动对账：壁纸和强调色必须出自同一套。
@@ -297,6 +373,8 @@ final class FestivalThemeStore {
 
     /// 壁纸页手动改过壁纸：强调色按「现在两张里有没有节日主题」重算
     func syncAccent() {
+        // 节日开着的时候手动换了壁纸：快照也要跟着换（不然节日结束时会被旧快照顶回去）
+        patchSnapshotAfterManualPick()
         ThemeAccent.shared.set(WallpaperStore.shared.lightKind.festivalTheme
             ?? WallpaperStore.shared.darkKind.festivalTheme)
     }

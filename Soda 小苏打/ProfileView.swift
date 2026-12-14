@@ -118,6 +118,9 @@ struct ProfileView: View {
     @State private var showingFeel = false
     /// 动效样片：液体玻璃录音
     @State private var showingRecorder = false
+    /// 玻璃主题（Theme Center）
+    @State private var showingGlassCenter = false
+    @State private var glass = GlassThemeStore.shared
     /// 壁纸选择（格子里显示当前那张的名字）
     @State private var store = WallpaperStore.shared
 
@@ -278,7 +281,7 @@ struct ProfileView: View {
         case .reminder: briefOn ? "每天 \(MorningBrief.timeText)" : "现在关着"
         case .intro: "墨绿一整屏"
         case .data: sampleLoaded ? "示例已载入" : "示例、清空、版本"
-        case .visual: quality.title
+        case .visual: glass.theme == .atmos ? "\(quality.title) · 大气玻璃" : "\(quality.title) · 玻璃关闭"
         default: group.caption
         }
     }
@@ -439,6 +442,22 @@ struct ProfileView: View {
         case .visual:
             List {
                 Section {
+                    Button {
+                        Haptics.tap()
+                        showingGlassCenter = true
+                    } label: {
+                        glassThemeRow
+                    }
+                    .buttonStyle(.plain)
+                    .cardRow(top: true, bottom: true)
+                    .fullScreenCover(isPresented: $showingGlassCenter) {
+                        GlassThemeCenterView()
+                    }
+                } header: {
+                    Text("玻璃主题").pinnedHeader()
+                }
+
+                Section {
                     ForEach(VisualQuality.allCases) { option in
                         qualityRow(option)
                     }
@@ -577,6 +596,26 @@ struct ProfileView: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title)，\(note)")
+    }
+
+    /// 玻璃主题那一行：当前主题 + 箭头（点开 Theme Center）
+    private var glassThemeRow: some View {
+        HStack(spacing: 10) {
+            Label("主题中心", systemImage: "square.stack.3d.up")
+                .foregroundStyle(.primary)
+            Spacer(minLength: 8)
+            Text(glass.theme.title)
+                .font(.subheadline)
+                .foregroundStyle(Ink.secondary)
+            Image(systemName: "chevron.right")
+                .font(.caption)
+                .foregroundStyle(Ink.tertiary)
+        }
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("主题中心，当前\(glass.theme.title)")
+        .accessibilityHint("打开玻璃主题中心")
     }
 
     private var wallpaperRow: some View {
