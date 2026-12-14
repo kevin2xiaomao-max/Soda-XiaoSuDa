@@ -29,7 +29,10 @@
     "b0_supplement_verification_report.md",
     "b0_dark_side_report.md",
     "B0-SUPPLEMENT-FINAL.md",
-    "GLASS-DESIGN.md"
+    "GLASS-DESIGN.md",
+    "BATCH1-TABPLUS-REPORT.md",
+    "BATCH2-MUSE-REPORT.md",
+    "BATCH2B-GEOMETRY-REPORT.md"
   ],
   "build" : {
     "customFlags" : [
@@ -157,7 +160,8 @@
     "BriefSync.swift",
     "Perf.swift",
     "GlassThemeTokens.swift",
-    "GlassThemeCenter.swift"
+    "GlassThemeCenter.swift",
+    "TabCardHost.swift"
   ],
   "formatVersion" : 2,
   "icon" : {

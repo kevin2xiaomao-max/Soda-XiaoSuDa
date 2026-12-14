@@ -86,7 +86,8 @@ struct CalendarView: View {
             }
             // 底栏用系统原生的液态玻璃 Tab 条，只把导航栏收起来；「＋」浮在底栏上方
             .toolbar(.hidden, for: .navigationBar)
-            .toolbar(shell?.sidebarOpen == true ? .hidden : .visible, for: .tabBar)
+            // 第二批：侧边栏打开时不再收底栏（底栏原生、唯一、不参与缩放）
+            .toolbar(.visible, for: .tabBar)
             .sheet(isPresented: $showingAdd) {
                 TodoEditorView(defaultDate: selected)
             }

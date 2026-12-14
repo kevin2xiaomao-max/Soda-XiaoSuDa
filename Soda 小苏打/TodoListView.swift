@@ -321,7 +321,7 @@ struct TodoListView: View {
             .paperBackground()
             // 导航栏收起来（底栏是系统原生的，别再隐藏 tabBar）
             .toolbar(.hidden, for: .navigationBar)
-            .toolbar(shell?.sidebarOpen == true ? .hidden : .visible, for: .tabBar)
+            .toolbar(.visible, for: .tabBar)
             .undoInset($undo)
             // 「＋」归底栏那颗 prominent Tab，页面里不再浮按钮
             // 顶部：大标题和动作胶囊同一行，下面直接接周条

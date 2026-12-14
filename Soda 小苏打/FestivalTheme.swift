@@ -247,12 +247,24 @@ final class FestivalThemeStore {
     func setFollow(_ value: Bool) {
         follow = value
         defaults.set(value, forKey: Self.followKey)
-        if value { refreshAuto() }
+        if value {
+            refreshAuto()
+        } else if applied != nil {
+            // 关掉自动跟节日：自动套上的那个节当场收回，恢复用户自己的壁纸 / 强调色。
+            // 以前这里只关开关，节日壁纸就留在槽里（外观显示「端午」、自动跟节日却关着），
+            // 除非下一次节日窗口又路过，否则一辈子收不回去。
+            apply(nil)
+        }
     }
 
     /// 启动 / 回前台走一遍：该换的换，该收的收
     func refreshAuto(on date: Date = .now) {
-        guard follow else { return }
+        guard follow else {
+            // 旧数据 / 关开关时没收干净留下的残值：自动跟节日关着，但「自动套上的那个节」
+            // 还记着 → 收一次（恢复快照或默认壁纸），`applied` 归 nil 之后不会再重复。
+            if applied != nil { apply(nil) }
+            return
+        }
         let active = FestivalTheme.active(on: date)
         guard active?.rawValue != applied?.rawValue else { return }
         apply(active)
@@ -363,12 +375,15 @@ final class FestivalThemeStore {
             store.setKind(.glowInk, for: .dark)
             applied = nil
             defaults.set("", forKey: Self.appliedKey)
-        } else {
-            // 两边都在节日上：强调色和 `applied` 都对齐到壁纸那个节
+        } else if follow {
+            // 两边都在节日上、且自动跟节日开着：强调色和 `applied` 都对齐到壁纸那个节
             ThemeAccent.shared.set(theme)
             applied = theme
             defaults.set(theme.rawValue, forKey: Self.appliedKey)
         }
+        // 自动跟节日关着时不去碰 `applied`：这时的节日壁纸多半是用户自己在壁纸页挑的，
+        // 不能把它记成「自动套上的」，否则 refreshAuto 会把用户的选择当成残值收回去。
+        // 强调色由调用方随后的 syncAccent() 按壁纸重算，口径一致。
     }
 
     /// 壁纸页手动改过壁纸：强调色按「现在两张里有没有节日主题」重算

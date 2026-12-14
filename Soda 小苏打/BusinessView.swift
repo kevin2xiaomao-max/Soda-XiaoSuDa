@@ -247,9 +247,9 @@ struct BusinessView: View {
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
-            // 收入趋势展开时把底栏也收起来：详情才真的是一整页
+            // 第二批：侧边栏打开时不再收底栏；只有收入趋势展开时才收（那时详情是一整页）
             .toolbar(
-                (shell?.sidebarOpen == true || trendOpen) ? .hidden : .visible,
+                trendOpen ? .hidden : .visible,
                 for: .tabBar
             )
             .task {

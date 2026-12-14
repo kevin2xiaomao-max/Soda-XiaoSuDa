@@ -126,7 +126,7 @@ struct SidebarMenuButton: View {
         Button {
             // Batch 2：在读内存、起动画之前先记一次「打开前基准」，并开 SIDEBAR 高频窗口
             Perf.sidebarOpenStart()
-            withAnimation(Motion.present(reduceMotion)) {
+            withAnimation(Motion.sidebar(reduceMotion)) {
                 shell?.openSidebar()
             }
         } label: {
@@ -144,12 +144,6 @@ struct SidebarMenuButton: View {
 /// 浅色：暖白面板 + 墨绿深字；深色：深墨绿面板 + 白字。
 /// 不再用系统玻璃（`glassEffect` 取的是窗口外观，深色下会被洗成淡青），也不再投投影。
 private enum SidebarPalette {
-    /// 浅色面板：暖白（和首页的纸面同一个色）
-    static let lightPanel = Color(rgb: 0xF7F7F1)
-    /// 深色面板：深墨绿（和首页的墨绿底同一个色值）
-    static let darkPanelTop = Color(rgb: 0x0A2A20)
-    static let darkPanelBottom = Color(rgb: 0x04160F)
-
     /// 浅色字：深墨绿；深色字：纯白
     static func ink(_ dark: Bool) -> Color { dark ? .white : Color(rgb: 0x123A2C) }
     /// 次级字（分组标题、行尾值）：同一色相退一档
@@ -165,13 +159,6 @@ private enum SidebarPalette {
     /// 分隔线
     static func line(_ dark: Bool) -> Color {
         dark ? Color(white: 1, opacity: 0.14) : Color(rgb: 0x123A2C).opacity(0.12)
-    }
-
-    /// 面板底：深色从上到下深一档，浅色是一色暖白
-    static func panel(_ dark: Bool) -> LinearGradient {
-        dark
-            ? LinearGradient(colors: [darkPanelTop, darkPanelBottom], startPoint: .top, endPoint: .bottom)
-            : LinearGradient(colors: [lightPanel, lightPanel], startPoint: .top, endPoint: .bottom)
     }
 }
 
@@ -275,8 +262,11 @@ private struct RowFramePreference: PreferenceKey {
 /// 分组标题 13 灰字，组间 0.5pt 浅灰分隔线，左右距 20
 struct SidebarView: View {
     let onClose: () -> Void
+    /// 面板宽度：默认还是原来的 300；第二批浮层侧边栏按屏幕宽度传进来（窄屏 228）
+    var width: CGFloat = 300
 
-    init(onClose: @escaping () -> Void) {
+    init(width: CGFloat = 300, onClose: @escaping () -> Void) {
+        self.width = width
         self.onClose = onClose
         // 一滑出来胶囊就在上次打开的那行（不用等 onAppear）
         let saved = UserDefaults.standard
@@ -313,8 +303,6 @@ struct SidebarView: View {
     @ScaledMetric(relativeTo: .body) private var textSize: CGFloat = 17
     @ScaledMetric(relativeTo: .title2) private var headerSize: CGFloat = 22
     @ScaledMetric(relativeTo: .footnote) private var groupTitleSize: CGFloat = 13
-
-    private let width: CGFloat = 300
 
     /// 面板上的字色：浅色墨绿、深色白（跟主题走，和首页同一族）
     private var ink: Color { SidebarPalette.ink(scheme == .dark) }
@@ -388,12 +376,11 @@ struct SidebarView: View {
         .onChange(of: shell?.sheet) { _, _ in syncActiveEntry() }
     }
 
-    /// 面板底：**一整块实色**，颜色跟主题走。
-    ///
-    /// 浅色暖白 + 墨绿深字，深色深墨绿 + 白字：和首页是同一族颜色，
-    /// 不再用系统玻璃（它取的是窗口外观，深色下会把面板洗成一层淡青，白字压不住）。
+    /// 面板底：**一整块主题 Paper**（浅 #F7F7F1 / 深 #061A13），深浅跟随。
+    /// 第二批 Muse：不再用玻璃、不再用大渐变；展开时露出的区域和面板是同一块纸色，
+    /// 浮卡浮在上面靠柔和阴影分层。
     private var panelBackground: some View {
-        SidebarPalette.panel(scheme == .dark)
+        Paper.background
             .ignoresSafeArea()
     }
 
@@ -442,7 +429,7 @@ struct SidebarView: View {
             // 切页面就停播（和切 tab、来电一个待遇），别让上一页的声音跟过去
             reader.stop()
             // 减弱动效时 progress 直接归零，不让面板横向滑回去
-            withAnimation(Motion.present(reduceMotion)) {
+            withAnimation(Motion.sidebar(reduceMotion)) {
                 shell?.open(sheet)
             }
         } else {
@@ -601,19 +588,20 @@ struct SidebarView: View {
         // （禁玻璃叠玻璃，底部这两处以前是 glassControl）
         HStack(spacing: 10) {
             circleButton("gearshape", label: "设置") {
-                shell?.open(.settings)
+                withAnimation(Motion.sidebar(reduceMotion)) { shell?.open(.settings) }
             }
 
             searchPill
 
             circleButton("square.and.pencil", label: "记一笔") {
-                shell?.open(.entry)
+                withAnimation(Motion.sidebar(reduceMotion)) { shell?.open(.entry) }
             }
         }
         .padding(.horizontal, 16)
         .padding(.top, 10)
-        // 离底部安全区 12
-        .padding(.bottom, 12)
+        // 离底部安全区 18pt（16–20 区间）。侧栏平铺在整屏上，走真实 safeAreaInsets；
+        // 底栏已经跟浮卡走了，不再为它写死 51pt 的让位
+        .padding(.bottom, 18)
     }
 
     /// 侧边栏里的圆形实色底：墨色 7%–12% + 一圈细描边
@@ -648,22 +636,23 @@ struct SidebarView: View {
     /// 侧边栏自己不再过滤条目——搜索只有一个入口、一份结果。
     private var searchPill: some View {
         Button {
-            withAnimation(Motion.present(reduceMotion)) {
+            withAnimation(Motion.sidebar(reduceMotion)) {
                 shell?.openSearch()
             }
         } label: {
-            HStack(spacing: 7) {
+            HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(inkSecondary)
 
                 Text("搜索")
                     .font(.subheadline)
+                    .lineLimit(1)
                     .foregroundStyle(inkSecondary)
 
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 12)
             // 和左右两颗圆钮同高（44）、同一基线，全圆角
             .frame(height: 44)
             .background(solidControlFill, in: Capsule(style: .continuous))

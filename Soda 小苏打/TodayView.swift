@@ -712,9 +712,10 @@ struct TodayView: View {
 
     // MARK: 动作
 
-    /// 底栏只有在发牌结束（且侧边栏没收着）时才露出来
+    /// 底栏只在发牌结束后才露出来。
+    /// 第二批：侧边栏打开时不再收底栏——底栏保持原生位置、不参与缩放，和浮层卡片同时在场
     private var showTabBar: Bool {
-        chromeShown && shell?.sidebarOpen != true
+        chromeShown
     }
 
     // MARK: 冷启动发牌

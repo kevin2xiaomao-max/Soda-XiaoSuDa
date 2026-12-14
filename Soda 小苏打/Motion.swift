@@ -39,6 +39,14 @@ enum Motion {
     /// 只淡入淡出的场合（弹层、页面切换）：减弱动效时仍保留 0.18s 淡变，只有透明度在变
     static func present(_ reduce: Bool) -> Animation? { reduce ? fade : spring }
 
+    /// 第二批 Muse 侧栏开合：0.42 / 0.86。比主弹簧稍长、回弹收着，整页缩成浮卡时跟手自然。
+    /// UIKit 那边底栏的 `CASpringAnimation` 读同一组数值（`TabBarCardSync`），
+    /// 两边同一条曲线，底栏才会和卡片同起同落。
+    static let sidebarResponse: Double = 0.42
+    static let sidebarDamping: Double = 0.86
+    static let sidebar = Animation.spring(response: sidebarResponse, dampingFraction: sidebarDamping)
+    static func sidebar(_ reduce: Bool) -> Animation? { reduce ? fade : sidebar }
+
     /// 纯缩放类动画：减弱动效时干脆不做
     static func scale(_ reduce: Bool) -> Animation? { reduce ? nil : pressAnimation }
 

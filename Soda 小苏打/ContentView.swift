@@ -49,6 +49,9 @@ struct ContentView: View {
 
     /// 跟手拖动：横向为主时才接管，保证不和列表纵滚、待办左滑删除抢
     @State private var sidebarDragging = false
+    /// 这次拖动是「开」还是「关」：左缘右滑开、卡片左滑关，结算方向不同
+    private enum SidebarDragKind { case open, close }
+    @State private var sidebarDragKind: SidebarDragKind?
     /// 这次拖动已经走了多少（减弱动效时不插值，松手要按它决定吸附方向）
     @State private var sidebarDragX: CGFloat = 0
     /// 上一次 onChanged 算出的落点（甩动速度）：松手和「手势被打断」都拿它吸附
@@ -63,7 +66,28 @@ struct ContentView: View {
     /// 拆菜单的等待链（重新打开就取消）
     @State private var sidebarUnmount: Task<Void, Never>?
 
-    private let sidebarWidth: CGFloat = 300
+    /// 底栏「＋」的字号：跟正文一起随 Dynamic Type / 粗体放大（默认 21 ≈ 其余四格符号的视觉大小）。
+    /// 以前写死 18pt 的 SymbolConfiguration，既不跟字号、看着也比旁边四格小一圈。
+    /// 封顶 26pt：无障碍大字号下 `@ScaledMetric` 会把 21 涨到 ~40pt，比旁边的系统四格（它们自己不放大）
+    /// 大一圈，撑满了 62pt 圆座。26 是圆座里还能看清留白的上限。
+    @ScaledMetric(relativeTo: .body) private var plusGlyph: CGFloat = 21
+    private var plusPointSize: CGFloat { min(plusGlyph, 26) }
+
+    /// 整屏尺寸（含安全区）。第二批的浮层卡片：缩放、右移、菜单露出的宽度都按它算
+    @State private var shellSize: CGSize = .zero
+
+    /// 第二批 Muse 几何常量（全 App 唯一数值来源，`MuseCardSurface` 也读这几项）：
+    /// 侧栏占屏宽 78%、卡片终点缩放 0.92、卡片与侧栏视觉重叠 10pt。
+    private static let sidebarWidthRatio: CGFloat = 0.78
+    private static let cardEndScale: CGFloat = 0.92
+    private static let sidebarOverlap: CGFloat = 10
+
+    /// 侧边栏面板宽度：按真实容器宽度取 78%（375 → 292.5）。
+    /// 整改 2-B 起不再写死 228 / 300，也不再沿用固定 234 左缘、固定 196.5 offsetX。
+    private var sidebarWidth: CGFloat {
+        let w = shellSize.width > 0 ? shellSize.width : 393
+        return w * Self.sidebarWidthRatio
+    }
     /// 只有从屏幕最左这一小条起手才算「边缘滑出」：
     /// 周条、趋势图这些横滑区域就算贴着左边，手也不是从边缘起手的，不会误触
     private let edgeBand: CGFloat = 26
@@ -76,11 +100,18 @@ struct ContentView: View {
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
 
-            // 首页：**平铺**。不缩放、不位移、不裁切、不投影——
-            // 侧边栏不是「把卡推开露出来」，而是直接盖在页面上的一层（`sidebarStage`）。
+            // 第二批 Muse：侧栏打开时露出来的那块底 = 主题 Paper（浅暖白 #F7F7F1 / 深墨绿 #061A13），
+            // 深浅跟随；不是玻璃、不加模糊、不铺大渐变。浮卡、侧栏都浮在它上面，靠阴影分层。
+            Paper.background
+                .ignoresSafeArea()
+                .opacity(Double(min(max(reveal, 0), 1)))
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+
+            // 首页：系统 TabView（整页跟 reveal 缩成浮卡，底栏与卡片同缩同移）
             homeCard
 
-            // 侧边栏：平铺盖在页面上（左 300 一列 + 右边一片压暗），逐项可点
+            // 侧边栏：完整 Paper 面板 + 右侧透明收起点，压在浮卡上面（菜单不被卡片裁）
             sidebarStage
 
             if celebration.stage != .idle {
@@ -101,6 +132,15 @@ struct ContentView: View {
                 .zIndex(4)
         }
         .environment(shell)
+        // 整屏尺寸（含安全区）：浮层卡片的缩放/位移、菜单露出的宽度都看它
+        .background {
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear { shellSize = proxy.size }
+                    .onChange(of: proxy.size) { _, size in shellSize = size }
+            }
+            .ignoresSafeArea()
+        }
         // 侧边栏点开的东西都从根上弹：侧边栏收起也不打断
         .sheet(item: $shell.sheet) { item in
             SidebarSheetHost(item: item)
@@ -209,49 +249,95 @@ struct ContentView: View {
     /// 首页让开 / 侧边栏滑出的进度（0…1，减弱动效时也用它：只是不插值）
     private var reveal: CGFloat { shell.progress }
 
-    /// 首页：就是那四页本身，**没有任何变换**。
-    /// 以前它整体缩放 + 右移 + 切角 + 投影，像一张浮在侧边栏上的卡：
-    /// 那一层变换让系统把底栏在变换层里画两遍（屏上叠字），命中区也老算歪，
-    /// 侧边栏的每一行都点不到。现在侧边栏直接盖在上面，卡不再动。
+    // MARK: 浮层卡片（第二批）
+
+    /// 把一张页面内容做成浮层卡：连续圆角 → 柔和阴影 → 缩放 → 右移。
+    ///
+    /// 几何只在 `MuseCardSurface` 里做一份：它用 `Animatable` 让 SwiftUI 在开合动画中
+    /// **逐帧**给出插值后的 progress，body 每帧拿这同一个 progress 同时驱动卡片变换
+    /// （SwiftUI）和系统底栏变换（UIKit，`TabCardHost` / `TabBarCardSync` 直接写 `CALayer.transform`）。
+    /// 两条时间线并成一条：不再有「SwiftUI 弹簧 + UIKit CASpringAnimation」各跑各的。
+    private func cardSurface<V: View>(_ page: V) -> some View {
+        MuseCardSurface(
+            progress: min(max(reveal, 0), 1),
+            width: shellSize.width,
+            sidebarWidth: sidebarWidth,
+            endScale: Self.cardEndScale,
+            overlap: Self.sidebarOverlap,
+            content: page
+        )
+    }
+
+    /// 首页：系统 TabView（底栏原生、唯一一份）。
+    /// 侧栏露出（打开 / 开合动画中）时整层不接触摸：底层页面按钮、滚动都不能点，
+    /// 卡片露出区域由 `cardDismissLayer`（面板右侧那一截）单独收点击 / 左滑。
+    /// 开合过程中缩放/右移/圆角/阴影由 `MuseCardSurface` 跟 `shell.progress` 走，
+    /// 系统底栏（胶囊 +「＋」圆座）由 `TabBarCardSync` 用同一份几何跟着走。
     private var homeCard: some View {
         pageStack
             // 落账的一瞬整页轻模糊一下：注意力交给那张小卡
             .blur(radius: celebration.stage == .counting ? 2.5 : 0)
             .animation(.easeOut(duration: 0.22), value: celebration.stage == .counting)
             .simultaneousGesture(openDrag)
-            // 侧边栏开着时页面不再接手势：右边那片压暗层管「点一下收」
-            .allowsHitTesting(reveal < 0.999)
+            // 拖动途中必须保持可命中，否则中途改 hit-testing 会把正在进行的拖动取消掉
+            .allowsHitTesting(homeCardInteractive)
+            .zIndex(2)
     }
 
-    /// 侧边栏这一层：**平铺覆盖**在页面上，不缩放、不裁切、不投影。
+    /// 浮卡何时能收底层交互：只有「完全关着」或「正在拖」时。
+    /// 关合动画里（sidebarOpen 已翻回 false、reveal 还没到 0）不能命中，避免点击穿透。
+    private var homeCardInteractive: Bool {
+        (!shell.sidebarOpen && reveal <= 0.001) || sidebarDragging
+    }
+
+    /// 侧边栏这一层：左列是完整的菜单面板（主题 Paper 实色，跟着进度从左侧滑进来），
+    /// 面板右边是**只盖露出区**的关闭层（点一下收、左滑跟手关，不画压暗、不铺玻璃）。
     ///
-    /// 左边一列是菜单（宽 300，跟着进度从左侧滑进来），右边一片压暗、点一下收。
-    /// 菜单画在压暗层**之上**，所以每一行都点得到（以前首页卡在最上面，命中区被它抢走）。
-    /// 颜色跟主题走：浅色暖白面板 + 墨绿深字，深色深墨绿面板 + 白字（`SidebarView` 里取）。
+    /// 整改 2-B：不再用一块全屏 `Color.clear` 拦截所有点击——它既是点击关闭又是唯一的命中层，
+    /// 侧栏菜单内部手势和它互相叠。现在点击关闭 / 手势关闭各归各：
+    /// `cardDismissLayer` 只占面板右侧那一截，侧栏菜单（左侧面板）完全不被它盖住。
     ///
     /// **关着时不建菜单**：`SidebarView` 有两条 @Query、每行一个 GeometryReader。
     /// 冷启动第一帧把它建出来就白多一次全表查询 + 一整套测量。
     private var sidebarStage: some View {
         ZStack(alignment: .leading) {
             if sidebarMounted {
-                // 右边那一片：压暗 + 点一下收（左边整列让给菜单）
-                Color.black.opacity((scheme == .dark ? 0.36 : 0.20) * Double(reveal))
-                    .ignoresSafeArea()
-                    .contentShape(Rectangle())
-                    .onTapGesture(perform: closeSidebar)
-                    .accessibilityLabel("收起侧边栏")
-                    .accessibilityAddTraits(.isButton)
-                    .opacity(reveal > 0.001 ? 1 : 0)
-
-                SidebarView(onClose: closeSidebar)
+                SidebarView(
+                    width: sidebarWidth,
+                    onClose: closeSidebar
+                )
                     .frame(width: sidebarWidth)
                     .frame(maxHeight: .infinity, alignment: .top)
                     .offset(x: -sidebarWidth * (1 - reveal))
+
+                // 卡片露出区域的关闭层：只盖面板右侧，不盖面板本身
+                cardDismissLayer
+                    .frame(width: max(shellSize.width - sidebarWidth, 0))
+                    .offset(x: sidebarWidth)
             }
         }
+        // 把这一层铺满整屏、top-leading 对齐：`.offset` 不参与布局尺寸，
+        // 若不铺满，这一层会按内容宽度（面板 292.5）被外层 ZStack 居中，
+        // 整块侧栏就会向右偏 (375−292.5)/2 ≈ 41pt。
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .allowsHitTesting(reveal > 0.001)
         .accessibilityHidden(reveal < 0.999)
-        .zIndex(2)
+        // 第二批 Muse：菜单压在浮卡上面，完整露出、不被卡片盖住
+        .zIndex(3)
+    }
+
+    /// 卡片露出区域（侧栏面板右侧）的关闭层：**只这一截**可命中，不是全屏透明层。
+    /// 点击 = 收起（`closeSidebar`）；左滑 = 跟手关闭（`closeDrag`）。
+    /// 用真 Button（无色）而不是裸 `Color.clear`：Button 一定是一个可点元素（VoiceOver 可读、可命）。
+    /// 两条手势分开：点归点（Button 的 tap）、拖归拖（`closeDrag`），不靠一块透明层身兼两职。
+    private var cardDismissLayer: some View {
+        Button(action: closeSidebar) {
+            Color.clear
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .simultaneousGesture(closeDrag)
+        .accessibilityLabel("收起侧边栏")
     }
 
     /// 菜单该不该在树上：滑出了一点、正在拖、或者已经停靠。
@@ -297,6 +383,7 @@ struct ContentView: View {
                 if !sidebarDragging {
                     guard value.startLocation.x <= edgeBand, dx > 10, dx > abs(dy) * 1.5 else { return }
                     sidebarDragging = true
+                    sidebarDragKind = .open
                 }
                 sidebarDragX = dx
                 sidebarProjection = value.predictedEndTranslation.width
@@ -311,11 +398,41 @@ struct ContentView: View {
             }
     }
 
+    /// 卡片露出区左滑关：只在**打开态**接管，且必须「向左 + 横向为主」；
+    /// 纵滚、右滑都不算，避免和卡片/页面自身的滚动抢手势。
+    /// 拖动中直接按位移写 `shell.progress`（1 + dx / sidebarWidth），跟手连续。
+    private var closeDrag: some Gesture {
+        DragGesture(minimumDistance: 10)
+            .updating($sidebarGestureLive) { _, live, _ in live = true }
+            .onChanged { value in
+                guard shell.sidebarOpen else { return }
+                let dx = value.translation.width
+                let dy = value.translation.height
+                if !sidebarDragging {
+                    guard dx < -10, abs(dx) > abs(dy) * 1.5 else { return }
+                    sidebarDragging = true
+                    sidebarDragKind = .close
+                }
+                sidebarDragX = dx
+                sidebarProjection = value.predictedEndTranslation.width
+                // 减弱动效：跟手位移省掉，松手才算「关 / 不关」
+                guard !reduceMotion else { return }
+                shell.progress = min(max(1 + dx / sidebarWidth, 0), 1)
+            }
+            .onEnded { value in
+                sidebarDragX = value.translation.width
+                sidebarProjection = value.predictedEndTranslation.width
+                finishSidebarDrag()
+            }
+    }
+
     /// 松手和「被打断」共用：过半或甩得够快就完成，否则弹回。
     /// 幂等：sidebarDragging 为 false 时什么都不做，避免 onEnded 和兜底各吸一次
     private func finishSidebarDrag() {
         guard sidebarDragging else { return }
         sidebarDragging = false
+        let kind = sidebarDragKind
+        sidebarDragKind = nil
         let dragged = sidebarDragX
         defer {
             sidebarDragX = 0
@@ -324,26 +441,33 @@ struct ContentView: View {
 
         // 减弱动效：拖动时没有跟手位移，用拖了多远来判过不过半
         if reduceMotion {
-            let open = shell.sidebarOpen
-                ? dragged > -sidebarWidth / 2
-                : dragged > sidebarWidth / 2
+            let open: Bool
+            if kind == .close {
+                open = dragged > -sidebarWidth / 2
+            } else {
+                open = dragged > sidebarWidth / 2
+            }
             settleSidebar(open: open)
             return
         }
 
         let fling = sidebarProjection / sidebarWidth
-        let open: Bool = shell.sidebarOpen
-            ? (shell.progress > 0.5 && fling > -0.6)
-            : (shell.progress > 0.5 || fling > 0.6)
+        let open: Bool
+        if kind == .close {
+            // 关：拖过一半、或往左甩得够快 → 关；否则回到打开
+            open = shell.progress >= 0.5 && fling >= -0.6
+        } else {
+            open = shell.progress > 0.5 || fling > 0.6
+        }
         settleSidebar(open: open)
     }
 
     private func settleSidebar(open: Bool) {
         if open {
             shell.sidebarOpen = true
-            withAnimation(Motion.present(reduceMotion)) { shell.progress = 1 }
+            withAnimation(Motion.sidebar(reduceMotion)) { shell.progress = 1 }
         } else {
-            withAnimation(Motion.present(reduceMotion)) { shell.progress = 0 }
+            withAnimation(Motion.sidebar(reduceMotion)) { shell.progress = 0 }
             shell.sidebarOpen = false
         }
     }
@@ -371,7 +495,7 @@ struct ContentView: View {
     /// 这一页就画空白——首帧仍然只有今天页那几条查询；其余三页第一次点进去才建，建了就一直
     /// 留在树上，选中日期、滚动位置、页内导航栈都保留。
     private var pageStack: some View {
-        TabView(selection: $shell.tab) {
+        TabView(selection: tabSelection) {
             Tab(AppTab.today.title, systemImage: AppTab.today.icon, value: AppTab.today) {
                 pageGate(.today)
             }
@@ -384,27 +508,88 @@ struct ContentView: View {
             Tab(AppTab.business.title, systemImage: AppTab.business.icon, value: AppTab.business) {
                 pageGate(.business)
             }
+            // 「＋」回到原生底栏：iOS 27 的 `.prominent` 角色，天然与四个 Tab 同一条中心线，
+            // 不覆盖「经营」、不靠固定 bottom 偏移猜位置、不同安全区由系统自己算。
+            // 它只做动作：选中它时 `tabSelection` 把选中态还给原来那一页并弹新建菜单。
+            Tab(value: AppTab.newEntry, role: .prominent) {
+                EmptyView()
+            } label: {
+                Label {
+                    Text(AppTab.newEntry.title)
+                } icon: {
+                    // 系统底栏忽略 label 的 tint（纯符号会被画成墨黑）：用原始渲染模式的符号图
+                    // 把品牌绿带进去。字号走 @ScaledMetric（封顶 26，见 `plusPointSize`）。
+                    Image(uiImage: Self.plusImage(pointSize: plusPointSize, dark: scheme == .dark))
+                }
+            }
         }
         .tint(Brand.color)
         .onChange(of: shell.tab) { _, tab in
             mountedTabs.insert(tab)
         }
-        .overlay(alignment: .bottomTrailing) { createButton }
+    }
+
+    /// 「＋」图标（品牌绿、原始渲染模式）。按「当前明暗实际落到的那个色值 + 字号」缓存：
+    /// body 每次求值不再重建、重栅格化；强调色或字号变了才重建。
+    ///
+    /// 缓存键**不能**拿 `UIColor(Brand.color)` 去相等比较：`Brand.color` 是动态 `UIColor`，
+    /// 它的闭包读的是 `ThemeAccent.shared.hexes`——同一会话里换过强调色之后，
+    /// 旧缓存里那个对象和新造的这个对象都会解析成**新**颜色，一比比相等 → 一直命中旧图，
+    /// 底栏「＋」要等冷启动才跟着换色。所以把当场解析出来的十六进制写进键里
+    /// （浅 / 深各一份，和 `ThemeAccent.tint` 同一个口径）。
+    /// 符号取不到时退回裸 `plus`，**绝不给空图**（空图会让这一格变成认不出的白按钮）。
+    private static var plusCache: (key: String, image: UIImage)?
+
+    private static func plusImage(pointSize: CGFloat, dark: Bool) -> UIImage {
+        let pair = ThemeAccent.shared.hexes
+        let hex = dark ? pair.dark : pair.light
+        let key = "\(hex)-\(pointSize)"
+        if let cached = plusCache, cached.key == key {
+            return cached.image
+        }
+        let tint = UIColor.hex(hex)
+        let fallback = UIImage(systemName: "plus") ?? UIImage(systemName: "plus.circle")!
+        let symbol = UIImage(
+            systemName: "plus",
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: pointSize, weight: .semibold)
+        ) ?? fallback
+        let image = symbol.withTintColor(tint, renderingMode: .alwaysOriginal)
+        plusCache = (key, image)
+        return image
+    }
+
+    /// TabView 的选中态：「＋」那一格永远不真的被选中——
+    /// 点它就把选中态原样还回去，同时弹新建菜单（四页的保活、滚动位置都不受影响）。
+    private var tabSelection: Binding<AppTab> {
+        Binding(
+            get: { shell.tab },
+            set: { next in
+                guard next == .newEntry else {
+                    shell.tab = next
+                    return
+                }
+                Haptics.tap()
+                showingCreate = true
+            }
+        )
     }
 
     @ViewBuilder
     private func pageGate(_ page: AppTab) -> some View {
         if mountedTabs.contains(page) {
-            pageContent(page)
-                // 给右下角那颗「＋」让出一条：内容到底就停，不会钻到圆钮、也不会被它盖住一个箭头
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    Color.clear
-                        .frame(height: 62)
-                        .allowsHitTesting(false)
-                }
-                // 底栏是系统的液态玻璃，本来就透字。垫一层**和主题同色**的渐变，
-                // 正文滚到它后面时是渐隐，而不是硬邦邦地从胶囊里穿过去（也不改底栏材质）。
-                .overlay(alignment: .bottom) { tabBarScrim }
+            // 第二批 Muse：SwiftUI 这层只变换页面内容；底栏由 TabCardHost / TabBarCardSync 用同一份几何跟着走
+            cardSurface(
+                pageContent(page)
+                    // 给右下角那颗「＋」让出一条：内容到底就停，不会钻到圆钮、也不会被它盖住一个箭头
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        Color.clear
+                            .frame(height: 62)
+                            .allowsHitTesting(false)
+                    }
+                    // 底栏是系统的液态玻璃，本来就透字。垫一层**和主题同色**的渐变，
+                    // 正文滚到它后面时是渐隐，而不是硬邦邦地从胶囊里穿过去（也不改底栏材质）。
+                    .overlay(alignment: .bottom) { tabBarScrim }
+            )
         } else {
             // 还没打开过的页：只画一块主题底，不建视图、不查账本。
             // 切过来时先看到的是同一块墨绿 / 暖白，不会闪一下系统白底。
@@ -432,32 +617,7 @@ struct ContentView: View {
         .accessibilityHidden(true)
     }
 
-    private var createButton: some View {
-        Button {
-            Haptics.tap()
-            showingCreate = true
-        } label: {
-            Image(systemName: "plus")
-                .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(scheme == .dark ? Color(rgb: 0x06251A) : .white)
-                .frame(width: 52, height: 52)
-                .background {
-                    ZStack {
-                        Circle().fill(Brand.color)
-                        Circle().strokeBorder(Color.white.opacity(0.20), lineWidth: 0.75)
-                    }
-                }
-                .contentShape(Circle())
-                .shadow(color: .black.opacity(0.22), radius: 10, y: 4)
-        }
-        .buttonStyle(.pressScale)
-        .accessibilityLabel("新建")
-        // 底栏是系统的悬浮胶囊（高约 54、再让出小白条）：抬到它上面 10pt，不遮四个 Tab
-        .padding(.trailing, 18)
-        .padding(.bottom, 69)
-        .opacity(reveal > 0.001 ? 0 : 1)
-        .allowsHitTesting(reveal < 0.001)
-    }
+    // 「＋」现在是原生底栏里的 `.prominent` 那一格（见 `pageStack`），悬浮圆钮已删。
 
     @ViewBuilder
     private func pageContent(_ page: AppTab) -> some View {
@@ -496,7 +656,9 @@ struct ContentView: View {
 
     /// 减弱动效时不插值（Motion.present 返回 fade）：面板和内容直接到位，不横向滑
     private func closeSidebar() {
-        withAnimation(Motion.present(reduceMotion)) {
+        // 已完全关闭（或根本没开）时不做：关闭动画中重复点露出区不会反复触发
+        guard shell.sidebarOpen || reveal > 0.001 else { return }
+        withAnimation(Motion.sidebar(reduceMotion)) {
             shell.progress = 0
         }
         shell.sidebarOpen = false
