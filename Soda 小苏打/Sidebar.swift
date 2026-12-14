@@ -364,7 +364,8 @@ struct SidebarView: View {
         // 这里不再自己吞横向拖动
         // 留住里面的每一行、每个按钮给 VoiceOver，只声明成模态层
         .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(.isModal)
+        // 2-C0：不再声明 `.isModal`——侧栏沉到浮卡下面后，关闭层（点浮卡收起）是同级元素，
+        // isModal 会把 VoiceOver 挡在侧栏里、读不到那颗关闭钮；浮卡打开态已 accessibilityHidden。
         .accessibilityLabel("侧边栏菜单")
         .onAppear {
             // T8：侧边栏第一次被建出来（它带两条 @Query，只在开合时挂）
@@ -458,7 +459,8 @@ struct SidebarView: View {
             .0
     }
 
-    /// 在行上上下拖：胶囊跟着手指逐行移动，松手吸附到最近一行并触发这一行
+    /// 在行上上下拖：胶囊跟着手指逐行移动（只高亮）。松手**不激活**——
+    /// 只有点按（行 Button）才激活，避免拖动选行时误触跳页。
     private var selectionDrag: some Gesture {
         DragGesture(minimumDistance: 8, coordinateSpace: .named(SidebarLayout.rows))
             .onChanged { value in
@@ -466,11 +468,8 @@ struct SidebarView: View {
                 draggingRows = true
                 select(target, animated: false)
             }
-            .onEnded { value in
+            .onEnded { _ in
                 draggingRows = false
-                guard allowsDragSelect, let target = entry(at: value.location.y) else { return }
-                select(target, animated: false)
-                activate(target)
             }
     }
 

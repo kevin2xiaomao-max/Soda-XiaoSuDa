@@ -43,8 +43,14 @@ struct CardMetrics: Equatable {
 struct MuseCardSurface<Content: View>: View, Animatable {
     /// 0…1 的开合进度（0 关 / 1 全开）
     var progress: CGFloat
-    /// 实际容器宽度 W
+    /// 整窗宽度 W（= shellSize.width）
     var width: CGFloat
+    /// 整窗高度 H（= shellSize.height）
+    var height: CGFloat
+    /// TabView 交给这一页的布局区域尺寸（实测，≈ W × 695：上下被安全区/底栏让开）
+    var pageSize: CGSize
+    /// 页面布局区域在屏幕里的上边（实测 ≈ 61pt，浮卡要还原到整窗先从这量）
+    var pageTop: CGFloat
     /// 侧栏面板宽度
     var sidebarWidth: CGFloat
     /// 打开到底时的卡片缩放（整改 2-B 目标 ≈ 0.92）
@@ -79,9 +85,25 @@ struct MuseCardSurface<Content: View>: View, Animatable {
         )
     }
 
+    /// 2-C0 根因（实测）：TabView 交给页面的是**安全区内的区域**（375×812 的屏 → 页面只有
+    /// 375×695，上让 61、下让 56）。以前直接对页面做 clip/scale，浮卡就是 695 高：
+    /// scale 0.92 后上下留白变成 ~89 / ~84，下圆角被底栏吃掉。
+    /// 现在：页面内容按原尺寸、原位置放进一张 **整窗（W×H）** 的卡里（页面布局不变），
+    /// 圆角/阴影/缩放/右移都作用在整窗卡上，上下留白回到 (H − H·0.92)/2 = 32.5。
     var body: some View {
         let m = metrics
+        // 页面内容仍按 TabView 给的尺寸/位置摆（padding 不建立新的容器边界，
+        // 页面里的 WallpaperBackground .ignoresSafeArea 仍能画到整张卡），
+        // 外层整窗 frame 才是浮卡的圆角 / 阴影 / 缩放 / 右移的基准。
+        let bottomPad = max(height - pageTop - pageSize.height, 0)
         content
+            .padding(.top, pageTop)
+            .padding(.bottom, bottomPad)
+            .frame(width: width, height: height, alignment: .top)
+            // 整窗卡底：和页面同一张壁纸（当前主题壁纸，不新增颜色/装饰）。
+            // 页面自己的壁纸只在它 668 高的布局区里画（上下 61 / 83 不留白），
+            // 没有这一层，卡顶/卡底的圆角与阴影就没内容可画（真机不可见）。
+            .background { WallpaperBackground() }
             .background(TabCardHost(card: m))
             .clipShape(RoundedRectangle(cornerRadius: m.radius, style: .continuous))
             .shadow(
@@ -91,7 +113,8 @@ struct MuseCardSurface<Content: View>: View, Animatable {
                 y: m.shadowY
             )
             .scaleEffect(m.scale, anchor: .center)
-            .offset(x: m.offsetX)
+            // y: 整窗卡从屏幕 0 开始（卡片布局起点是页面区域顶部 pageTop）；x: 右移
+            .offset(x: m.offsetX, y: -pageTop)
     }
 }
 
@@ -118,6 +141,8 @@ final class TabBarCardSync {
     static let shared = TabBarCardSync()
 
     private var lastCard = CardMetrics()
+    /// 底栏原始可交互状态（2-C0）：只在打开态临时关掉，关闭回到恒等变换后恢复
+    private var savedBarInteraction: Bool?
 
     /// SwiftUI 每帧重算 `MuseCardSurface` 都会进来一次：把这一帧的几何直接写到底栏层。
     func sync(card: CardMetrics, window: UIWindow, tbc: UITabBarController?) {
@@ -153,6 +178,17 @@ final class TabBarCardSync {
         t.m41 = (1 - s) * (cSuper.x - aSuper.x) + card.offsetX
         t.m42 = (1 - s) * (cSuper.y - aSuper.y)
         write(t, to: view.layer)
+        // 2-C0：打开态（非恒等变换）时临时关掉**底栏本体**（胶囊 + ＋圆座都装在 UITabBar 里）
+        // 的交互。`CALayer.transform` 只作用于渲染、不参与命中测试，底栏旧命中框仍在原处；
+        // 侧栏沉底后那里正好是菜单区域，双重保障它不会抢菜单的点击。
+        // 关闭回到恒等变换（isIdentity）后恢复原值，命中准确。
+        // 只动 UITabBar，不碰承载层（`_UITouchPassthroughView` 本来就是 passthrough）。
+        let bar: UIView = (view as? UITabBar) ?? view.subviews.first(where: { $0 is UITabBar }) ?? view
+        if savedBarInteraction == nil { savedBarInteraction = bar.isUserInteractionEnabled }
+        let target = card.isIdentity ? (savedBarInteraction ?? true) : false
+        if bar.isUserInteractionEnabled != target {
+            bar.isUserInteractionEnabled = target
+        }
     }
 
     private func write(_ target: CATransform3D, to layer: CALayer) {
