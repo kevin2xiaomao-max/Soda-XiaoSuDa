@@ -1,6 +1,6 @@
  # Soda 小苏打｜全局主题中心实施方案
 
-> **文档版本**：v3.2（整合 6 处源码更正）
+> **文档版本**：v3.3（整合 6 处源码更正）
 > **文档状态**：方案（未实施）。B0 已结项 后按批次推进。
 > **落库路径**：`docs/THEME-CENTER-IMPLEMENTATION-PLAN.md`
 > **用途**：交付给具备 GitHub 能力的 Muse AI 工作流，由该工作流**自行读取仓库、核对当前源码**，再落库。本文档作者**没有**读取 GitHub 当前 HEAD，**没有**创建文件、**没有**提交代码、**没有**做任何实施。
@@ -69,9 +69,9 @@
 | `Perf.swift` | `:73` `static var forcedLightScheme: Bool? = nil`（现 `nil`） |
 | 刻意固定外观 | `Intro.swift:11-24`、`:33-38`；`Clock.swift:153/570/653`；`ShareCard.swift:156-157`；`ShareStudio.swift:120/267/322/420`；`GuideView.swift:192/243/246` |
 
-### 2.2 v3.2 相对 v1 草稿的 6 处更正（本轮实测所得）
+### 2.2 v3.3 相对 v1 草稿的 6 处更正（本轮实测所得）
 
-| # | v1 草稿写法 | v3.2 更正 | 依据 |
+| # | v1 草稿写法 | v3.3 更正 | 依据 |
 |---|---|---|---|
 | 1 | 侧栏配色 `Sidebar.swift:238-270` | **`Sidebar.swift:146-151`**，消费点 `:320/321/332/396/501` | `:238-270` 是 `SidebarGroup:180`/`SidebarEntry:189`/`SidebarLayout:258` 一带，不是配色 |
 | 2 | 壁纸 `fullScreenCover` 在 `Wallpaper.swift:132` | **`ProfileView.swift:132-133`**（触发 `:584`，行 `:587`） | `Wallpaper.swift:132-133` 是 `.scrollEdgeEffectHidden` |
@@ -178,7 +178,7 @@ LaunchGate → ContentView
 ### D1 · 入口位置
 
 - **决定**：设置 → **外观二级页**。落点 `ProfileView.swift:21`（`case .appearance: "外观"`）+ `ProfileView.swift:422`（`case .appearance:` 的设置二级列表页，页内含 `Text("外观").pinnedHeader()` `:427`、壁纸行 `:584/:587`）。不加一级格，不改 5×2 布局（`ProfileView.swift:9` 恰 10 个 case，L1 确认），复用已有壁纸入口（`ProfileView.swift:132-133`）。
-- **实现含义**：该二级页内新增一个 Section（标题同现有 `pinnedHeader()` 风格），含"视觉材质"三选、"全局外观"三选、"当前生效"说明；壁纸一行仍跳现有 `WallpaperView(asPage: true)`（只读入口，零逻辑复制）。
+- **实现含义**：该二级页内新增一个 Section（标题同现有 `pinnedHeader()` 风格），含"视觉材质"两选、"全局外观"两选、"当前生效"说明；壁纸一行仍跳现有 `WallpaperView(asPage: true)`（只读入口，零逻辑复制）。
 - **禁止**：在 `ProfileView` 一级格子加"主题"格；新建平行设置页；侧栏加主题入口。
 - **备选落点（不改决策，仅记录）**：`ProfileView.swift:439`（`case .visual:`，页内已有 `VisualQuality` 行 `:442-443`、`qualityRow` `:657`）语义更近；两者都在 `ProfileView.swift` 内，交付成本等价。
 
@@ -514,7 +514,7 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 1. 8 个页面 + 搜索页 × 材质截图齐全；二档**肉眼可分辨**（不是透明度差）。
 2. 布局零变化：行高、圆角、`cardRow` 首末行圆角、间距、滚动位置、点击热区与现状一致。
 3. **降级为既有行为，本批只验证 + 暴露原因**：开"降低透明度"→ 二档都实色；`economy` → 实色；均不开 → 用户材质。**不得**改动 `VisualFX.swift:40` 或 `Glass.swift:33/:321`。
-5. `solidPanel` / 侧栏在三种材质下**保持不变**（对照截图）。
+5. `solidPanel` / 侧栏在两档材质下**保持不变**（对照截图）。
 6. 无 `#available` 分支、无私有 API、无 `.blur()` 冒充。
 
 **回滚点**：`material == frosted` 时完全走原路径（单点回退）；或删 `ThemeMaterialView.swift` + 还原 `Glass.swift`。
@@ -544,7 +544,7 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 
 **改动范围**
 - 新增 `ThemeCenterSection.swift`。
-- `ProfileView.swift`：`:422` 的 `.appearance` 二级页内新增 Section（材质三选 / 外观三选 / 当前生效 / 壁纸只读入口）。
+- `ProfileView.swift`：`:422` 的 `.appearance` 二级页内新增 Section（材质两选 / 外观两选 / 当前生效 / 壁纸只读入口）。
 
 **UI 约定**
 - 一级页**仍是 5×2**（`ProfileView.swift:9` 恰 10 个 case），一格不加（D1）。
@@ -703,7 +703,7 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 | 版本 | 内容 |
 |---|---|
 | v1（草稿，3KB） | 决策 D1/D2/D3、目标、文件范围、冻结、红线、批次 B0–B6、待验证、证据分级 |
-| **v3.2（本文件）** | 整合 6 处源码更正：①侧栏配色 → `Sidebar.swift:146-151`（消费 `:320/321/332/396/501`）②壁纸入口 → `ProfileView.swift:132-133`（触发 `:584`、行 `:587`）③`PageBandBackground` 调用点补全为 4 处并标注阅读顶栏双层 ④B4 删除"`:277` 小字改组合"（避免动现有 UI）⑤B2 降级验收改为"验证既有链 + 暴露原因"（`VisualFX.swift:40`、`Glass.swift:33/:321` 不动）⑥红线新增"禁入 `ArticleReadingPage.topBar`"。另补：`ProfileView.swift:9` 恰 10 个 case ⇒ 5×2 由源码确认；`PageHeader.swift:13` `band` 默认 `.wallpaper` ⇒ 未传 `.none` 的页眉都整屏重绘；收敛点新参数带默认值 ⇒ 单点回退成立；新增 R13 风险 |
+| **v3.3（本文件）** | 整合 6 处源码更正：①侧栏配色 → `Sidebar.swift:146-151`（消费 `:320/321/332/396/501`）②壁纸入口 → `ProfileView.swift:132-133`（触发 `:584`、行 `:587`）③`PageBandBackground` 调用点补全为 4 处并标注阅读顶栏双层 ④B4 删除"`:277` 小字改组合"（避免动现有 UI）⑤B2 降级验收改为"验证既有链 + 暴露原因"（`VisualFX.swift:40`、`Glass.swift:33/:321` 不动）⑥红线新增"禁入 `ArticleReadingPage.topBar`"。另补：`ProfileView.swift:9` 恰 10 个 case ⇒ 5×2 由源码确认；`PageHeader.swift:13` `band` 默认 `.wallpaper` ⇒ 未传 `.none` 的页眉都整屏重绘；收敛点新参数带默认值 ⇒ 单点回退成立；新增 R13 风险 |
 
 ---
 
@@ -711,7 +711,7 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 
 ```
 改动文件：无（本轮只输出文档文本；未写入 docs/、未 build、未 run、未提交）
-交付物：docs/THEME-CENTER-IMPLEMENTATION-PLAN.md v3.2 全文（20 节）
+交付物：docs/THEME-CENTER-IMPLEMENTATION-PLAN.md v3.3 全文（20 节）
 更正6处：Sidebar:146-151（消费320/321/332/396/501）｜壁纸入口 ProfileView:132-133｜PageBandBackground 4 处调用+阅读顶栏双层｜B4 不动 :277 小字｜B2 降级只验证不改判据｜红线禁入 ArticleReadingPage.topBar
 新L1事实：ProfileView:9 恰 10 case ⇒ 5×2 确认｜PageHeader:13 band 默认 .wallpaper ⇒ 页眉默认整屏重绘｜GlassBackdrop(shape:strength:) 带默认值 ⇒ 新参数可零改动+单点回退
 降级链已存在：VisualFX:40 usesGlass != .economy、Glass:33/:321 —— 只新增"读原因"，不重写
