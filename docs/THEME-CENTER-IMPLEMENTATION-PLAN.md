@@ -1,7 +1,7 @@
  # Soda 小苏打｜全局主题中心实施方案
 
-> **文档版本**：v3.1（整合 6 处源码更正）
-> **文档状态**：方案（未实施）。等待用户批准 B0 后按批次推进。
+> **文档版本**：v3.2（整合 6 处源码更正）
+> **文档状态**：方案（未实施）。B0 已结项 后按批次推进。
 > **落库路径**：`docs/THEME-CENTER-IMPLEMENTATION-PLAN.md`
 > **用途**：交付给具备 GitHub 能力的 Muse AI 工作流，由该工作流**自行读取仓库、核对当前源码**，再落库。本文档作者**没有**读取 GitHub 当前 HEAD，**没有**创建文件、**没有**提交代码、**没有**做任何实施。
 > **归档提示**：本文件属仓库文档，不得加入 App 目标资源（该工程会把平铺资产拷进 bundle 根目录，`docs/` 不应进入产物）。
@@ -17,17 +17,17 @@
 | 作者能力声明 | 无 GitHub 访问；无 shell；无法 `git status`/`git log`/`git show`/`git diff` |
 | Git 工作区 | **由用户方核实为干净**（`git status` 无输出，HEAD `b424e80`）。本文档**未**独立验证 |
 | 已确认决策 | D1 / D2 / D3（§5），不可在本轮被改写 |
-| 实施进度 | **0**。B0 尚未开始 |
+| 实施进度 | **0**。B0 已结项 |
 
 ---
 
 ## 1. 交付摘要
 
 1. 主题中心 = **两个新轴**（视觉材质、全局外观），叠加在**已有四套颜色状态**（Paper 系列 / ThemeAccent / WallpaperStore / FestivalThemeStore）之上，**不复制**任何节日或壁纸逻辑。
-2. 三材质只需改**两个渲染收敛点**：`GlassBackdrop`（`Glass.swift:18`）与 `GlassControlBackground`（`Glass.swift:310`）。卡片类（`glassCard`/`cardRow`/`CardBlock`/`Bento*`/`heroCard`/`liquidCard`）**全部**最终落到 `GlassBackdrop`，因此 8 个页面零逐页改动。
-3. 两个收敛点的既有签名带默认值（`GlassBackdrop(shape:strength:)`，`strength` 默认 `.light`，见 `Glass.swift:19-20`）⇒ 新增 `material` 参数**带默认值 `.liquid`** 即可保持全部现有调用点零改动，并使"单点回退"成立。
+2. 材质只需改**两个渲染收敛点**：`GlassBackdrop`（`Glass.swift:18`）与 `GlassControlBackground`（`Glass.swift:310`）。卡片类（`glassCard`/`cardRow`/`CardBlock`/`Bento*`/`heroCard`/`frostedCard`）**全部**最终落到 `GlassBackdrop`，因此 8 个页面零逐页改动。
+3. 两个收敛点的既有签名带默认值（`GlassBackdrop(shape:strength:)`，`strength` 默认 `.light`，见 `Glass.swift:19-20`）⇒ 新增 `material` 参数**带默认值 `frosted`** 即可保持全部现有调用点零改动，并使"单点回退"成立。
 4. 外观三态注入点为 `App.swift` 根级 `.preferredColorScheme(_:)`；默认 `.system` ⇒ 参数 `nil` ⇒ 与现状**逐像素等价**。
-5. 默认 `.liquid` + `.system`：升级后现有用户视觉**零变化**。
+5. 默认 `frosted` + `.system`：升级后现有用户视觉**零变化**。
 6. D2 的降级链**已有两条在源码中就位**（`VisualFX.swift:40` + `Glass.swift:33/:321`），本轮唯一要新写的是**"把原因读出来给设置页显示"**，**不得**重写既有判据。
 7. 三个未知量必须在 B0 实测；不通过**不得进入 B1**。
 
@@ -52,7 +52,7 @@
 | `TodayHeader.swift` | `:12` `PageHeader(title: "今天", band: .none)` |
 | `ReadingViews.swift` | `:1026` `.background { PageBandBackground() }`（文章页顶栏）；`:1038` `.background { PageBandBackground() }`（同顶栏 2pt 进度条）；`:358/761/824/1378/1422` `glassCard`；`:544/960/1309` `paperBackground` |
 | `Bento.swift` | `:163` `GlassBackdrop(`；`:214` `.glassCard(strength)` |
-| `VisualFX.swift` | `:13-16` `enum VisualQuality { full, lite, economy }`；`:40` `usesGlass: Bool { self != .economy }`；`:42` `usesTilt`；`:44` `animates`；`:193` `heroCard(radius:)`；`:196` `GlassBackdrop(`；`:319` `liquidCard(`；`:327` `GlassBackdrop(` |
+| `VisualFX.swift` | `:13-16` `enum VisualQuality { full, lite, economy }`；`:40` `usesGlass: Bool { self != .economy }`；`:42` `usesTilt`；`:44` `animates`；`:193` `heroCard(radius:)`；`:196` `GlassBackdrop(`；`:319` `frostedCard(`；`:327` `GlassBackdrop(` |
 | `FestivalTheme.swift` | `:13` 四 case；`:19-22` 中文名；`:29-32` 描述；`:38-41` 图标；`:48-51` `kind` 映射；`:59-62` 浅强调色；`:68-71` 深强调色；`:78` `happens(on:)`；`:95` `lunarMatch`；`:103` `windowDay`；`:114` `active(on:)`；`:119` `upcoming(after:)`；`:139-141` `ThemeAccent` + `shared`；`:179/185/195` `set/setCustom/clearCustom`；`:226-228` `FestivalThemeStore` + `shared`；`:244` `setFollow`；`:253` `active(on:)` |
 | `BriefSync.swift` | `:19` `scenePhase`；`:36` `reconcile()`；`:37` `refreshAuto()`；`:40` `syncAccent()`；`:48` `onChange(of: scenePhase)`；`:54` `refreshAuto()` |
 | `Wallpaper.swift` | `:19` `themes`；`:85` `.preferredColorScheme(editing)`（试铺预览）；`:132-133` `.scrollEdgeEffectHidden`（**不是入口**）；`:225/:283/:598` `glassControl`；`:244/266/308/383/523` `glassCard`；`:484` `festivalPack` 循环；`:499-500` `follow` 绑定；`:532` `FestivalTheme.active()`；`:566` `scenePack` 循环；`:605/620/673` `syncAccent()` |
@@ -69,9 +69,9 @@
 | `Perf.swift` | `:73` `static var forcedLightScheme: Bool? = nil`（现 `nil`） |
 | 刻意固定外观 | `Intro.swift:11-24`、`:33-38`；`Clock.swift:153/570/653`；`ShareCard.swift:156-157`；`ShareStudio.swift:120/267/322/420`；`GuideView.swift:192/243/246` |
 
-### 2.2 v3.1 相对 v1 草稿的 6 处更正（本轮实测所得）
+### 2.2 v3.2 相对 v1 草稿的 6 处更正（本轮实测所得）
 
-| # | v1 草稿写法 | v3.1 更正 | 依据 |
+| # | v1 草稿写法 | v3.2 更正 | 依据 |
 |---|---|---|---|
 | 1 | 侧栏配色 `Sidebar.swift:238-270` | **`Sidebar.swift:146-151`**，消费点 `:320/321/332/396/501` | `:238-270` 是 `SidebarGroup:180`/`SidebarEntry:189`/`SidebarLayout:258` 一带，不是配色 |
 | 2 | 壁纸 `fullScreenCover` 在 `Wallpaper.swift:132` | **`ProfileView.swift:132-133`**（触发 `:584`，行 `:587`） | `Wallpaper.swift:132-133` 是 `.scrollEdgeEffectHidden` |
@@ -112,7 +112,7 @@
 
 ### 3.2 默认值与升级行为
 
-- `theme.material` 默认 `liquid`（= 现状 `.glassEffect(.clear)` + scrim + 高光 + 棱）。
+- `theme.material` 默认 `frosted`（= 现状 `.glassEffect(.clear)` + scrim + 高光 + 棱）。
 - `theme.appearance` 默认 `system`（= 根级 `preferredColorScheme(nil)` = 无覆盖）。
 - 结论：**老用户升级后视觉逐像素不变**（B1 验收项）。
 
@@ -121,7 +121,7 @@
 1. **数据与业务**：SwiftData `Schema`、`Models.swift` 全部实体、Repository/加载逻辑、`BackupFile` 的 JSON 字段与版本、AI 链路（`AIConfig`/`AIEntryParser`/`AIBusiness`/`AIEdit`/`AIWallet`/`Assistant*`）。
 2. **壁纸**：`WallpaperStore` 全部键名与迁移（`WallpaperStore.swift:117/229/238/247/253/284`）、浅深两槽语义、照片壁纸与罩子（`:206`）、`WallpaperKind.rawValue` 与四个 pack 顺序（`WallpaperPalette.swift:74/77/80`）、`WallpaperSpec` 色板。
 3. **节日**：`FestivalTheme` 全部、`ThemeAccent` 全部、`FestivalThemeStore` 全部、`BriefSync.swift:36/37/40/54` 四条调用与顺序。
-4. **App 结构**：系统 `TabView`（`ContentView.swift:348` 起）与 `mountedTabs` 懒建、侧栏手势与平铺 `zIndex`、`.safeAreaInset(.bottom,62)`、＋圆钮、`PageHeader`/`PageChrome` 骨架、`Motion` 全套、`VisualQuality` 三档语义（`VisualFX.swift:13-44`）。
+4. **App 结构**：系统 `TabView`（`ContentView.swift:348` 起）与 `mountedTabs` 懒建、侧栏手势与平铺 `zIndex`、`.safeAreaInset(.bottom,62)`、＋圆钮、`PageHeader`/`PageChrome` 骨架、`Motion` 全套、`VisualQuality` 二档语义（`VisualFX.swift:13-44`）。
 5. **布局与交互**：现有页面布局、导航、动画时长与曲线一律不改；主题中心不得引入新滚动容器、新分页、新层级。
 
 ---
@@ -235,14 +235,14 @@ final class ThemeCenterStore {           // 与 WallpaperStore 同构：单例 +
 ### 6.2 约束
 
 - 键名只用新命名空间 `theme.*`；**不得**复用或改名 `WallpaperStore`、`FestivalThemeStore`、`ThemeAccent` 的键。
-- 未知值/读取失败 → 回落 `.liquid` / `.system`（无迁移、无版本号）。
+- 未知值/读取失败 → 回落 `frosted` / `.system`（无迁移、无版本号）。
 - 注入：`App.swift:34` 旁追加 `.environment(ThemeCenterStore.shared)`；消费方 `@Environment(ThemeCenterStore.self)`。
 - **不得**用 `@AppStorage` 分散读（会出现在多个 body 里，粒度失控）；单例 + Observation 才能保证"只有读它的视图重绘"。
 - `effective(...)` **只做转述**，判据来源必须是 `quality.usesGlass`（`VisualFX.swift:40`）与 `reduceTransparency`，不允许在 `ThemeCenter.swift` 里再写一份等价条件。
 
 ---
 
-## 7. 三材质技术方案
+## 7. 材质技术方案
 
 ### 7.1 统一背板（新增 `ThemeMaterialView.swift`）
 
@@ -253,7 +253,7 @@ struct MaterialBackdrop<S: InsettableShape>: View {
     let strength: GlassStrength
     var body: some View {
         switch material {
-        case .liquid:   existingLiquid(shape, strength)   // 现状路径，原样保留
+        case frosted:   existingLiquid(shape, strength)   // 现状路径，原样保留
         case .frosted:  shape.fill(.ultraThinMaterial)    // + 现有 hairline
         }
     }
@@ -261,9 +261,9 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 ```
 
 `GlassBackdrop`（`Glass.swift:18`）与 `GlassControlBackground`（`Glass.swift:310`）保留现有对外签名与 `solid` 判据（`:33`/`:321`），只在**非 solid 分支**里按材质选背板；`strength`（`:8`/`:96`/`:116-117`）、`Radius`、hairline（`:108`）、棱（`:86`）词表不变。
-`material` 参数须有默认值 `.liquid`，使 `Glass.swift:139-140`、`Theme.swift:585`、`Bento.swift:163`、`VisualFX.swift:196/327` 等既有构造点**零改动**。
+`material` 参数须有默认值 `frosted`，使 `Glass.swift:139-140`、`Theme.swift:585`、`Bento.swift:163`、`VisualFX.swift:196/327` 等既有构造点**零改动**。
 
-### 7.2 三档真实差异（技术对比）
+### 7.2 二档真实差异（技术对比）
 
 |---|---|---|---|
 | 采到身后内容 | 是 | 是 | 是 |
@@ -435,7 +435,7 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 | 文件 | 内容 | 批次 |
 |---|---|---|
 | `ThemeCenter.swift` | `VisualMaterial`、`AppearanceMode`、`ThemeCenterStore`（`theme.material`/`theme.appearance`）、`effective(reduceTransparency:quality:)` | B1 |
-| `ThemeCenterSection.swift` | 主题中心 UI（卡级样张、三材质、三外观、生效状态与原因、壁纸只读入口） | B4 |
+| `ThemeCenterSection.swift` | 主题中心 UI（卡级样张、材质、三外观、生效状态与原因、壁纸只读入口） | B4 |
 | `AppearanceBridge.swift` | **仅当 B0-A 证明 V1 失败时**新增 | B3（条件） |
 
 ### 11.2 修改
@@ -491,7 +491,7 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 
 **验收标准**
 1. build 通过、冷启动通过。
-2. 默认值 `.liquid` / `.system`；键名确为 `theme.material` / `theme.appearance`。
+2. 默认值 `frosted` / `.system`；键名确为 `theme.material` / `theme.appearance`。
 3. 手改键后重启仍保持。
 4. **A/B 截图逐像素无差异**（同机同壁纸同明暗：今天页、待办页、设置页）。
 5. 未新增任何 `preferredColorScheme` 调用。
@@ -501,23 +501,23 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 
 ---
 
-### B2 · 三材质落到两个收敛点
+### B2 · 材质落到两个收敛点
 
 **改动范围**
 - 新增 `ThemeMaterialView.swift`。
-- `Glass.swift`：`GlassBackdrop`（`:18`）、`GlassControlBackground`（`:310`）非 solid 分支接材质（新参数默认 `.liquid`）；`scrim`/hairline/棱**原样**。
+- `Glass.swift`：`GlassBackdrop`（`:18`）、`GlassControlBackground`（`:310`）非 solid 分支接材质（新参数默认 `frosted`）；`scrim`/hairline/棱**原样**。
 - 先用临时调试开关切材质（不引入设置 UI）。
 
 **不做**：不动 `solidPanel`（D3）、不动 `Sidebar`（D3）、不动 `Intro/Guide/Clock/Share*`、不动 `Glass.swift:33/:321` 判据。
 
 **验收标准**
-1. 8 个页面 + 搜索页 × 三材质截图齐全；三档**肉眼可分辨**（不是透明度差）。
+1. 8 个页面 + 搜索页 × 材质截图齐全；二档**肉眼可分辨**（不是透明度差）。
 2. 布局零变化：行高、圆角、`cardRow` 首末行圆角、间距、滚动位置、点击热区与现状一致。
-3. **降级为既有行为，本批只验证 + 暴露原因**：开"降低透明度"→ 三档都实色；`economy` → 实色；均不开 → 用户材质。**不得**改动 `VisualFX.swift:40` 或 `Glass.swift:33/:321`。
+3. **降级为既有行为，本批只验证 + 暴露原因**：开"降低透明度"→ 二档都实色；`economy` → 实色；均不开 → 用户材质。**不得**改动 `VisualFX.swift:40` 或 `Glass.swift:33/:321`。
 5. `solidPanel` / 侧栏在三种材质下**保持不变**（对照截图）。
 6. 无 `#available` 分支、无私有 API、无 `.blur()` 冒充。
 
-**回滚点**：`material == .liquid` 时完全走原路径（单点回退）；或删 `ThemeMaterialView.swift` + 还原 `Glass.swift`。
+**回滚点**：`material == frosted` 时完全走原路径（单点回退）；或删 `ThemeMaterialView.swift` + 还原 `Glass.swift`。
 **退出条件**：1-6 全过；B0-C 结论在本批产品化验证。
 
 ---
@@ -574,7 +574,7 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 - `ThemeCenterSection` 增加说明："弹层与侧边栏使用实色，为可读性有意保留。"
 
 **验收标准**
-1. 两处在三材质下表现与公共卡一致；同屏内与相邻卡无观感断裂。
+1. 两处在材质下表现与公共卡一致；同屏内与相邻卡无观感断裂。
 2. 布局与交互零变化；深浅色都正常。
 3. 说明文字存在且不被截断。
 4. **不**把 `solidPanel` / `Sidebar` 改成跟材质。
@@ -596,23 +596,23 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 
 | # | 明暗 | 材质 | 壁纸 |
 |---|---|---|---|
-| 1 | 浅 | liquid | dawn |
-| 2 | 深 | liquid | glowInk |
+| 1 | 浅 | frosted | dawn |
+| 2 | 深 | frosted | glowInk |
 | 5 | 浅 | frosted | 照片壁纸 |
 | 6 | 深 | frosted | 春节 |
-| 7 | 强制降透 | liquid | glowInk（应实色） |
-| 8 | `economy` | liquid | dawn（应实色） |
-| 9 | 最大字号 | liquid | 深色 glowInk |
+| 7 | 强制降透 | frosted | glowInk（应实色） |
+| 8 | `economy` | frosted | dawn（应实色） |
+| 9 | 最大字号 | frosted | 深色 glowInk |
 
 **验收标准**
-1. 三材质的内存与冷启动相对现状**差值可解释**：不得出现新增一整屏量级（≥10MB）的稳定增量；瞬时尖峰需说明来源。
-2. 待办页与客户页（`cardRow` 最多）长列表滚动，三材质均无明显掉帧；与现状 liquid 对比不劣化。
+1. 材质的内存与冷启动相对现状**差值可解释**：不得出现新增一整屏量级（≥10MB）的稳定增量；瞬时尖峰需说明来源。
+2. 待办页与客户页（`cardRow` 最多）长列表滚动，材质均无明显掉帧；与现状 frosted 对比不劣化。
 3. 无新增整屏壁纸层、无新增卡级 `compositingGroup`；`ReadingViews.swift:1026/1038` 的双层填色**未增加**（比对 `-perf` 的 `[perf][SIZE]` 最大面积）。
 4. Reduce Transparency / Reduce Motion / `economy` 三开关：正确降级且不破相。
 5. 冷启动首帧：读默认材质不得让首帧变慢。
 6. 主题切换无 `.id` 重建、无滚动位置丢失、无 Tab 内容重建。
 
-**回滚点**：本批默认只出报告；若须调整，只调"默认材质/外观"与原因暴露，不调三档视觉定义。
+**回滚点**：本批默认只出报告；若须调整，只调"默认材质/外观"与原因暴露，不调二档视觉定义。
 **退出条件**：1-6 全过，§18 更新。
 
 ---
@@ -637,10 +637,10 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 
 | 项 | 要求 |
 |---|---|
-| Reduce Transparency | 三档材质 → 实色；`WallpaperSurface` 既有降透分支保持；主题中心显示原因 |
+| Reduce Transparency | 二档材质 → 实色；`WallpaperSurface` 既有降透分支保持；主题中心显示原因 |
 | Reduce Motion | 材质/外观切换只做淡变；`Motion.swift` 既有降级函数不动 |
 | Dynamic Type | 主题中心所有行在最大字号下不裁切；选项纵向可自适应 |
-| VoiceOver | 三材质、三外观各有 label + value + `.isSelected`；"当前生效"行可读；壁纸入口有 hint |
+| VoiceOver | 材质、三外观各有 label + value + `.isSelected`；"当前生效"行可读；壁纸入口有 hint |
 
 ---
 
@@ -648,7 +648,7 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 
 **页面级**：今天、待办、日历、经营、备忘录、客户、配送、工作台、小工具、搜索、设置、侧边栏、壁纸页、备份页、AI 页、阅读页（含文章顶栏）、介绍页。
 
-**每页检查项**：① 布局/间距/行高 ② 首末行圆角 ③ 滚动与吸顶 ④ 点击/滑动手势 ⑤ 弹层与确认卡 ⑥ 深色/浅色 ⑦ 三材质 ⑧ 降低透明度 ⑨ `economy` ⑩ 最大字号 ⑪ VoiceOver 朗读顺序。
+**每页检查项**：① 布局/间距/行高 ② 首末行圆角 ③ 滚动与吸顶 ④ 点击/滑动手势 ⑤ 弹层与确认卡 ⑥ 深色/浅色 ⑦ 材质 ⑧ 降低透明度 ⑨ `economy` ⑩ 最大字号 ⑪ VoiceOver 朗读顺序。
 
 **功能级（必须无回归）**：记一笔/编辑/删除/撤销、待办完成与逾期、日历切换、经营汇总与对账（`BusinessView:125-132/444-448`）、配送状态、客户往来、搜索、备份导出与恢复、AI 解析确认卡、语音输入、节日自动识别与手动切换、壁纸浅深两槽与试铺、照片壁纸、强调色同步。
 
@@ -658,7 +658,7 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 
 | # | 风险 | 级别 | 依据 | 处置 |
 |---|---|---|---|---|
-| R1 | 升级后视觉漂移 | 高 | 现玻璃 = scrim(`Glass.swift:42-45`)+`.clear`(:57)+高光+棱(:86) | 默认 `.liquid/.system`；旧路径逐行保留；B1 逐像素 A/B |
+| R1 | 升级后视觉漂移 | 高 | 现玻璃 = scrim(`Glass.swift:42-45`)+`.clear`(:57)+高光+棱(:86) | 默认 `frosted/.system`；旧路径逐行保留；B1 逐像素 A/B |
 | R2 | 根级覆盖与 `Wallpaper.swift:85` 局部覆盖冲突 | 中 | 两处 `preferredColorScheme` | B0-B 实测；失败则壁纸页局部优先并写明 |
 | R3 | 动态 UIColor 不跟强制外观 | 高 | `Theme.swift` 全动态色 | B0-A 实测；失败走 `AppearanceBridge` |
 | R4 | List 每行一个背板的滚动成本 | 中 | `cardRow` 每行一个 `GlassBackdrop`（`Theme.swift:585`） | B6 复测；只允许不改变观感的优化 |
@@ -677,7 +677,7 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 
 | 级别 | 场景 | 操作 | 影响 |
 |---|---|---|---|
-| L1 单点回退 | 材质出问题 | 强制 `material == .liquid` 走原路径（因新参数带默认值，B2 内建单点开关） | 立即恢复现状玻璃 |
+| L1 单点回退 | 材质出问题 | 强制 `material == frosted` 走原路径（因新参数带默认值，B2 内建单点开关） | 立即恢复现状玻璃 |
 | L2 批次回退 | 某批不通过 | `git checkout` 该批改动的文件；删该批新增文件 | 回到上一批已验收状态 |
 | L3 全局回退 | 整体放弃 | 删 4 个新文件、还原 `App.swift`/`Glass.swift`/`ProfileView.swift`（及 B5 两文件） | 完全回到基线；`UserDefaults` 残留 `theme.*` 键可忽略（无人读取） |
 
@@ -703,7 +703,7 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 | 版本 | 内容 |
 |---|---|
 | v1（草稿，3KB） | 决策 D1/D2/D3、目标、文件范围、冻结、红线、批次 B0–B6、待验证、证据分级 |
-| **v3.1（本文件）** | 整合 6 处源码更正：①侧栏配色 → `Sidebar.swift:146-151`（消费 `:320/321/332/396/501`）②壁纸入口 → `ProfileView.swift:132-133`（触发 `:584`、行 `:587`）③`PageBandBackground` 调用点补全为 4 处并标注阅读顶栏双层 ④B4 删除"`:277` 小字改组合"（避免动现有 UI）⑤B2 降级验收改为"验证既有链 + 暴露原因"（`VisualFX.swift:40`、`Glass.swift:33/:321` 不动）⑥红线新增"禁入 `ArticleReadingPage.topBar`"。另补：`ProfileView.swift:9` 恰 10 个 case ⇒ 5×2 由源码确认；`PageHeader.swift:13` `band` 默认 `.wallpaper` ⇒ 未传 `.none` 的页眉都整屏重绘；收敛点新参数带默认值 ⇒ 单点回退成立；新增 R13 风险 |
+| **v3.2（本文件）** | 整合 6 处源码更正：①侧栏配色 → `Sidebar.swift:146-151`（消费 `:320/321/332/396/501`）②壁纸入口 → `ProfileView.swift:132-133`（触发 `:584`、行 `:587`）③`PageBandBackground` 调用点补全为 4 处并标注阅读顶栏双层 ④B4 删除"`:277` 小字改组合"（避免动现有 UI）⑤B2 降级验收改为"验证既有链 + 暴露原因"（`VisualFX.swift:40`、`Glass.swift:33/:321` 不动）⑥红线新增"禁入 `ArticleReadingPage.topBar`"。另补：`ProfileView.swift:9` 恰 10 个 case ⇒ 5×2 由源码确认；`PageHeader.swift:13` `band` 默认 `.wallpaper` ⇒ 未传 `.none` 的页眉都整屏重绘；收敛点新参数带默认值 ⇒ 单点回退成立；新增 R13 风险 |
 
 ---
 
@@ -711,11 +711,11 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 
 ```
 改动文件：无（本轮只输出文档文本；未写入 docs/、未 build、未 run、未提交）
-交付物：docs/THEME-CENTER-IMPLEMENTATION-PLAN.md v3.1 全文（20 节）
+交付物：docs/THEME-CENTER-IMPLEMENTATION-PLAN.md v3.2 全文（20 节）
 更正6处：Sidebar:146-151（消费320/321/332/396/501）｜壁纸入口 ProfileView:132-133｜PageBandBackground 4 处调用+阅读顶栏双层｜B4 不动 :277 小字｜B2 降级只验证不改判据｜红线禁入 ArticleReadingPage.topBar
 新L1事实：ProfileView:9 恰 10 case ⇒ 5×2 确认｜PageHeader:13 band 默认 .wallpaper ⇒ 页眉默认整屏重绘｜GlassBackdrop(shape:strength:) 带默认值 ⇒ 新参数可零改动+单点回退
 降级链已存在：VisualFX:40 usesGlass != .economy、Glass:33/:321 —— 只新增"读原因"，不重写
-默认值：.liquid + .system ⇒ 升级逐像素不变（B1 验收项）
+默认值：frosted + .system ⇒ 升级逐像素不变（B1 验收项）
 改动预算：改 3 个现有文件（App/Glass/ProfileView）+B5 两文件 + 3(4) 个新文件
 ```
 
