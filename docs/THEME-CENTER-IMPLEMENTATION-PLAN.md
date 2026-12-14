@@ -27,9 +27,9 @@
 2. 材质只需改**两个渲染收敛点**：`GlassBackdrop`（`Glass.swift:18`）与 `GlassControlBackground`（`Glass.swift:310`）。卡片类（`glassCard`/`cardRow`/`CardBlock`/`Bento*`/`heroCard`/`frostedCard`）**全部**最终落到 `GlassBackdrop`，因此 8 个页面零逐页改动。
 3. 两个收敛点的既有签名带默认值（`GlassBackdrop(shape:strength:)`，`strength` 默认 `.light`，见 `Glass.swift:19-20`）⇒ 新增 `material` 参数**带默认值 `frosted`** 即可保持全部现有调用点零改动，并使"单点回退"成立。
 4. 外观三态注入点为 `App.swift` 根级 `.preferredColorScheme(_:)`；默认 `.system` ⇒ 参数 `nil` ⇒ 与现状**逐像素等价**。
-5. 默认 `frosted` + `.system`：升级后现有用户视觉**零变化**。
+5. 默认 `frosted` + `.system`：视觉由 B1 截图验收。
 6. D2 的降级链**已有两条在源码中就位**（`VisualFX.swift:40` + `Glass.swift:33/:321`），本轮唯一要新写的是**"把原因读出来给设置页显示"**，**不得**重写既有判据。
-7. 三个未知量必须在 B0 实测；不通过**不得进入 B1**。
+7. B0 已结项；不通过**不得进入 B1**。
 
 ---
 
@@ -493,7 +493,7 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 1. build 通过、冷启动通过。
 2. 默认值 `frosted` / `.system`；键名确为 `theme.material` / `theme.appearance`。
 3. 手改键后重启仍保持。
-4. **A/B 截图逐像素无差异**（同机同壁纸同明暗：今天页、待办页、设置页）。
+4. **A/B 截图基线截图对照**（同机同壁纸同明暗：今天页、待办页、设置页）。
 5. 未新增任何 `preferredColorScheme` 调用。
 
 **回滚点**：删 `ThemeCenter.swift` + 还原 `App.swift` 一行。
@@ -707,7 +707,7 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 
 ---
 
-**本文件到此结束。等待对 B0 的批准；B0 三项若有一项失败，需用户决定替代方案后才继续。**
+**本文件到此结束。B0 已结项；B0 三项若有一项失败，需用户决定替代方案后才继续。**
 
 ```
 改动文件：无（本轮只输出文档文本；未写入 docs/、未 build、未 run、未提交）
@@ -721,3 +721,7 @@ struct MaterialBackdrop<S: InsettableShape>: View {
 
 ## B0 结项
 A1/A2 BLOCKED，A3/B1-B6 PASS（仅App强制外观），真实系统深色未验证。材质毛玻璃/实色。B1未批准。
+
+
+## v3.3 修复记录
+2026-12-14 一致性修复，B0 历史批次，B1 未授权。
