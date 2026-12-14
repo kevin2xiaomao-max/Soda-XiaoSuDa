@@ -1,0 +1,391 @@
+import SwiftUI
+
+// MARK: - T0 主题令牌底座
+//
+// 本文件只做「底座」：
+// 1. 统一令牌（浅 / 深各一份）——背景、卡片表面、描边、阴影、主文字、次文字、分隔线；
+// 2. 固定语义色（品牌绿、警告橙、危险红、金额中性色）——不随材质变；
+// 3. 外观三选（跟随系统 / 浅色 / 深色）与材质三档（液态 / 毛玻璃 / 纯白实色）；
+// 4. 一处实现的材质表面修饰器（`.themeSurface`）。
+//
+// 护栏：旧令牌（Paper / Ink / Brand / Warning / Neutral / Radius）一个都没删、一个都没改数值；
+// 页面在 T1 / T2 之前不引用这里的新令牌（本批只有「主题与外观」页的小样张引用）。
+
+// MARK: - 浅 / 深两份令牌
+
+/// 一套设计令牌，浅色、深色各一份。背景是纯白 / 中性近黑，品牌绿只做点缀。
+struct ThemePalette: Equatable {
+    /// 页面底：浅 #FFFFFF / 深 #0B0F0E（中性近黑，不带绿）
+    let background: Color
+    /// 卡片表面：浅 #FFFFFF / 深 #161B19
+    let surface: Color
+    /// 描边 / 边框
+    let stroke: Color
+    /// 卡片外阴影
+    let shadow: Color
+    /// 主文字
+    let textPrimary: Color
+    /// 次文字（说明、脚注）
+    let textSecondary: Color
+    /// 分隔线
+    let separator: Color
+
+    static let light = ThemePalette(
+        background: Color(rgb: 0xFFFFFF),
+        surface: Color(rgb: 0xFFFFFF),
+        stroke: Color(rgb: 0xD9DEDA),
+        shadow: Color.black.opacity(0.08),
+        textPrimary: Color(rgb: 0x0F1412),
+        textSecondary: Color(rgb: 0x59615C),
+        separator: Color(rgb: 0xE5E8E6)
+    )
+
+    static let dark = ThemePalette(
+        background: Color(rgb: 0x0B0F0E),
+        surface: Color(rgb: 0x161B19),
+        stroke: Color(rgb: 0x2C3330),
+        shadow: Color.black.opacity(0.38),
+        textPrimary: Color(rgb: 0xF3F6F4),
+        textSecondary: Color(rgb: 0xA7B0AB),
+        separator: Color(rgb: 0x242B28)
+    )
+
+    /// 按指定外观取一份（预览样张、导出这种要写死明暗的地方用）
+    static func of(_ scheme: ColorScheme) -> ThemePalette {
+        scheme == .dark ? .dark : .light
+    }
+
+    /// 跟随系统明暗的当前令牌（动态色，不缓存快照）
+    static let current = ThemePalette(
+        background: dynamic(0xFFFFFF, 0x0B0F0E),
+        surface: dynamic(0xFFFFFF, 0x161B19),
+        stroke: dynamic(0xD9DEDA, 0x2C3330),
+        shadow: Color(uiColor: UIColor { trait in
+            UIColor(white: 0, alpha: trait.userInterfaceStyle == .dark ? 0.38 : 0.08)
+        }),
+        textPrimary: dynamic(0x0F1412, 0xF3F6F4),
+        textSecondary: dynamic(0x59615C, 0xA7B0AB),
+        separator: dynamic(0xE5E8E6, 0x242B28)
+    )
+
+    private static func dynamic(_ light: UInt32, _ dark: UInt32) -> Color {
+        Color(uiColor: UIColor { trait in
+            trait.userInterfaceStyle == .dark ? .hex(dark) : .hex(light)
+        })
+    }
+}
+
+// MARK: - 固定语义色（不随材质变）
+
+/// 品牌绿 / 警告橙 / 危险红 / 金额中性色：只跟外观明暗走，不跟材质（液态 / 毛玻璃 / 实色）走。
+enum ThemeSemantic {
+    /// 品牌绿：和现有 `Brand` 同一组定版色值（浅 #146B52 / 深 #2FBF71）
+    static let brandLight = Color(rgb: 0x146B52)
+    static let brandDark = Color(rgb: 0x2FBF71)
+    static let brand = dynamic(0x146B52, 0x2FBF71)
+
+    /// 警告橙：T0 新语义色，本批不接页面（现有 `Warning` 仍是朱砂红，保持不变）
+    static let warningLight = Color(rgb: 0xB45309)
+    static let warningDark = Color(rgb: 0xFFA24D)
+    static let warning = dynamic(0xB45309, 0xFFA24D)
+
+    /// 危险红：删除、清空这类破坏性动作
+    static let dangerLight = Color(rgb: 0xB42318)
+    static let dangerDark = Color(rgb: 0xFF6B61)
+    static let danger = dynamic(0xB42318, 0xFF6B61)
+
+    /// 金额中性色：收支都靠符号区分，金额只用中性色 + 等宽数字
+    static let amountLight = Color(rgb: 0x1B211E)
+    static let amountDark = Color(rgb: 0xE9EFEB)
+    static let amount = dynamic(0x1B211E, 0xE9EFEB)
+
+    private static func dynamic(_ light: UInt32, _ dark: UInt32) -> Color {
+        Color(uiColor: UIColor { trait in
+            trait.userInterfaceStyle == .dark ? .hex(dark) : .hex(light)
+        })
+    }
+}
+
+// MARK: - 外观三选
+
+/// 默认跟随系统；选浅色 / 深色时在 App 根节点覆盖外观。
+enum ThemeAppearance: String, CaseIterable, Identifiable, Hashable {
+    case system
+    case light
+    case dark
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .system: "跟随系统"
+        case .light: "浅色"
+        case .dark: "深色"
+        }
+    }
+
+    var caption: String {
+        switch self {
+        case .system: "随手机的外观设置自动切换。"
+        case .light: "始终用白底浅色。"
+        case .dark: "始终用中性近黑深色。"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .system: "circle.lefthalf.filled"
+        case .light: "sun.max"
+        case .dark: "moon"
+        }
+    }
+
+    /// 给根节点 `.preferredColorScheme` 用：nil = 不覆盖，跟随系统
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+}
+
+// MARK: - 材质三档
+
+/// liquid（液态）/ frosted（毛玻璃，默认）/ solid（纯白实色，深色为中性近黑卡）。
+enum ThemeMaterial: String, CaseIterable, Identifiable, Hashable {
+    case liquid
+    case frosted
+    case solid
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .liquid: "液态"
+        case .frosted: "毛玻璃"
+        case .solid: "纯白实色"
+        }
+    }
+
+    var caption: String {
+        switch self {
+        case .liquid: "系统液态玻璃，只给重点卡片和浮动胶囊。"
+        case .frosted: "原生 Material 磨砂，卡面通透。"
+        case .solid: "不透明卡面：浅色纯白，深色中性近黑；列表行只用这一档。"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .liquid: "drop.fill"
+        case .frosted: "square.stack.3d.up.fill"
+        case .solid: "square.fill"
+        }
+    }
+}
+
+// MARK: - 材质解析（可查询原因）
+
+/// 材质用在哪一层：液态只给重点卡片 / 浮动胶囊，列表行永远不套玻璃。
+enum ThemeSurfaceRole: String, Hashable {
+    /// 重点卡片（大数字卡、主要承载面）
+    case keyCard
+    /// 浮动胶囊 / 页眉 / 圆钮这类游离在页面底上的控件
+    case floatingCapsule
+    /// 列表行：不套玻璃，一律实色
+    case listRow
+}
+
+/// 为什么最后落到了这一档材质。
+enum ThemeSurfaceReason: String, Equatable {
+    /// 按所选材质原样生效
+    case chosen
+    /// 系统「降低透明度」开启：自动落 solid
+    case reduceTransparency
+    /// 列表行不套玻璃：自动落 solid
+    case listRow
+
+    var note: String {
+        switch self {
+        case .chosen: "按所选材质"
+        case .reduceTransparency: "已开启降低透明度，自动改用实色"
+        case .listRow: "列表行不套玻璃，用实色"
+        }
+    }
+}
+
+/// 一次材质解析的结果：请求的是什么、实际用的是什么、为什么。
+struct ThemeSurfaceResolution: Equatable {
+    let requested: ThemeMaterial
+    let effective: ThemeMaterial
+    let reason: ThemeSurfaceReason
+
+    /// 是否被降级（请求的和最终的不是同一档）
+    var isDegraded: Bool { requested != effective }
+}
+
+extension ThemeMaterial {
+    /// 唯一解析入口：所选材质 × 使用角色 × 降低透明度 → 实际材质 + 原因。
+    func resolved(role: ThemeSurfaceRole = .keyCard, reduceTransparency: Bool) -> ThemeSurfaceResolution {
+        if reduceTransparency {
+            return ThemeSurfaceResolution(requested: self, effective: .solid, reason: .reduceTransparency)
+        }
+        if role == .listRow {
+            return ThemeSurfaceResolution(requested: self, effective: .solid, reason: .listRow)
+        }
+        return ThemeSurfaceResolution(requested: self, effective: self, reason: .chosen)
+    }
+}
+
+// MARK: - 一处实现的材质表面修饰器
+
+private struct ThemeSurfaceModifier<S: InsettableShape>: ViewModifier {
+    let shape: S
+    let role: ThemeSurfaceRole
+    /// 显式指定材质（样张要同时画三档）；nil = 读环境里的当前材质
+    let materialOverride: ThemeMaterial?
+
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.themeMaterial) private var environmentMaterial
+
+    func body(content: Content) -> some View {
+        let palette = ThemePalette.of(scheme)
+        let resolution = (materialOverride ?? environmentMaterial)
+            .resolved(role: role, reduceTransparency: reduceTransparency)
+
+        content.background {
+            surface(palette: palette, effective: resolution.effective)
+        }
+    }
+
+    @ViewBuilder
+    private func surface(palette: ThemePalette, effective: ThemeMaterial) -> some View {
+        switch effective {
+        case .liquid:
+            // 系统液态玻璃：只允许出现在重点卡片 / 浮动胶囊上（列表行已被解析成 solid）
+            Color.clear
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .glassEffect(Glass.regular, in: shape)
+                .shadow(color: palette.shadow, radius: role == .floatingCapsule ? 10 : 16, y: 2)
+
+        case .frosted:
+            // 原生 Material 磨砂 + 一圈细描边
+            shape
+                .fill(.regularMaterial)
+                .overlay { shape.strokeBorder(palette.stroke.opacity(0.7), lineWidth: 0.75) }
+                .shadow(color: palette.shadow, radius: role == .floatingCapsule ? 10 : 16, y: 2)
+
+        case .solid:
+            // 不透明实色：浅色纯白、深色中性近黑；列表行也走这一档（不投阴影）
+            shape
+                .fill(palette.surface)
+                .overlay { shape.strokeBorder(palette.stroke, lineWidth: 0.75) }
+                .shadow(
+                    color: role == .listRow ? .clear : palette.shadow,
+                    radius: role == .floatingCapsule ? 8 : 12,
+                    y: 2
+                )
+        }
+    }
+}
+
+extension View {
+    /// 材质表面修饰器（唯一实现）。
+    /// - Parameters:
+    ///   - shape: 卡面 / 胶囊形状
+    ///   - role: 重点卡片 / 浮动胶囊 / 列表行；列表行永不套玻璃
+    ///   - material: 显式材质（样张用）；不传就读环境的 `themeMaterial`
+    func themeSurface<S: InsettableShape>(
+        _ shape: S,
+        role: ThemeSurfaceRole = .keyCard,
+        material: ThemeMaterial? = nil
+    ) -> some View {
+        modifier(ThemeSurfaceModifier(shape: shape, role: role, materialOverride: material))
+    }
+}
+
+// MARK: - 材质环境值
+
+private struct ThemeMaterialKey: EnvironmentKey {
+    static let defaultValue: ThemeMaterial = .frosted
+}
+
+extension EnvironmentValues {
+    /// 由 App 根节点注入；`themeSurface` 不传显式材质时读它
+    var themeMaterial: ThemeMaterial {
+        get { self[ThemeMaterialKey.self] }
+        set { self[ThemeMaterialKey.self] = newValue }
+    }
+}
+
+// MARK: - 持久化（新键 + 旧键只读映射）
+
+/// 外观 / 材质的取值与持久化。
+///
+/// 新键：
+/// - `soda.theme.appearance`（String，默认 system）
+/// - `soda.theme.material`（String，缺省时按旧键映射）
+/// - `soda.theme.schemaVersion`（Int，当前 1）
+///
+/// 旧键 `visualQuality`（`VisualQuality.key`）**只读不写**：
+/// - `economy`（省电）→ solid
+/// - `full` / `lite` / 缺失 → frosted
+@Observable
+final class ThemeSettingsStore {
+    static let shared = ThemeSettingsStore()
+
+    static let appearanceKey = "soda.theme.appearance"
+    static let materialKey = "soda.theme.material"
+    static let schemaVersionKey = "soda.theme.schemaVersion"
+    static let currentSchema = 1
+    /// 旧键：只读映射，不写回
+    static let legacyQualityKey = VisualQuality.key
+
+    private let defaults = UserDefaults.standard
+
+    /// 外观三选，默认跟随系统
+    var appearance: ThemeAppearance
+    /// 材质三档，默认毛玻璃（或按旧键映射）
+    var material: ThemeMaterial
+
+    init() {
+        let ud = UserDefaults.standard
+
+        appearance = ud.string(forKey: Self.appearanceKey)
+            .flatMap(ThemeAppearance.init(rawValue:)) ?? .system
+
+        if let raw = ud.string(forKey: Self.materialKey),
+           let stored = ThemeMaterial(rawValue: raw) {
+            material = stored
+        } else {
+            // 旧键只读映射：省电 → solid，其余（含 lite / full / 没存过）→ frosted
+            let legacyRaw = ud.string(forKey: Self.legacyQualityKey)
+            material = Self.legacyMaterial(from: legacyRaw)
+        }
+
+        if ud.integer(forKey: Self.schemaVersionKey) < Self.currentSchema {
+            ud.set(Self.currentSchema, forKey: Self.schemaVersionKey)
+        }
+    }
+
+    /// 旧键 → 新材质（只读映射表，供验收与测试查询）
+    static func legacyMaterial(from raw: String?) -> ThemeMaterial {
+        raw == VisualQuality.economy.rawValue ? .solid : .frosted
+    }
+
+    /// 选外观：立刻写新键，重启保持
+    func setAppearance(_ value: ThemeAppearance) {
+        guard value != appearance else { return }
+        appearance = value
+        defaults.set(value.rawValue, forKey: Self.appearanceKey)
+    }
+
+    /// 选材质：立刻写新键，重启保持（旧键一个字节都不碰）
+    func setMaterial(_ value: ThemeMaterial) {
+        guard value != material else { return }
+        material = value
+        defaults.set(value.rawValue, forKey: Self.materialKey)
+    }
+}

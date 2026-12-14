@@ -768,17 +768,43 @@ private struct SoundHapticsPage: View {
 
 // MARK: - 二级页：主题与外观
 
-/// 本批只留入口占位，指向现有的外观页（壁纸）。
-/// 文案改成中性的一句，不再提「网格或相册照片」「玻璃高光与动效」；
-/// 三材质选择器留到 T 段，这里不做。
+/// T0 主题令牌底座的入口页：
+/// 外观三选（跟随系统 / 浅色 / 深色）+ 材质三选（液态 / 毛玻璃 / 纯白实色），
+/// 材质只做卡级小样张预览（不做整屏预览）；切换立刻生效、冷启动保持。
+/// 旧壁纸入口本批保留在同页下方，T1 再摘。
 private struct AppearanceSettingsPage: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     @State private var showingWallpaper = false
     @State private var store = WallpaperStore.shared
+    @State private var theme = ThemeSettingsStore.shared
+
+    private var resolution: ThemeSurfaceResolution {
+        theme.material.resolved(role: .keyCard, reduceTransparency: reduceTransparency)
+    }
 
     var body: some View {
         List {
+            Section {
+                ForEach(ThemeAppearance.allCases) { option in
+                    appearanceRow(option)
+                }
+                SettingsHint("跟随系统时随手机的外观设置切换；选浅色或深色就固定这一档。切换立刻生效，重启后保持。")
+            } header: {
+                Text("外观")
+            }
+
+            Section {
+                materialSample
+                ForEach(ThemeMaterial.allCases) { option in
+                    materialRow(option)
+                }
+                SettingsHint(materialHint)
+            } header: {
+                Text("材质")
+            }
+
             Section {
                 Button {
                     Haptics.tap()
@@ -794,13 +820,210 @@ private struct AppearanceSettingsPage: View {
 
                 SettingsHint("浅色和深色可以各设一张壁纸；换好的外观立刻生效，只存在这台手机上。")
             } header: {
-                Text("外观")
+                Text("壁纸")
             }
         }
         .settingsListChrome()
         .fullScreenCover(isPresented: $showingWallpaper) {
             WallpaperView(asPage: true)
         }
+    }
+
+    // MARK: 外观三选
+
+    private func appearanceRow(_ option: ThemeAppearance) -> some View {
+        let isOn = theme.appearance == option
+
+        return Button {
+            guard !isOn else { return }
+            Haptics.tap()
+            theme.setAppearance(option)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: option.icon)
+                    .font(.system(size: 16))
+                    .foregroundStyle(isOn ? Brand.color : Ink.tertiary)
+                    .frame(width: 24)
+                    .environment(\.locale, Locale(identifier: "en_US"))
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(option.title)
+                        .font(.subheadline.weight(isOn ? .semibold : .regular))
+                        .foregroundStyle(.primary)
+
+                    Text(option.caption)
+                        .font(.caption)
+                        .foregroundStyle(Ink.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 8)
+
+                if isOn {
+                    Image(systemName: "checkmark")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Brand.color)
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .settingsRow()
+        .accessibilityLabel("\(option.title)，\(option.caption)")
+        .accessibilityAddTraits(isOn ? [.isSelected] : [])
+    }
+
+    // MARK: 材质三档
+
+    /// 卡级小样张：小块品牌色底上放一张卡，按当前材质解析结果渲染（不做整屏预览）
+    private var materialSample: some View {
+        let palette = ThemePalette.of(colorScheme)
+        let res = resolution
+
+        return VStack(alignment: .leading, spacing: 10) {
+            ZStack {
+                RoundedRectangle(cornerRadius: Radius.base, style: .continuous)
+                    .fill(palette.background)
+
+                Circle()
+                    .fill(ThemeSemantic.brand.opacity(colorScheme == .dark ? 0.38 : 0.22))
+                    .frame(width: 120, height: 120)
+                    .offset(x: -70, y: -26)
+
+                Circle()
+                    .fill(ThemeSemantic.warning.opacity(colorScheme == .dark ? 0.22 : 0.14))
+                    .frame(width: 92, height: 92)
+                    .offset(x: 82, y: 30)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("本周流水")
+                        .font(.caption)
+                        .foregroundStyle(palette.textSecondary)
+                    Text("¥1,280.00")
+                        .font(.system(.title3, design: .rounded).weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(ThemeSemantic.amount)
+                    Text("已收 3 笔")
+                        .font(.caption2)
+                        .foregroundStyle(palette.textSecondary)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .frame(width: 190, alignment: .leading)
+                .themeSurface(
+                    RoundedRectangle(cornerRadius: Radius.base, style: .continuous),
+                    role: .keyCard,
+                    material: theme.material
+                )
+            }
+            .frame(height: 132)
+            .clipShape(RoundedRectangle(cornerRadius: Radius.base, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: Radius.base, style: .continuous)
+                    .strokeBorder(palette.separator, lineWidth: 0.75)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("材质样张：\(res.effective.title)")
+
+            Text("当前样张：\(res.effective.title) · \(res.reason.note)")
+                .font(.caption)
+                .foregroundStyle(Ink.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .listRowBackground(Paper.card)
+        .listRowSeparator(.hidden)
+    }
+
+    private func materialRow(_ option: ThemeMaterial) -> some View {
+        let isOn = theme.material == option
+
+        return Button {
+            guard !isOn else { return }
+            Haptics.tap()
+            theme.setMaterial(option)
+        } label: {
+            HStack(spacing: 12) {
+                ThemeMaterialSwatch(material: option)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(option.title)
+                        .font(.subheadline.weight(isOn ? .semibold : .regular))
+                        .foregroundStyle(.primary)
+
+                    Text(option.caption)
+                        .font(.caption)
+                        .foregroundStyle(Ink.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 8)
+
+                if isOn {
+                    Image(systemName: "checkmark")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Brand.color)
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .settingsRow()
+        .accessibilityLabel("\(option.title)，\(option.caption)")
+        .accessibilityAddTraits(isOn ? [.isSelected] : [])
+    }
+
+    private var materialHint: String {
+        if resolution.reason == .reduceTransparency {
+            return "手机已开启「降低透明度」：材质自动落纯白实色（深色为中性近黑），关掉系统选项后恢复所选材质。切换立刻生效，重启后保持。"
+        }
+        return "毛玻璃是默认档；液态只给重点卡片和浮动胶囊，列表行不套玻璃。切换立刻生效，重启后保持。"
+    }
+}
+
+/// 每一档材质的小样张（56×40）：品牌色小底 + 一张按该档材质渲染的小卡
+private struct ThemeMaterialSwatch: View {
+    let material: ThemeMaterial
+
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let palette = ThemePalette.of(scheme)
+
+        ZStack {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(palette.background)
+
+            Circle()
+                .fill(ThemeSemantic.brand.opacity(scheme == .dark ? 0.40 : 0.26))
+                .frame(width: 34, height: 34)
+                .offset(x: -12, y: -10)
+
+            Circle()
+                .fill(ThemeSemantic.warning.opacity(scheme == .dark ? 0.26 : 0.16))
+                .frame(width: 28, height: 28)
+                .offset(x: 14, y: 12)
+
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(.clear)
+                .frame(width: 38, height: 26)
+                .themeSurface(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous),
+                    role: .keyCard,
+                    material: material
+                )
+        }
+        .frame(width: 56, height: 40)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(palette.separator, lineWidth: 0.75)
+        }
+        .accessibilityHidden(true)
     }
 }
 

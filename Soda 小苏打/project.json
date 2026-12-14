@@ -162,7 +162,8 @@
     "GlassThemeTokens.swift",
     "GlassThemeCenter.swift",
     "TabCardHost.swift",
-    "SettingsStyle.swift"
+    "SettingsStyle.swift",
+    "ThemeTokens.swift"
   ],
   "formatVersion" : 2,
   "icon" : {
