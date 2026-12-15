@@ -32,11 +32,11 @@ Soda 小苏打｜T3 主题中心收口 + 六组合实测补齐
 3. GlassBackdrop 定义：页面调用为 0 后删除定义本体及只服务于它的辅助代码；删除前全局搜索确认无实际调用（定义与注释不算）。
 4. solidPanel 阴影深度：改走固定值或新令牌（保持当前视觉：elevated 时 opacity 0.18 / radius 26 / y 12 的等价效果），不得改变弹层实色面与可读性；改完截图对比。
 5. GlassThemeTokens.swift：GlassTheme/GlassTier/GlassSpec/GlassThemeResolver/GlassThemeStore 及 glassTheme 环境值全部删除；App.swift 的注入与 State 一并摘除。
-6. 旧键 glassTheme / glassTheme.schemaVersion / glassTheme.enabled：本批只做兼容审计（见任务三），删除与否按审计结论执行并写明理由；不得影响 soda.theme.* 新键与 visualQuality。
+6. 旧键 glassTheme / glassTheme.schemaVersion / glassTheme.enabled：本批只允许审计，不授权删除旧键及其持久化数据。即使当前源码没有读取方，也只记录为待清理项，保留到 Final 统一处理。不得在启动时清除、迁移覆盖或重置这些键。源码没有读取方不代表历史用户设备上没有这些键，主题收口不顺便承担用户偏好数据清理。
 7. 清理后全局搜索 GlassTheme/GlassTier/GlassBackdrop/glassTheme，Swift 内残留为 0（注释里提及历史的也要清或改写为新体系说法）。
 
 六、任务二：六组合实测补齐（真实证据）
-逐格实测并截图，核心卡片（首页经营卡+普通卡）入镜：
+逐格实测并截图，核心卡片（首页经营卡+普通卡）入镜。六组合截图必须是同一页面、同一组卡片在不同材质下的效果（建议固定首页、同一滚动位置），不能用不同页面的截图拼成测试通过证据；每张截图注明外观+材质组合。
 1. 浅色 Liquid、浅色 Frosted、浅色 Solid（Solid 重点验不透底）。
 2. 深色 Liquid、深色 Frosted、深色 Solid。
 3. 材质切换即时生效（不重启，连续截图或录屏）。
@@ -49,14 +49,14 @@ Soda 小苏打｜T3 主题中心收口 + 六组合实测补齐
 盘点全部主题相关持久化键，逐键写：键名、当前读写方、是否仍被读取、处置（保留/删除/留 Final）：
 * soda.theme.appearance / soda.theme.material / soda.theme.schemaVersion（新体系，保留）。
 * visualQuality（只读映射，保留到 Final，本批不动）。
-* glassTheme 三键（旧体系，按审计结论处置）。
+* glassTheme 三键（旧体系，只审计不删除，记录为 Final 待清理项；不得启动清除/迁移覆盖/重置）。
 * accent.customLight/Dark（自定义强调色，保留）。
-审计结论进报告；删除任何键必须先证明无读取方。
+审计结论进报告。本批不删除任何持久化键；所有待清理键只登记，Final 统一处理。
 
 八、验收标准
 * Build 成功，无新增警告；冷启动、页面切换、侧栏开合正常。
 * 全局搜索旧系统符号残留 0（贴搜索结果）；改动文件清单与 diff 一致。
-* 六组合截图齐全或 NOT RUN 有说明；Solid 不透底有截图证据。
+* 六组合截图齐全（同一页面同一组卡片）或 NOT RUN 有说明；Solid 不透底有截图证据；旧键 glassTheme 三键仍保留未删（报告登记为 Final 待清理）。
 * solidPanel 改前改后截图对比，弹层可读性不回退。
 * visualQuality 与只读映射仍在（贴代码位置）；soda.theme.* 设置未被重置（冷启动保持实测证明）。
 * notes.md 更新：T3 完成范围、主题段状态（T0/T1/T2/T3/T4 各自状态如实写）、Final 保留项清单（visualQuality、2-C0 真机人工项、P 段隐私）。
