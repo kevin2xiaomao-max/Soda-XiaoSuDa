@@ -10,6 +10,10 @@ struct BackupSnapshot {
         var name: String
         var term: String
         var createdAt: Date
+        /// v6：客户固定身份（UUID 字符串）；v1–v5 没有这个字段，读出来是空
+        var uid: String = ""
+        /// v6：联系电话；v1–v5 没有，读出来是空
+        var phone: String = ""
     }
 
     struct EntryRow {
@@ -26,6 +30,8 @@ struct BackupSnapshot {
         var isReconciled: Bool
         /// 周期规则生成的那一笔的唯一标识，恢复后仍然防重复
         var recurringKey: String? = nil
+        /// v6：按客户 UUID 挂账；v1–v5 为空，退回按名字挂
+        var customerID: String = ""
     }
 
     struct TodoRow {
@@ -43,6 +49,8 @@ struct BackupSnapshot {
         var content: String
         var isPinned: Bool
         var createdAt: Date
+        /// v6：最后修改时间；v1–v5 没有，恢复时按 createdAt 补
+        var updatedAt: Date? = nil
     }
 
     struct RuleRow {
@@ -86,8 +94,10 @@ struct BackupSnapshot {
     var deliveries: [DeliveryRow] = []
     /// v5 起才有：v4 及更早的备份里没有这一块，读出来就是空的
     var expiries: [ExpiryRow] = []
-    /// 账目里写了客户名、但客户簿里没有这一位：恢复后会记成散客，成功回执里会说出来
+    /// 账目里写了客户名（没有客户编号）、但客户簿里没有这一位：恢复后会记成散客，成功回执里会说出来
     var orphanEntryCount: Int = 0
+    /// 读进来的文件版本（没写版本号当 v1）
+    var version: Int = 1
 
     var isEmpty: Bool {
         entries.isEmpty && customers.isEmpty && todos.isEmpty
@@ -101,10 +111,31 @@ struct BackupSnapshot {
     }
 }
 
+/// 故障注入点（仅自检用）：五阶段分别对应清空、写客户、写账目、写其余表、落盘
+enum BackupStage: String, CaseIterable {
+    case delete
+    case insertCustomers
+    case insertEntries
+    case insertOthers
+    case save
+}
+
+enum BackupFault: LocalizedError {
+    case injected(BackupStage)
+
+    var errorDescription: String? {
+        switch self {
+        case .injected(let stage):
+            return "自检注入故障：\(stage.rawValue)"
+        }
+    }
+}
+
 enum BackupFile {
-    /// 现在的备份格式。读到更新的版本直接拒绝，不拿旧代码硬猜。
-    /// v5 加了「临期货」一块；v4 及更早的备份照原样读，只是没有这一块。
-    static let currentVersion = 5
+    /// 现在的备份格式（唯一版本常量：导出写它，读取校验它）。读到更新的版本直接拒绝，不拿旧代码硬猜。
+    /// v5 加了「临期货」一块；v6 加了客户 UUID / 电话、账目 customerID、备忘 updatedAt。
+    /// v1–v5 的备份照原样读：没有新字段就按旧规则（名字挂账）恢复。
+    static let currentVersion = 6
 
     /// 每一种坏法都说清楚是哪个区块、第几条、哪个字段——损坏的行绝不静默丢掉
     enum Failure: LocalizedError {
@@ -118,6 +149,9 @@ enum BackupFile {
         case badDate(String, String, Int)
         case badFlag(String, String, Int)
         case badField(String, String, Int)
+        case duplicateCustomerID(String, Int, Int)
+        case ambiguousCustomerName(String, Int)
+        case danglingCustomerID(Int, String)
 
         var errorDescription: String? {
             switch self {
@@ -141,6 +175,12 @@ enum BackupFile {
                 return "备份里「\(block)」的第 \(index) 条的「\(field)」不是真假值。"
             case .badField(let field, let block, let index):
                 return "备份里「\(block)」的第 \(index) 条的「\(field)」认不出来。"
+            case .duplicateCustomerID(let uid, let first, let second):
+                return "备份里「客户」第 \(first) 条和第 \(second) 条的客户编号「\(uid)」重复了，没法确定账目该挂到哪一位。现有数据没动。"
+            case .ambiguousCustomerName(let name, let count):
+                return "这份备份里有 \(count) 位客户都叫「\(name)」，按名字恢复分不清账目归谁。现有数据没动。"
+            case .danglingCustomerID(let index, let uid):
+                return "备份里「账目」第 \(index) 条引用的客户编号「\(uid)」在客户里找不到，文件可能损坏或不完整。现有数据没动。"
             }
         }
     }
@@ -157,6 +197,11 @@ enum BackupFile {
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter
     }()
+
+    /// 导出用的日期字符串（带毫秒，逐字段往返更准；旧的秒级 / 纯日期仍能读）
+    static func isoString(from date: Date) -> String {
+        isoFractional.string(from: date)
+    }
 
     // MARK: 写文件
 
@@ -201,13 +246,16 @@ enum BackupFile {
         guard keys.contains(where: { root[$0] != nil }) else { throw Failure.notBackup }
 
         var snapshot = BackupSnapshot()
+        snapshot.version = version
 
         snapshot.customers = try rows(root["customers"], "客户").enumerated().map { index, row in
             let n = index + 1
             return BackupSnapshot.CustomerRow(
                 name: try requiredText(row, "name", "客户", n),
                 term: text(row["term"]),
-                createdAt: try optionalDate(row, "createdAt", "客户", n) ?? .now
+                createdAt: try optionalDate(row, "createdAt", "客户", n) ?? .now,
+                uid: text(row["uid"]).trimmingCharacters(in: .whitespacesAndNewlines),
+                phone: text(row["phone"]).trimmingCharacters(in: .whitespacesAndNewlines)
             )
         }
 
@@ -234,7 +282,8 @@ enum BackupFile {
                 channel: text(row["channel"]).isEmpty ? "微信" : text(row["channel"]),
                 nature: text(row["nature"]),
                 isReconciled: try strictFlag(row, "reconciled", fallback: false, "账目", n),
-                recurringKey: recurring.isEmpty ? nil : recurring
+                recurringKey: recurring.isEmpty ? nil : recurring,
+                customerID: text(row["customerID"]).trimmingCharacters(in: .whitespacesAndNewlines)
             )
         }
 
@@ -254,11 +303,13 @@ enum BackupFile {
         snapshot.memos = try rows(root["memos"], "备忘").enumerated().map { index, row in
             let n = index + 1
             // 备忘标题可以空（正文首行当标题），不拦
+            let created = try optionalDate(row, "createdAt", "备忘", n) ?? .now
             return BackupSnapshot.MemoRow(
                 title: text(row["title"]),
                 content: text(row["content"]),
                 isPinned: try strictFlag(row, "pinned", fallback: false, "备忘", n),
-                createdAt: try optionalDate(row, "createdAt", "备忘", n) ?? .now
+                createdAt: created,
+                updatedAt: try optionalDate(row, "updatedAt", "备忘", n) ?? created
             )
         }
 
@@ -311,11 +362,8 @@ enum BackupFile {
 
         guard !snapshot.isEmpty else { throw Failure.empty }
 
-        // 账目里提到的客户，备份里必须有：没有就记成散客，但要数出来
-        let names = Set(snapshot.customers.map(\.name))
-        snapshot.orphanEntryCount = snapshot.entries.filter {
-            !$0.customerName.isEmpty && !names.contains($0.customerName)
-        }.count
+        // 整份校验都在删任何数据之前做完：重复客户编号 / 旧版同名歧义 / 账目悬空引用
+        try validate(&snapshot)
 
         return snapshot
     }
@@ -324,21 +372,31 @@ enum BackupFile {
 
     /// 清空 + 写入是**一个事务**：任何一步失败都回滚，原账本一笔不少。
     /// 调用前 snapshot 已经整份校验过，所以进到这里只剩写盘本身可能失败。
+    /// `faultStage` 仅自检用：五阶段故障注入点，默认 nil 不影响生产路径。
     @MainActor
-    static func apply(_ snapshot: BackupSnapshot, context: ModelContext) throws {
+    static func apply(
+        _ snapshot: BackupSnapshot,
+        context: ModelContext,
+        faultStage: BackupStage? = nil,
+        rescheduleReminders: Bool = true
+    ) throws {
         let autosave = context.autosaveEnabled
         context.autosaveEnabled = false
         defer { context.autosaveEnabled = autosave }
 
         do {
             try deleteAll(context: context)
-            insert(snapshot, context: context)
+            if faultStage == .delete { throw BackupFault.injected(.delete) }
+            try insert(snapshot, context: context, faultStage: faultStage)
+            if faultStage == .save { throw BackupFault.injected(.save) }
             try context.save()
         } catch {
             // 删掉的、插进去的全退回去：原账本完好
             context.rollback()
             throw error
         }
+
+        guard rescheduleReminders else { return }
 
         // 提醒不跟着备份走：系统里那几条请求还指着刚删掉的旧待办（以及旧 id），
         // 写盘成功以后按恢复出来的待办重排一遍，行上的小铃铛才不是哑的。
@@ -348,34 +406,119 @@ enum BackupFile {
         }
     }
 
-    /// 只清空、不写入（设置里的「清空全部数据」）：同样是一个事务
+    /// 只清空、不写入（设置里的「清空全部数据」）：同样是一个事务。
+    /// 成功后把待办提醒请求全部撤掉（rescheduleAll([])），不留下指向已删待办的旧提醒。
     @MainActor
-    static func wipe(context: ModelContext) throws {
+    static func wipe(
+        context: ModelContext,
+        injectFailure: Bool = false,
+        rescheduleReminders: Bool = true
+    ) throws {
         let autosave = context.autosaveEnabled
         context.autosaveEnabled = false
         defer { context.autosaveEnabled = autosave }
 
         do {
             try deleteAll(context: context)
+            if injectFailure { throw BackupFault.injected(.delete) }
             try context.save()
         } catch {
             context.rollback()
             throw error
         }
+
+        guard rescheduleReminders else { return }
+        Reminders.rescheduleAll([])
+    }
+
+    // MARK: 校验（删任何数据之前）
+
+    /// v6 按 UUID 挂账；v1–v5 按名字挂账。
+    /// - 重复的客户编号：报错；
+    /// - 旧版（v1–v5）客户同名：按名字分不清账目归谁 → 报错；
+    /// - v6 客户同名但账目带各自的 customerID：允许（恢复后是两位独立客户）；
+    /// - 账目引用了不存在的客户编号（悬空）：报错；
+    /// - 旧版账目写了客户名、客户簿里没有：保持原有行为，记成散客并计数。
+    private static func validate(_ snapshot: inout BackupSnapshot) throws {
+        var uidFirstIndex: [String: Int] = [:]
+        var nameIndices: [String: [Int]] = [:]
+
+        for (index, customer) in snapshot.customers.enumerated() {
+            let uid = customer.uid.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !uid.isEmpty {
+                if let first = uidFirstIndex[uid] {
+                    throw Failure.duplicateCustomerID(uid, first + 1, index + 1)
+                }
+                uidFirstIndex[uid] = index
+            }
+            let name = customer.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            nameIndices[name, default: []].append(index)
+        }
+
+        if snapshot.version <= 5 {
+            for (name, indices) in nameIndices where indices.count > 1 {
+                throw Failure.ambiguousCustomerName(name, indices.count)
+            }
+        }
+
+        var orphans = 0
+        for (index, entry) in snapshot.entries.enumerated() {
+            let id = entry.customerID.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !id.isEmpty {
+                guard uidFirstIndex[id] != nil else {
+                    throw Failure.danglingCustomerID(index + 1, id)
+                }
+                continue
+            }
+
+            let name = entry.customerName.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { continue }
+            let count = nameIndices[name]?.count ?? 0
+            if count == 0 {
+                orphans += 1
+            } else if count > 1 {
+                throw Failure.ambiguousCustomerName(name, count)
+            }
+        }
+        snapshot.orphanEntryCount = orphans
     }
 
     /// 把一份已经校验过的备份写进上下文（不 save）
     @MainActor
-    private static func insert(_ snapshot: BackupSnapshot, context: ModelContext) {
+    private static func insert(
+        _ snapshot: BackupSnapshot,
+        context: ModelContext,
+        faultStage: BackupStage? = nil
+    ) throws {
 
-        var customers: [String: Customer] = [:]
+        var customersByID: [String: Customer] = [:]
+        var customersByName: [String: Customer] = [:]
         for row in snapshot.customers {
-            let customer = Customer(name: row.name, term: row.term, createdAt: row.createdAt)
+            let customer = Customer(
+                name: row.name,
+                term: row.term,
+                phone: row.phone.isEmpty ? nil : row.phone,
+                createdAt: row.createdAt,
+                uid: row.uid.isEmpty ? nil : row.uid
+            )
             context.insert(customer)
-            customers[row.name] = customer
+            if let uid = customer.uid, !uid.isEmpty {
+                customersByID[uid] = customer
+            }
+            customersByName[row.name] = customer
         }
+        if faultStage == .insertCustomers { throw BackupFault.injected(.insertCustomers) }
 
         for row in snapshot.entries {
+            let customerID = row.customerID.trimmingCharacters(in: .whitespacesAndNewlines)
+            let customer: Customer?
+            if !customerID.isEmpty {
+                customer = customersByID[customerID]
+            } else if !row.customerName.isEmpty {
+                customer = customersByName[row.customerName]
+            } else {
+                customer = nil
+            }
             let entry = LedgerEntry(
                 amount: row.amount,
                 isExpense: row.isExpense,
@@ -384,7 +527,7 @@ enum BackupFile {
                 date: row.date,
                 isSettled: row.isSettled,
                 dueDate: row.dueDate,
-                customer: customers[row.customerName],
+                customer: customer,
                 channel: row.channel,
                 nature: row.nature,
                 isReconciled: row.isReconciled,
@@ -392,6 +535,7 @@ enum BackupFile {
             )
             context.insert(entry)
         }
+        if faultStage == .insertEntries { throw BackupFault.injected(.insertEntries) }
 
         for row in snapshot.todos {
             context.insert(
@@ -409,7 +553,13 @@ enum BackupFile {
 
         for row in snapshot.memos {
             context.insert(
-                Memo(title: row.title, content: row.content, isPinned: row.isPinned, createdAt: row.createdAt)
+                Memo(
+                    title: row.title,
+                    content: row.content,
+                    isPinned: row.isPinned,
+                    createdAt: row.createdAt,
+                    updatedAt: row.updatedAt ?? row.createdAt
+                )
             )
         }
 
@@ -456,6 +606,7 @@ enum BackupFile {
                 )
             )
         }
+        if faultStage == .insertOthers { throw BackupFault.injected(.insertOthers) }
     }
 
     /// 只删对象、不 save：清空与写入共用同一个事务

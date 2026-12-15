@@ -387,8 +387,13 @@ enum Reminders {
 // MARK: - 导出与备份
 
 enum Backup {
-    /// CSV：含支出性质列，方便在表格里再做统计
-    static func csv(entries: [LedgerEntry]) -> String {
+    /// CSV：含支出性质列，方便在表格里再做统计。
+    /// 金额隐藏开启时，预览 / 复制 / 存文件共用这一份文本：金额列与文字里的 ¥ 金额全部遮罩，不绕过隐私开关。
+    /// `maskAmounts` 默认 nil = 读全局开关；自检时可显式指定而不改全局设置。
+    static func csv(entries: [LedgerEntry], maskAmounts: Bool? = nil) -> String {
+        let hidden = maskAmounts ?? Privacy.isHidden
+        func scrub(_ value: String) -> String { Privacy.scrubbed(value, when: hidden) }
+
         var rows = ["日期,类型,金额,分类,支出性质,客户,渠道,已收/已付,备注"]
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
@@ -397,13 +402,13 @@ enum Backup {
             let fields = [
                 formatter.string(from: entry.date),
                 entry.isExpense ? "支出" : "收款",
-                String(format: "%.2f", entry.amount),
-                entry.category,
+                hidden ? Privacy.mask : String(format: "%.2f", entry.amount),
+                scrub(entry.category),
                 entry.isExpense ? (entry.isCost ? "成本" : "经营") : "",
-                entry.counterpart,
+                scrub(entry.counterpart),
                 entry.isExpense ? "" : entry.channel,
                 entry.isSettled ? "是" : "否",
-                entry.note
+                scrub(entry.note)
             ]
             rows.append(fields.map(quote).joined(separator: ","))
         }
@@ -426,7 +431,11 @@ enum Backup {
         deliveries: [Delivery],
         expiries: [ExpiryItem]
     ) -> String? {
-        let iso = ISO8601DateFormatter()
+        let iso: ISO8601DateFormatter = {
+            let formatter = ISO8601DateFormatter()
+            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            return formatter
+        }()
 
         let entryList: [[String: Any]] = entries.map { entry in
             [
@@ -440,6 +449,8 @@ enum Backup {
                 "reconciled": entry.isReconciled,
                 "note": entry.note,
                 "customer": entry.customer?.name ?? "",
+                // v6：按客户 UUID 挂账（同名客户也能分清）；旧版只写名字
+                "customerID": entry.customer?.uid ?? "",
                 // 约定收款日也要进备份，恢复时原样回来
                 "dueDate": entry.dueDate.map { iso.string(from: $0) } ?? "",
                 // 周期规则生成的唯一标识：恢复后不会因为重启又生成一遍
@@ -450,6 +461,9 @@ enum Backup {
             [
                 "name": customer.name,
                 "term": customer.term,
+                // v6：持久化 UUID + 电话（全链：建档 / 拨号 / 搜索 / 备份 / 恢复）
+                "uid": customer.uid ?? "",
+                "phone": customer.phone ?? "",
                 "createdAt": iso.string(from: customer.createdAt)
             ]
         }
@@ -469,7 +483,9 @@ enum Backup {
                 "title": memo.title,
                 "content": memo.content,
                 "pinned": memo.isPinned,
-                "createdAt": iso.string(from: memo.createdAt)
+                "createdAt": iso.string(from: memo.createdAt),
+                // v6：最后修改时间跟着备份走，恢复后排序不变
+                "updatedAt": iso.string(from: memo.updatedAt)
             ]
         }
         let ruleList: [[String: Any]] = rules.map { rule in
@@ -511,7 +527,8 @@ enum Backup {
 
         let payload: [String: Any] = [
             "app": Soda.name,
-            "version": 5,
+            // 版本唯一常量：导出写的和读取校验的是同一个值
+            "version": BackupFile.currentVersion,
             "exportedAt": iso.string(from: .now),
             "entries": entryList,
             "customers": customerList,

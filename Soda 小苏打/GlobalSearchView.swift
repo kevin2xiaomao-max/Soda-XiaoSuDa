@@ -53,7 +53,7 @@ struct GlobalSearchView: View {
     }
 
     private var matchedCustomers: [Customer] {
-        customers.filter { hit([$0.name, $0.term]) }
+        customers.filter { hit([$0.name, $0.term, $0.phone ?? "", $0.addressLine ?? ""]) }
     }
 
     private var matchedTodos: [TodoItem] {

@@ -71,7 +71,12 @@ enum Privacy {
 
     /// 把一段文字里的 ¥ 金额换成遮罩（不藏时原样返回）
     static func scrub(_ text: String) -> String {
-        guard isHidden, !text.isEmpty else { return text }
+        scrubbed(text, when: isHidden)
+    }
+
+    /// 按给定档位擦除金额（CSV 导出等需要在不改全局开关时显式指定）
+    static func scrubbed(_ text: String, when hidden: Bool) -> String {
+        guard hidden, !text.isEmpty else { return text }
         let range = NSRange(text.startIndex..., in: text)
         return moneyPattern.stringByReplacingMatches(in: text, range: range, withTemplate: mask)
     }

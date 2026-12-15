@@ -25,6 +25,7 @@ struct ShopkeeperApp: App {
         let arguments = ProcessInfo.processInfo.arguments
         if arguments.contains("-voice-tests") { VoiceTestRunner.run() }
         if arguments.contains("-voice-lifecycle-tests") { VoiceLifecycleSelfCheck.run() }
+        if arguments.contains("-p4-tests") { DataSafetySelfCheck.run() }
     }
 
     var body: some Scene {

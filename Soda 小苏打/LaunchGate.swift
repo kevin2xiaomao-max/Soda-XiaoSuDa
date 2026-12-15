@@ -65,6 +65,19 @@ struct LaunchGate: View {
         }
         // T3：账本开好了（真库或降级的内存库，都算这一步做完）
         Perf.mark(.storeReady)
+
+        // P4-1：旧库轻量迁移后给没有编号的客户补 UUID（一次落盘；重启后编号不变）。
+        // 失败会 rollback（原数据不动）并排队提示，下次启动再试。
+        if let container = store?.container {
+            let outcome = CustomerMigration.backfill(context: container.mainContext)
+            if let failure = outcome.failure {
+                AlertPresenter.present(
+                    title: "客户编号没补上",
+                    message: "旧账本的客户这次没能补上固定编号，原有数据一条没动。重启一次 App 会再试：\(failure.localizedDescription)"
+                )
+            }
+        }
+
         mountHomeIfReady()
     }
 

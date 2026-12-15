@@ -10,16 +10,26 @@ final class Customer {
     /// 联系电话：客户卡上的「打电话」用它。没记就填空的（轻量迁移：可选属性，旧库不需要预填）
     var phone: String?
     var createdAt: Date
+    /// P4-1：客户固定身份（UUID 字符串）。备份 / 恢复按它挂账，不再只靠名字。
+    /// 可选属性：旧库轻量迁移后先为空，启动时由 `CustomerMigration` 回填并落盘。
+    var uid: String?
 
     // 删客户不删账：关系只做断开（nullify），名下的账保留下来转成散客
     @Relationship(deleteRule: .nullify, inverse: \LedgerEntry.customer)
     var entries: [LedgerEntry] = []
 
-    init(name: String, term: String = "", phone: String? = nil, createdAt: Date = .now) {
+    init(
+        name: String,
+        term: String = "",
+        phone: String? = nil,
+        createdAt: Date = .now,
+        uid: String? = nil
+    ) {
         self.name = name
         self.term = term
         self.phone = phone
         self.createdAt = createdAt
+        self.uid = uid ?? UUID().uuidString
     }
 
     /// 名下还没收到的钱
@@ -135,12 +145,18 @@ final class Memo {
     var createdAt: Date
     var updatedAt: Date
 
-    init(title: String, content: String = "", isPinned: Bool = false, createdAt: Date = .now) {
+    init(
+        title: String,
+        content: String = "",
+        isPinned: Bool = false,
+        createdAt: Date = .now,
+        updatedAt: Date? = nil
+    ) {
         self.title = title
         self.content = content
         self.isPinned = isPinned
         self.createdAt = createdAt
-        self.updatedAt = createdAt
+        self.updatedAt = updatedAt ?? createdAt
     }
 
     var displayTitle: String {

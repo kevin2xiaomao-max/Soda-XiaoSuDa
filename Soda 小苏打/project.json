@@ -57,7 +57,12 @@
     "P3-NAV-ENTRY-AUDIT-REPORT.md",
     "P3-1-NAV-REPORT.md",
     "P3-2-NAV-REPORT.md",
-    "P3-3-NAV-REPORT.md"
+    "P3-3-NAV-REPORT.md",
+    "P4-1-DATA-REPORT.md",
+    "P4-2-DATA-REPORT.md",
+    "P4-3-DATA-REPORT.md",
+    "P4-4-DATA-REPORT.md",
+    "P4-DELIVERY-REPORT.md"
   ],
   "build" : {
     "customFlags" : [
@@ -185,7 +190,9 @@
     "AIFeedback.swift",
     "ModuleLists.swift",
     "SampleSeed.swift",
-    "IntroGuard.swift"
+    "IntroGuard.swift",
+    "DataSafety.swift",
+    "DataSafetySelfCheck.swift"
   ],
   "formatVersion" : 2,
   "icon" : {

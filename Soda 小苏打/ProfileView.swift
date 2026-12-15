@@ -122,7 +122,7 @@ struct ProfileView: View {
                     Button("全部清空", role: .destructive) { clearAll() }
                     Button("算了", role: .cancel) {}
                 } message: {
-                    Text("客户、账目、待办、备忘、周期规则、配送单和临期货都会被删掉，没法恢复。")
+                    Text("客户、账目、待办、备忘、周期规则、配送单和临期货都会被删掉，没法恢复；待办提醒也会一并撤掉。AI 服务的 Key 配置会保留，不用重新填。")
                 }
                 .confirmationDialog(
                     "载入示例数据？",
@@ -411,12 +411,14 @@ struct ProfileView: View {
 
     private func clearAll() {
         do {
-            // 删 + 存是一个事务：写盘失败就整份回滚，不会只剩一半
+            // 删 + 存是一个事务：写盘失败就整份回滚，不会只剩一半。
+            // 成功后 wipe 里会 rescheduleAll([]) 把待办提醒请求一并撤掉。
             try BackupFile.wipe(context: context)
-            // 清空后允许重新载入一份示例
+            // 清空后允许重新载入一份示例（只有真写成功了才复位）
             seeded = false
             Haptics.warning()
         } catch {
+            // 失败不假成功：数据回滚、seeded 不动、不跳成功反馈，只报错
             SaveHelper.report(what: "清空数据", error: error)
         }
     }
@@ -1018,8 +1020,9 @@ struct ExportPreviewView: View {
                 PageCloseButton(label: "关闭导出") { dismiss() }
             }
             .tint(.primary)
-            // 文件落到临时目录（CSV 带 BOM，Excel 打开中文不乱码）
-            .task {
+            // 文件落到临时目录（CSV 带 BOM，Excel 打开中文不乱码）。
+            // 跟着 text 重写：隐藏金额开关变化时，预览 / 复制 / 行文件三处同为遮罩后的内容，不绕过。
+            .task(id: text) {
                 guard let fileName else { return }
                 fileURL = writeFile(named: fileName)
             }
