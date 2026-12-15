@@ -239,6 +239,8 @@ struct ContentView: View {
         // 切 Tab 就是换页面：正在读的那段不跟过去
         .onChange(of: shell.tab) { _, _ in
             VoiceReader.shared.stop()
+            // P3-3：切 Tab 后侧栏不再挂着上一个侧栏行的高亮（工作台→经营明细同样走这里）
+            shell.clearRecentSidebarEntry()
         }
         .onChange(of: sidebarGestureLive) { _, live in
             if !live { finishSidebarDrag() }

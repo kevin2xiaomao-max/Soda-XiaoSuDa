@@ -56,7 +56,8 @@
     "P1-P2-SUPPLEMENT2-REPORT.md",
     "P3-NAV-ENTRY-AUDIT-REPORT.md",
     "P3-1-NAV-REPORT.md",
-    "P3-2-NAV-REPORT.md"
+    "P3-2-NAV-REPORT.md",
+    "P3-3-NAV-REPORT.md"
   ],
   "build" : {
     "customFlags" : [

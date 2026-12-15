@@ -118,6 +118,14 @@ final class AppShell {
         sheet = nil
         page = .search
     }
+
+    /// P3-3：切到底栏四页时清掉侧栏高亮（含工作台→经营明细这类改 tab 的跳转）。
+    /// 只复用 `lastOpened` 这一个状态源与它的持久化键，不新增第二个高亮状态。
+    func clearRecentSidebarEntry() {
+        guard lastOpened != nil else { return }
+        lastOpened = nil
+        UserDefaults.standard.removeObject(forKey: Self.lastOpenedKey)
+    }
 }
 
 // MARK: - 右上角那颗开关
@@ -437,7 +445,9 @@ struct SidebarView: View {
             Perf.sidebarContentShown()
             syncActiveEntry()
         }
-        .onChange(of: shell?.sheet) { _, _ in syncActiveEntry() }
+        // P3-3：高亮只跟 `lastOpened` 这一个来源同步；设置 / 记一笔（不对应菜单行）
+        // 映射结果为空时清空胶囊，不再把上一行留在内存里造成「假高亮」。
+        .onChange(of: shell?.lastOpened) { _, _ in syncActiveEntry() }
     }
 
     /// 面板底：T1 唯一的令牌页底（浅 #FFFFFF / 深 #0B0F0E），深浅跟随。
@@ -467,13 +477,13 @@ struct SidebarView: View {
         visibleGroups.flatMap { $0.1 }
     }
 
-    /// 最近打开过的那一项跟着 App 状态走，侧边栏一滑出来胶囊就在对的路上
+    /// 最近打开过的那一项跟着 App 状态走，侧边栏一滑出来胶囊就在对的路上。
+    /// 找不到对应行（设置 / 记一笔）时明确置空，保持「当前侧栏最近项」的真实含义。
     private func syncActiveEntry() {
-        guard
-            let sheet = shell?.sheet ?? shell?.lastOpened,
-            let entry = SidebarEntry.allCases.first(where: { $0.sheet == sheet })
-        else { return }
-        activeEntry = entry
+        let sheet = shell?.sheet ?? shell?.lastOpened
+        activeEntry = sheet.flatMap { sheet in
+            SidebarEntry.allCases.first { $0.sheet == sheet }
+        }
     }
 
     private func select(_ entry: SidebarEntry, animated: Bool = true) {
