@@ -91,6 +91,11 @@ struct ContentView: View {
     private static let sidebarOverlap: CGFloat = 10
     /// 侧栏内容上让位：标题行距顶部安全区 6pt（`SidebarView.header` 同一个数）
     private static let sidebarHeaderGap: CGFloat = 6
+    /// 标题字形顶相对标题行框顶的下沉量（真机截图实测，375×812 @3x）：
+    /// 标题在 44pt 行高里垂直居中，行框顶在 67pt、可见字形顶在 80.67pt，差 13.67pt。
+    /// 浮卡上边要和**看得见的标题顶**齐平，必须把这段算进上留边；
+    /// 只对齐行框顶会让浮卡比标题高出一截（P5-1 真机反馈）。
+    private static let sidebarTitleGlyphOffset: CGFloat = 13.67
     /// 侧栏内容下让位：底排距底部安全区 18pt（`SidebarView.bottomBar` 同一个数）
     private static let sidebarFooterGap: CGFloat = 18
 
@@ -103,15 +108,16 @@ struct ContentView: View {
         if windowMetrics.height > 0 { return windowMetrics.height }
         return shellSize.height > 0 ? shellSize.height : 812
     }
-    /// 浮卡终点上留边 = 侧栏标题行顶（6 + 顶部安全区）
+    /// 浮卡终点上留边 = 侧栏标题字形顶（6 + 顶部安全区 + 字形下沉量）
     private var cardTopInset: CGFloat {
-        Self.sidebarHeaderGap + (windowMetrics.top > 0 ? windowMetrics.top : 61)
+        Self.sidebarHeaderGap + Self.sidebarTitleGlyphOffset
+            + (windowMetrics.top > 0 ? windowMetrics.top : 61)
     }
     /// 浮卡终点下留边 = 侧栏底排底（18 + 底部安全区）
     private var cardBottomInset: CGFloat {
         Self.sidebarFooterGap + (windowMetrics.bottom > 0 ? windowMetrics.bottom : 30)
     }
-    /// 浮卡终点高度 / 窗口高：让上下边和侧栏对齐（375×812：67 / 48.33 → 0.858）
+    /// 浮卡终点高度 / 窗口高：让上下边和侧栏对齐（375×812：80.67 / 48.33 → 0.841）
     private var cardEndScale: CGFloat {
         let h = windowHeight
         let usable = h - cardTopInset - cardBottomInset
