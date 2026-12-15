@@ -36,6 +36,8 @@ struct ProfileView: View {
 
     @Query private var entries: [LedgerEntry]
     @Query private var rules: [RecurringRule]
+    /// 只看客户还在不在库里：示例数据「是否已载入」的判定要用（见 sampleLoaded）
+    @Query private var customers: [Customer]
 
     @AppStorage(MorningBrief.enabledKey) private var briefOn = false
     /// 每日提醒的时间：只存时分两个整数（默认 8:00）
@@ -59,7 +61,6 @@ struct ProfileView: View {
     @AppStorage("aiProvider") private var aiProviderRaw = AIProvider.deepseek.rawValue
 
     @State private var confirmingClear = false
-    @State private var confirmingSeed = false
     @State private var briefDenied = false
     /// 数据管理：CSV 预览 / 备份恢复（都是原来的整屏页）
     @State private var showingCSV = false
@@ -116,18 +117,6 @@ struct ProfileView: View {
                     Button("算了", role: .cancel) {}
                 } message: {
                     Text("客户、账目、待办、备忘、周期规则、配送单和临期货都会被删掉，没法恢复。")
-                }
-                .confirmationDialog(
-                    "载入示例数据？",
-                    isPresented: $confirmingSeed,
-                    titleVisibility: .visible
-                ) {
-                    Button("载入") {
-                        seedSample()
-                    }
-                    Button("算了", role: .cancel) {}
-                } message: {
-                    Text("会往当前账本里写 4 位客户、6 笔账、4 件待办、3 单外卖和 1 条备忘。万一写多了，可以用「清空全部数据」撤掉。")
                 }
                 .alert("通知没打开", isPresented: $briefDenied) {
                     Button("去设置") { openSystemSettings() }
@@ -237,8 +226,11 @@ struct ProfileView: View {
                 }
                 .settingsRow()
 
+                // 演示数据：直接载入（不再多一道确认）——载入前先把当前账本清掉，
+                // 所以重置成同一份演示；库里已有演示时这一行是禁用的。
                 Button {
-                    confirmingSeed = true
+                    Haptics.tap()
+                    seedSample()
                 } label: {
                     SettingsRowLabel(
                         icon: "tray.and.arrow.down",
@@ -255,6 +247,8 @@ struct ProfileView: View {
                         .foregroundStyle(Warning.color)
                 }
                 .settingsRow()
+
+                SettingsHint("载入示例数据是演示用的虚拟数据：会先清掉现在这份账本，再写入 \(SampleSeed.counts)。")
             } header: {
                 Text("数据管理")
             }
@@ -324,9 +318,12 @@ struct ProfileView: View {
 
     // MARK: 动作
 
-    /// 示例数据是否已经入过账本：只看持久标记。不再拿招牌数据去猜——
-    /// 用户自己的账本里真有一个同名客户时，会被误判成「已载入」而永远不能再用示例。
-    private var sampleLoaded: Bool { seeded }
+    /// 示例数据是否已经载入：持久标记 + 演示户头确实还在库里，两个都成立才算。
+    /// 只看标记的话，清空过、或旧版留下的标记会把这一行锁死（库是空的却点不动）；
+    /// 只看数据的话，用户自己建了同名客户又会误判成「已载入」。
+    private var sampleLoaded: Bool {
+        seeded && customers.contains { SampleSeed.customerNames.contains($0.name) }
+    }
 
     /// 每日提醒的时间：存的是时分两个整数，这里换成 DatePicker 要的 Date
     private var briefTime: Binding<Date> {
@@ -393,115 +390,22 @@ struct ProfileView: View {
         }
     }
 
-    // MARK: 示例数据（长名字、五位数、逾期）
+    // MARK: 示例数据（演示用虚拟数据，见 SampleSeed.swift）
 
+    /// 载入演示数据：先清掉当前账本（和「清空全部数据」同一条事务路径），
+    /// 再整份写入 SampleSeed（8 位客户、15 笔账、8 件待办、6 单外卖、6 条备忘）。
+    /// 重复载入结果一样；清空或写盘失败就停下，不报「已载入」。
     private func seedSample() {
         guard !sampleLoaded else { return }
-
-        let calendar = Calendar.current
-        func daysAgo(_ days: Int) -> Date {
-            calendar.date(byAdding: .day, value: -days, to: .now) ?? .now
-        }
-        func daysAhead(_ days: Int) -> Date {
-            calendar.date(byAdding: .day, value: days, to: .now) ?? .now
-        }
-
-        let aunt = Customer(name: "奉贤区南桥镇老街四十七号 王家阿婆小卖部", term: "半月结")
-        let zhou = Customer(name: "大连市甘井子区华北路 1288 号 老周烟酒糖茶批发部（二店）", term: "月结")
-        let garden = Customer(name: "锦绣花园便利店", term: "现结")
-        let noodle = Customer(name: "刘记面馆", term: "")
-        [aunt, zhou, garden, noodle].forEach(context.insert)
-
-        let sampleEntries: [LedgerEntry] = [
-            LedgerEntry(amount: 1280, isExpense: false, category: "货款",
-                        note: "送货：矿泉水 3 箱、纸巾 2 提", date: daysAgo(6),
-                        isSettled: false, dueDate: daysAgo(6), customer: aunt, channel: "微信"),
-            LedgerEntry(amount: 42800, isExpense: false, category: "货款",
-                        note: "三月整月批发货款", date: daysAgo(3),
-                        isSettled: false, dueDate: daysAgo(2), customer: zhou, channel: "现金"),
-            LedgerEntry(amount: 8400, isExpense: false, category: "货款",
-                        note: "门店补货", date: .now,
-                        isSettled: true, customer: garden, channel: "微信"),
-            LedgerEntry(amount: 620.5, isExpense: false, category: "货款",
-                        note: "面粉两袋", date: daysAgo(1),
-                        isSettled: false, dueDate: daysAhead(3), customer: noodle, channel: "支付宝"),
-            LedgerEntry(amount: 3215.5, isExpense: true, category: "进货",
-                        note: "南桥批发市场补货", date: .now,
-                        channel: "现金", nature: "成本"),
-            LedgerEntry(amount: 11140, isExpense: false, category: "货款",
-                        note: "昨天结的两笔", date: daysAgo(1), channel: "微信")
-        ]
-        sampleEntries.forEach(context.insert)
-
-        let sampleTodos: [TodoItem] = [
-            TodoItem(title: "给王家阿婆小卖部送 3 箱矿泉水和两提纸巾，顺便问她家冰柜修好没有",
-                     detail: "上次她说冰箱又坏了，可能需要帮忙联系师傅",
-                     dueDate: daysAgo(6)),
-            TodoItem(title: "和锦绣花园便利店对账", detail: "带三月的送货单", dueDate: .now),
-            TodoItem(title: "给锦绣花园便利店回电话"),
-            TodoItem(title: "月底前把三月进货单拍照发给老周", dueDate: daysAhead(5))
-        ]
-        sampleTodos.forEach(context.insert)
-
-        context.insert(Memo(
-            title: "老周说下次货款走微信",
-            content: "别再记到账本上了，他没有现金。说完记得回一句收到。"
-        ))
-
-        context.insert(RecurringRule(
-            title: "门店房租",
-            amount: 2800,
-            isExpense: true,
-            category: "房租",
-            dayOfMonth: 1
-        ))
-
-        func minutesAgo(_ minutes: Int) -> Date {
-            calendar.date(byAdding: .minute, value: -minutes, to: .now) ?? .now
-        }
-        func minutesAhead(_ minutes: Int) -> Date {
-            calendar.date(byAdding: .minute, value: minutes, to: .now) ?? .now
-        }
-
-        // 一单还早、一单已经晚了、一单送完带反馈
-        let sampleDeliveries: [Delivery] = [
-            Delivery(
-                guestName: "王姐（3 号楼）",
-                phone: "13800001234",
-                address: "奉贤区南桥镇老街 12 号 3 楼 302",
-                items: "两荤一素 + 米饭两份",
-                amount: 38,
-                orderedAt: minutesAgo(35),
-                expectedAt: minutesAhead(25)
-            ),
-            Delivery(
-                guestName: "老周烟酒",
-                phone: "13900005678",
-                address: "甘井子区华北路 1288 号（二店后门）",
-                items: "矿泉水 2 箱",
-                amount: 96,
-                orderedAt: minutesAgo(120),
-                expectedAt: minutesAgo(45)
-            ),
-            Delivery(
-                guestName: "刘记面馆",
-                phone: "13700009012",
-                address: "南桥镇人民路 88 号",
-                items: "面粉两袋",
-                amount: 620.5,
-                orderedAt: minutesAgo(90),
-                expectedAt: minutesAgo(70),
-                deliveredAt: minutesAgo(60),
-                feedback: "交给物业了，老板在忙"
-            )
-        ]
-        sampleDeliveries.forEach(context.insert)
-
-        guard SaveHelper.save(context, "示例数据") else {
-            // 没写进去就把刚插进去的撤掉，不留半套示例
-            context.rollback()
+        do {
+            try BackupFile.wipe(context: context)
+        } catch {
+            SaveHelper.report(what: "清空数据", error: error)
             return
         }
+        // 库已经清空：先把标记复位，写成功了再置回 true
+        seeded = false
+        guard SampleSeed.write(into: context) else { return }
         seeded = true
         Haptics.success()
     }

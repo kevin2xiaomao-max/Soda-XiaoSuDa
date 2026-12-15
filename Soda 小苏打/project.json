@@ -47,7 +47,8 @@
     "Business-V2-FINISH-REPORT.md",
     "Todo-V3-AUDIT.md",
     "Todo-V3-REPORT.md",
-    "Calendar-V4-REPORT.md"
+    "Calendar-V4-REPORT.md",
+    "V5-Customers-REPORT.md"
   ],
   "build" : {
     "customFlags" : [
@@ -173,7 +174,8 @@
     "ThemeTokens.swift",
     "ThemeAccent.swift",
     "AIFeedback.swift",
-    "ModuleLists.swift"
+    "ModuleLists.swift",
+    "SampleSeed.swift"
   ],
   "formatVersion" : 2,
   "icon" : {
