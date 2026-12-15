@@ -105,15 +105,37 @@ final class CountdownStore {
         CountdownAlerts.sync(items)
     }
 
+    /// 存量数据读坏了：原值还留在 UserDefaults 里，**禁止保存覆盖**（P0 数据安全）
+    private var loadFailed = false
+
     private func save() {
-        guard let data = try? JSONEncoder().encode(items) else { return }
-        defaults.set(data, forKey: Self.key)
+        guard !loadFailed else {
+            AlertPresenter.present(
+                title: "没能保存",
+                message: "倒数日原数据已损坏，为保护原数据没有覆盖写入。刚才的改动只在本次打开期间有效。"
+            )
+            return
+        }
+        do {
+            let data = try JSONEncoder().encode(items)
+            defaults.set(data, forKey: Self.key)
+        } catch {
+            SaveHelper.report(what: "倒数日", error: error)
+        }
     }
 
     private func load() {
-        guard let data = defaults.data(forKey: Self.key),
-              let decoded = try? JSONDecoder().decode([CountdownItem].self, from: data) else { return }
-        items = decoded
+        // 没存过 = 首次使用，空列表正常；存过但解不出来 = 损坏，必须可见且不许覆盖
+        guard let data = defaults.data(forKey: Self.key) else { return }
+        do {
+            items = try JSONDecoder().decode([CountdownItem].self, from: data)
+        } catch {
+            loadFailed = true
+            AlertPresenter.present(
+                title: "倒数日读不出来",
+                message: "倒数日数据损坏或读取失败：\(error.localizedDescription)\n原数据没有被覆盖；为保护原数据，倒数日的保存已暂停。"
+            )
+        }
     }
 }
 

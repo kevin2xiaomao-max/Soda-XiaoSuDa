@@ -33,15 +33,40 @@ struct AssistantReminder: Codable, Identifiable, Equatable {
 enum AssistantReminderStore {
     private static let key = "assistant.reminders.v1"
 
+    /// 存量提醒读坏了：原值还留在 UserDefaults 里，**禁止保存覆盖**，
+    /// 免得 add/delete 拿空列表把全部提醒误清掉（P0 数据安全）。
+    private static var loadFailed = false
+
     static func load() -> [AssistantReminder] {
-        guard let data = UserDefaults.standard.data(forKey: key),
-              let list = try? JSONDecoder().decode([AssistantReminder].self, from: data) else { return [] }
-        return list.sorted { $0.fireAt < $1.fireAt }
+        // 没存过 = 首次使用；存过但解不出来 = 损坏，必须可见且不许覆盖
+        guard let data = UserDefaults.standard.data(forKey: key) else { return [] }
+        do {
+            let list = try JSONDecoder().decode([AssistantReminder].self, from: data)
+            return list.sorted { $0.fireAt < $1.fireAt }
+        } catch {
+            loadFailed = true
+            AlertPresenter.present(
+                title: "提醒读不出来",
+                message: "提醒数据损坏或读取失败：\(error.localizedDescription)\n原数据没有被覆盖；为保护原数据，提醒的保存已暂停。"
+            )
+            return []
+        }
     }
 
     static func save(_ list: [AssistantReminder]) {
-        guard let data = try? JSONEncoder().encode(list) else { return }
-        UserDefaults.standard.set(data, forKey: key)
+        guard !loadFailed else {
+            AlertPresenter.present(
+                title: "没能保存",
+                message: "提醒原数据已损坏，为保护原数据没有覆盖写入。刚才的改动只在本次打开期间有效。"
+            )
+            return
+        }
+        do {
+            let data = try JSONEncoder().encode(list)
+            UserDefaults.standard.set(data, forKey: key)
+        } catch {
+            SaveHelper.report(what: "提醒", error: error)
+        }
     }
 
     @discardableResult

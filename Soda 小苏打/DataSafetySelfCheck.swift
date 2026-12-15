@@ -116,12 +116,28 @@ enum DataSafetySelfCheck {
         baseTime.addingTimeInterval(offset)
     }
 
+    /// 自检专用查询：失败返回 nil（与「查到 0 条」严格区分），
+    /// 调用方必须把 nil 判 FAIL，禁止当空数组继续（P0：自检不得误报 PASS）。
+    private static func fetchAll<T: PersistentModel>(
+        _ context: ModelContext, _ type: T.Type
+    ) -> [T]? {
+        do { return try context.fetch(FetchDescriptor<T>()) } catch { return nil }
+    }
+
+    /// 指纹/导出查询失败时用的唯一标记：每次调用都不同，
+    /// 保证任何一边查询失败时对比必然不等、空库判定必然为假。
+    private static var fetchErrorCounter = 0
+    private static func fetchErrorMarker(_ what: String) -> String {
+        fetchErrorCounter += 1
+        return "ERROR#\(fetchErrorCounter) 自检查询失败：\(what)"
+    }
+
     /// 全字段指纹：七张表、每一个持久化字段（含 uid / phone / customerID 关系 / updatedAt）。
     /// 金额与日期按位模式输出，任何一位不同都会体现在差分里。
     private static func fingerprint(_ context: ModelContext) -> [String] {
         var lines: [String] = []
 
-        let customers = (try? context.fetch(FetchDescriptor<Customer>())) ?? []
+        guard let customers = fetchAll(context, Customer.self) else { return [fetchErrorMarker("Customer")] }
         for c in customers {
             lines.append([
                 "C",
@@ -133,7 +149,7 @@ enum DataSafetySelfCheck {
             ].joined(separator: "|"))
         }
 
-        let entries = (try? context.fetch(FetchDescriptor<LedgerEntry>())) ?? []
+        guard let entries = fetchAll(context, LedgerEntry.self) else { return [fetchErrorMarker("LedgerEntry")] }
         for e in entries {
             lines.append([
                 "E",
@@ -152,7 +168,7 @@ enum DataSafetySelfCheck {
             ].joined(separator: "|"))
         }
 
-        let todos = (try? context.fetch(FetchDescriptor<TodoItem>())) ?? []
+        guard let todos = fetchAll(context, TodoItem.self) else { return [fetchErrorMarker("TodoItem")] }
         for t in todos {
             lines.append([
                 "T",
@@ -166,7 +182,7 @@ enum DataSafetySelfCheck {
             ].joined(separator: "|"))
         }
 
-        let memos = (try? context.fetch(FetchDescriptor<Memo>())) ?? []
+        guard let memos = fetchAll(context, Memo.self) else { return [fetchErrorMarker("Memo")] }
         for m in memos {
             lines.append([
                 "M",
@@ -178,7 +194,7 @@ enum DataSafetySelfCheck {
             ].joined(separator: "|"))
         }
 
-        let rules = (try? context.fetch(FetchDescriptor<RecurringRule>())) ?? []
+        guard let rules = fetchAll(context, RecurringRule.self) else { return [fetchErrorMarker("RecurringRule")] }
         for r in rules {
             lines.append([
                 "R",
@@ -193,7 +209,7 @@ enum DataSafetySelfCheck {
             ].joined(separator: "|"))
         }
 
-        let deliveries = (try? context.fetch(FetchDescriptor<Delivery>())) ?? []
+        guard let deliveries = fetchAll(context, Delivery.self) else { return [fetchErrorMarker("Delivery")] }
         for d in deliveries {
             lines.append([
                 "D",
@@ -210,7 +226,7 @@ enum DataSafetySelfCheck {
             ].joined(separator: "|"))
         }
 
-        let expiries = (try? context.fetch(FetchDescriptor<ExpiryItem>())) ?? []
+        guard let expiries = fetchAll(context, ExpiryItem.self) else { return [fetchErrorMarker("ExpiryItem")] }
         for x in expiries {
             lines.append([
                 "X",
@@ -237,13 +253,13 @@ enum DataSafetySelfCheck {
     }
 
     private static func exportText(_ context: ModelContext) -> String? {
-        let entries = (try? context.fetch(FetchDescriptor<LedgerEntry>())) ?? []
-        let customers = (try? context.fetch(FetchDescriptor<Customer>())) ?? []
-        let todos = (try? context.fetch(FetchDescriptor<TodoItem>())) ?? []
-        let memos = (try? context.fetch(FetchDescriptor<Memo>())) ?? []
-        let rules = (try? context.fetch(FetchDescriptor<RecurringRule>())) ?? []
-        let deliveries = (try? context.fetch(FetchDescriptor<Delivery>())) ?? []
-        let expiries = (try? context.fetch(FetchDescriptor<ExpiryItem>())) ?? []
+        guard let entries = fetchAll(context, LedgerEntry.self) else { return nil }
+        guard let customers = fetchAll(context, Customer.self) else { return nil }
+        guard let todos = fetchAll(context, TodoItem.self) else { return nil }
+        guard let memos = fetchAll(context, Memo.self) else { return nil }
+        guard let rules = fetchAll(context, RecurringRule.self) else { return nil }
+        guard let deliveries = fetchAll(context, Delivery.self) else { return nil }
+        guard let expiries = fetchAll(context, ExpiryItem.self) else { return nil }
         return Backup.json(
             entries: entries,
             customers: customers,
@@ -450,10 +466,10 @@ enum DataSafetySelfCheck {
         }
         let contextAfterFail = ModelContext(container)
         let afterFailFP = fingerprint(contextAfterFail)
-        let customersAfterFail = (try? contextAfterFail.fetch(FetchDescriptor<Customer>())) ?? []
-        let stillEmpty = customersAfterFail.allSatisfy {
+        let customersAfterFail = fetchAll(contextAfterFail, Customer.self)
+        let stillEmpty = customersAfterFail?.allSatisfy {
             ($0.uid ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }
+        } ?? false
         let failOK = injectedFail && !realFail
             && failed.backfilled == 0
             && stillEmpty
@@ -463,13 +479,13 @@ enum DataSafetySelfCheck {
         let contextForBackfill = ModelContext(container)
         let ok = CustomerMigration.backfill(context: contextForBackfill)
         let contextReboot = ModelContext(container)
-        let rebooted = (try? contextReboot.fetch(FetchDescriptor<Customer>())) ?? []
+        let rebooted = fetchAll(contextReboot, Customer.self) ?? []
         let uidAfter = rebooted.first?.uid ?? ""
 
         // 1c. 再跑一次（等价于再次启动）：0 条写入，编号不变
         let again = CustomerMigration.backfill(context: contextReboot)
         let contextReboot2 = ModelContext(container)
-        let rebooted2 = (try? contextReboot2.fetch(FetchDescriptor<Customer>())) ?? []
+        let rebooted2 = fetchAll(contextReboot2, Customer.self) ?? []
         let uidReboot = rebooted2.first?.uid ?? ""
 
         let sameUID = !uidAfter.isEmpty && uidReboot == uidAfter
@@ -513,10 +529,16 @@ enum DataSafetySelfCheck {
             let restoredFP = fingerprint(fresh)
             let diff = firstDifference(sourceFP, restoredFP)
 
-            let restoredCustomers = (try? fresh.fetch(FetchDescriptor<Customer>())) ?? []
-            let restoredEntries = (try? fresh.fetch(FetchDescriptor<LedgerEntry>())) ?? []
-            let restoredMemos = (try? fresh.fetch(FetchDescriptor<Memo>())) ?? []
-            let restoredTodos = (try? fresh.fetch(FetchDescriptor<TodoItem>())) ?? []
+            let restoredCustomersQ = fetchAll(fresh, Customer.self)
+            let restoredEntriesQ = fetchAll(fresh, LedgerEntry.self)
+            let restoredMemosQ = fetchAll(fresh, Memo.self)
+            let restoredTodosQ = fetchAll(fresh, TodoItem.self)
+            let fetchOK = restoredCustomersQ != nil && restoredEntriesQ != nil
+                && restoredMemosQ != nil && restoredTodosQ != nil
+            let restoredCustomers = restoredCustomersQ ?? []
+            let restoredEntries = restoredEntriesQ ?? []
+            let restoredMemos = restoredMemosQ ?? []
+            let restoredTodos = restoredTodosQ ?? []
             let sameNameCount = restoredCustomers.filter { $0.name == "同名便利店" }.count
             let entryA = restoredEntries.first { $0.note == "A 的账" }
             let entryB = restoredEntries.first { $0.note == "B 的账" }
@@ -555,7 +577,7 @@ enum DataSafetySelfCheck {
 
             let memoOK = restoredMemos.first.map { $0.updatedAt == at(55.25) } ?? false
 
-            let pass = payloadVersion == BackupFile.currentVersion
+            let pass = fetchOK && payloadVersion == BackupFile.currentVersion
                 && snapshot.version == BackupFile.currentVersion
                 && diff == nil
                 && sameNameCount == 2
@@ -629,9 +651,10 @@ enum DataSafetySelfCheck {
             let afterFP = fingerprint(context)
             let diff = firstDifference(originalFP, afterFP)
             // 半批残留检查：目标快照里独有的内容一条都不能留下
-            let names = (try? context.fetch(FetchDescriptor<Customer>()))?.map(\.name) ?? []
-            let memos = (try? context.fetch(FetchDescriptor<Memo>()))?.map(\.title) ?? []
-            let residue = names.contains("新客户") || memos.contains("新备忘")
+            let namesQ = fetchAll(context, Customer.self)?.map(\.name)
+            let memosQ = fetchAll(context, Memo.self)?.map(\.title)
+            let residue = namesQ == nil || memosQ == nil
+                || (namesQ?.contains("新客户") ?? true) || (memosQ?.contains("新备忘") ?? true)
             let injected = injectedStage == stage
             let pass = injected && !realFailure && diff == nil && !residue
             results.append(
@@ -646,10 +669,10 @@ enum DataSafetySelfCheck {
         // 连续五次注入异常后上下文仍能正常恢复（真实落盘健康，写进去）
         do {
             try BackupFile.apply(targetSnapshot, context: context, rescheduleReminders: false)
-            let names = (try? context.fetch(FetchDescriptor<Customer>()))?.map(\.name) ?? []
+            let names = fetchAll(context, Customer.self)?.map(\.name)
             let pass = names == ["新客户"]
             results.append(
-                Result(name: "故障注入后正常恢复", passed: pass, detail: "客户=\(names)")
+                Result(name: "故障注入后正常恢复", passed: pass, detail: "客户=\(names ?? ["查询失败"])")
             )
         } catch {
             results.append(
@@ -718,9 +741,9 @@ enum DataSafetySelfCheck {
                 let snapshot = try BackupFile.snapshot(from: jsonData(root))
                 let (_, ctx) = makeStore()
                 try BackupFile.apply(snapshot, context: ctx, rescheduleReminders: false)
-                let customers = (try? ctx.fetch(FetchDescriptor<Customer>())) ?? []
-                let entries = (try? ctx.fetch(FetchDescriptor<LedgerEntry>())) ?? []
-                let memos = (try? ctx.fetch(FetchDescriptor<Memo>())) ?? []
+                let customers = try ctx.fetch(FetchDescriptor<Customer>())
+                let entries = try ctx.fetch(FetchDescriptor<LedgerEntry>())
+                let memos = try ctx.fetch(FetchDescriptor<Memo>())
                 let uidOK = customers.first?.uid?.isEmpty == false
                 let linkOK = entries.first?.customer?.name == "老客"
                 let amountOK = entries.first?.amount == 88.5
@@ -895,7 +918,7 @@ enum DataSafetySelfCheck {
             let snapshot = try BackupFile.snapshot(from: jsonData(root))
             let (_, ctx) = makeStore()
             try BackupFile.apply(snapshot, context: ctx, rescheduleReminders: false)
-            let entries = (try? ctx.fetch(FetchDescriptor<LedgerEntry>())) ?? []
+            let entries = try ctx.fetch(FetchDescriptor<LedgerEntry>())
             let pass = snapshot.orphanEntryCount == 1
                 && entries.first?.customer == nil
                 && entries.first?.amount == 20
@@ -974,7 +997,7 @@ enum DataSafetySelfCheck {
                 nature: "成本"
             )
         )
-        let entries = (try? context.fetch(FetchDescriptor<LedgerEntry>())) ?? []
+        let entries = fetchAll(context, LedgerEntry.self) ?? []
         return (context, entries)
     }
 
@@ -1098,7 +1121,7 @@ enum DataSafetySelfCheck {
         let pasteClean = pasted == hidden && !csvForbidden.contains { pasted.contains($0) }
         let stubTouched = previewStub.writes.count == 2 && previewStub.reads == 2
         let tempDir = FileManager.default.temporaryDirectory
-        let leftovers = ((try? FileManager.default.contentsOfDirectory(atPath: tempDir.path)) ?? [])
+        let leftovers = (try? FileManager.default.contentsOfDirectory(atPath: tempDir.path))?
             .filter { $0.hasPrefix("P4-SelfCheck-preview") }
         let noExtraFile = leftovers == [previewName]
         if let urlHidden { try? FileManager.default.removeItem(at: urlHidden) }
@@ -1293,7 +1316,7 @@ enum DataSafetySelfCheck {
             )
             let (_, context) = makeStore()
             try BackupFile.apply(snapshot, context: context, reminderBackend: authStub)
-            let restoredTodo = (try? context.fetch(FetchDescriptor<TodoItem>()))?.first
+            let restoredTodo = fetchAll(context, TodoItem.self)?.first
             let expectedID = restoredTodo.map { Reminders.identifier(for: $0) } ?? ""
             let added = await waitUntil { authStub.snapshot().added.contains(expectedID) }
             let sa = authStub.snapshot()

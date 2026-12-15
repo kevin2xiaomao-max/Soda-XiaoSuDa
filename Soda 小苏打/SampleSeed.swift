@@ -42,8 +42,16 @@ enum SampleSeed {
     static func append(into context: ModelContext) -> Outcome {
         // 重复载入保护（内容层面）：账本里已经有这份演示的痕迹，就一条都不再写。
         // 看两处：演示的客户名（8 位里出现 2 位以上肯定是演示）、演示里那笔特征账目。
-        let existingCustomers = (try? context.fetch(FetchDescriptor<Customer>())) ?? []
-        let existingEntries = (try? context.fetch(FetchDescriptor<LedgerEntry>())) ?? []
+        // 查询失败立即停止：把错误当「库里没数据」会重复写入整份演示（P0 数据安全）
+        let existingCustomers: [Customer]
+        let existingEntries: [LedgerEntry]
+        do {
+            existingCustomers = try context.fetch(FetchDescriptor<Customer>())
+            existingEntries = try context.fetch(FetchDescriptor<LedgerEntry>())
+        } catch {
+            SaveHelper.report(what: "示例数据（读取现有账本失败，未写入）", error: error)
+            return .failed
+        }
         let presentNames = Set(existingCustomers.map(\.name))
         let demoEntryThere = existingEntries.contains {
             $0.note == "三月整月批发货款" && abs($0.amount - 42800) < 0.005

@@ -225,8 +225,14 @@ enum BackupFile {
     /// 整份读完才返回：先校验版本、类型、金额、日期、必填字段，任何一行不对都报错。
     /// 绝不半路清账，也绝不静默丢行——损坏的那一条会指名道姓报出来。
     static func snapshot(from data: Data) throws -> BackupSnapshot {
-        guard let object = try? JSONSerialization.jsonObject(with: data),
-              let root = object as? [String: Any] else { throw Failure.notBackup }
+        // 解析失败一律抛错拒绝恢复（不静默跳过、不半路清账），现有数据不动
+        let object: Any
+        do {
+            object = try JSONSerialization.jsonObject(with: data)
+        } catch {
+            throw Failure.notBackup
+        }
+        guard let root = object as? [String: Any] else { throw Failure.notBackup }
 
         // 版本：没写版本号的是最早那批，当 v1 读；比 App 新的直接拒绝
         let version: Int
@@ -401,9 +407,16 @@ enum BackupFile {
 
         // 提醒不跟着备份走：系统里那几条请求还指着刚删掉的旧待办（以及旧 id），
         // 写盘成功以后按恢复出来的待办重排一遍，行上的小铃铛才不是哑的。
-        // 放在事务外面：通知出问题不能被报成「恢复失败」。
-        if let restored = try? context.fetch(FetchDescriptor<TodoItem>()) {
+        // 放在事务外面：通知出问题不能被报成「恢复失败」，
+        // 但也不能静默——数据已恢复、提醒没重排，必须让用户知道（P0 数据安全）。
+        do {
+            let restored = try context.fetch(FetchDescriptor<TodoItem>())
             Reminders.rescheduleAll(restored, backend: reminderBackend)
+        } catch {
+            AlertPresenter.present(
+                title: "提醒没能重排",
+                message: "数据已经恢复完成，但读取待办重排提醒时失败：\(error.localizedDescription)\n待办的提醒可能不会响，请打开待办逐条确认。"
+            )
         }
     }
 

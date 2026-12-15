@@ -554,6 +554,10 @@ enum StableID {
 // MARK: - 存盘
 
 enum ReadingStorage {
+    /// 读坏了的文件名：原文件还在磁盘上，**禁止再往里写**，
+    /// 免得拿空列表/内置源把还能抢救的原数据覆盖掉（P0 数据安全）。
+    private static var brokenFiles: Set<String> = []
+
     private static var folder: URL? {
         FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)
@@ -563,9 +567,52 @@ enum ReadingStorage {
     private static func url(_ name: String) -> URL? {
         guard let folder else { return nil }
         if !FileManager.default.fileExists(atPath: folder.path) {
-            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            } catch {
+                SaveHelper.report(what: "阅读数据目录", error: error)
+                return nil
+            }
         }
         return folder.appendingPathComponent(name)
+    }
+
+    /// 读一份 JSON：文件不存在 = 首次使用，返回 nil 不报错；
+    /// 文件在但读不出/解析不了 = 损坏，弹提示、标记 broken（后续保存被拦），返回 nil。
+    private static func load<T: Decodable>(_ name: String, _ what: String) -> T? {
+        guard let url = url(name) else { return nil }
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        do {
+            let data = try Data(contentsOf: url)
+            return try JSONDecoder().decode(T.self, from: data)
+        } catch {
+            brokenFiles.insert(name)
+            AlertPresenter.present(
+                title: "阅读数据读不出来",
+                message: "\(what)文件损坏或读取失败：\(error.localizedDescription)\n原文件没有被覆盖，先用默认内容显示；为保护原数据，\(what)的保存已暂停。"
+            )
+            return nil
+        }
+    }
+
+    private static func save<T: Encodable>(_ list: T, _ name: String, _ what: String) {
+        guard !brokenFiles.contains(name) else {
+            AlertPresenter.present(
+                title: "没能保存",
+                message: "\(what)原文件已损坏，为保护原数据没有覆盖写入。刚才的改动只在本次打开期间有效。"
+            )
+            return
+        }
+        guard let url = url(name) else {
+            SaveHelper.report(what: what, error: CocoaError(.fileNoSuchFile))
+            return
+        }
+        do {
+            let data = try JSONEncoder().encode(list)
+            try data.write(to: url, options: .atomic)
+        } catch {
+            SaveHelper.report(what: what, error: error)
+        }
     }
 
     static func loadSources() -> [ReadingSource] {
@@ -575,33 +622,19 @@ enum ReadingStorage {
 
     /// 磁盘上的原值（不校正地址）：迁移要把旧 id 对到新 id，得先看原值。
     static func loadSourcesRaw() -> [ReadingSource] {
-        guard let url = url("reading-sources.json"),
-              let data = try? Data(contentsOf: url),
-              let list = try? JSONDecoder().decode([ReadingSource].self, from: data) else {
-            return ReadingBuiltins.all
-        }
-        return list
+        load("reading-sources.json", "阅读源") ?? ReadingBuiltins.all
     }
 
     static func saveSources(_ list: [ReadingSource]) {
-        guard let url = url("reading-sources.json"),
-              let data = try? JSONEncoder().encode(list) else { return }
-        try? data.write(to: url, options: .atomic)
+        save(list, "reading-sources.json", "阅读源")
     }
 
     static func loadArticles() -> [ReadingArticle] {
-        guard let url = url("reading-articles.json"),
-              let data = try? Data(contentsOf: url),
-              let list = try? JSONDecoder().decode([ReadingArticle].self, from: data) else {
-            return []
-        }
-        return list
+        load("reading-articles.json", "阅读文章") ?? []
     }
 
     static func saveArticles(_ list: [ReadingArticle]) {
-        guard let url = url("reading-articles.json"),
-              let data = try? JSONEncoder().encode(list) else { return }
-        try? data.write(to: url, options: .atomic)
+        save(list, "reading-articles.json", "阅读文章")
     }
 }
 
