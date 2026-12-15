@@ -93,17 +93,17 @@ struct MuseCardSurface<Content: View>: View, Animatable {
     var body: some View {
         let m = metrics
         // 页面内容仍按 TabView 给的尺寸/位置摆（padding 不建立新的容器边界，
-        // 页面里的 WallpaperBackground .ignoresSafeArea 仍能画到整张卡），
+        // 页面里的 PageBackgroundFill .ignoresSafeArea 仍能画到整张卡），
         // 外层整窗 frame 才是浮卡的圆角 / 阴影 / 缩放 / 右移的基准。
         let bottomPad = max(height - pageTop - pageSize.height, 0)
         content
             .padding(.top, pageTop)
             .padding(.bottom, bottomPad)
             .frame(width: width, height: height, alignment: .top)
-            // 整窗卡底：和页面同一张壁纸（当前主题壁纸，不新增颜色/装饰）。
-            // 页面自己的壁纸只在它 668 高的布局区里画（上下 61 / 83 不留白），
+            // 整窗卡底：T1 起和页面同一块令牌页底（浅 #FFFFFF / 深 #0B0F0E）。
+            // 页面自己的底只在它 668 高的布局区里画（上下 61 / 83 不留白），
             // 没有这一层，卡顶/卡底的圆角与阴影就没内容可画（真机不可见）。
-            .background { WallpaperBackground() }
+            .background { PageBackgroundFill() }
             .background(TabCardHost(card: m))
             .clipShape(RoundedRectangle(cornerRadius: m.radius, style: .continuous))
             .shadow(

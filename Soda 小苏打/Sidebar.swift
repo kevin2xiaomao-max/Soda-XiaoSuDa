@@ -374,7 +374,7 @@ struct SidebarView: View {
     /// 第二批 Muse：不再用玻璃、不再用大渐变；展开时露出的区域和面板是同一块纸色，
     /// 浮卡浮在上面靠柔和阴影分层。
     private var panelBackground: some View {
-        Paper.background
+        PageBackgroundFill()
             .ignoresSafeArea()
     }
 

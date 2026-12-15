@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-/// 冷启动时**故意晚到**的那一块：晨报通知重排、周期记账补月、节日主题对账。
+/// 冷启动时**故意晚到**的那一块：晨报通知重排、周期记账补月、待办提醒权限刷新。
 ///
 /// 为什么单独拆出来（第 66 轮）：
 /// 这几件事全都要把账本读一遍，而它们需要的 `@Query`（全部账 + 全部待办）原本挂在
@@ -31,13 +31,6 @@ struct BriefSyncView: View {
                 Reminders.refreshPermission()
                 // 周期记账启动时就生成，并把没开 App 的月份一次补齐
                 RecurringRunner.runAll(context: context)
-                // 节日主题：先把壁纸和强调色对成一套（迁移收过强调色的那批），
-                // 再看要不要跟着节日换、要不要切回平时那张
-                FestivalThemeStore.shared.reconcile()
-                FestivalThemeStore.shared.refreshAuto()
-                // 强调色按「当前壁纸是不是节日主题」重算一遍：
-                // 上次开着节、壁纸后来改回平时那张，强调色不能还停在节日色上
-                FestivalThemeStore.shared.syncAccent()
             }
             // 账本一笔变了就重算一次通知正文：昨天排的数字不能留到今天。
             // 盯「签名」而不是只盯笔数：改约定收款日、把账标成已收都不会改笔数，
@@ -50,8 +43,6 @@ struct BriefSyncView: View {
                 MorningBrief.sync(entries: entries)
                 // 回前台也可能已经进了新的一个月：补一次漏月
                 RecurringRunner.runAll(context: context)
-                // 节日可能就在后台这段时间到了（或过了）
-                FestivalThemeStore.shared.refreshAuto()
             }
     }
 

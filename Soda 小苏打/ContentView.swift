@@ -94,15 +94,15 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            // 最底下只垫一块**便宜**的底（一条渐变，不是整张壁纸）：
-            // 所有页面自己都会铺满整屏，这一层是给安全区外那几帧的兜底，颜色永远和首页同一族。
-            WallpaperPlateView(light: scheme != .dark)
+            // T1：最底下一层就是全 App 统一的令牌页底（浅 #FFFFFF / 深 #0B0F0E）。
+            // 所有页面自己都会铺满整屏，这一层是给安全区外那几帧的兜底。
+            PageBackgroundFill()
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
 
-            // 第二批 Muse：侧栏打开时露出来的那块底 = 主题 Paper（浅暖白 #F7F7F1 / 深墨绿 #061A13），
+            // 第二批 Muse：侧栏打开时露出来的那块底 = 同一条令牌页底，
             // 深浅跟随；不是玻璃、不加模糊、不铺大渐变。浮卡、侧栏都浮在它上面，靠阴影分层。
-            Paper.background
+            PageBackgroundFill()
                 .ignoresSafeArea()
                 .opacity(Double(min(max(reveal, 0), 1)))
                 .allowsHitTesting(false)
@@ -498,8 +498,7 @@ struct ContentView: View {
     ///
     /// **这里不再垫壁纸**：整屏那一张由 ContentView 顶层负责（铺满、连带安全区）。
     /// 每页再垫一张，冷启动时同一张网格渐变要画两遍以上（TabView 会把几页一起建出来），
-    /// 内存峰值白白翻倍。（第 63 轮：今天页的底改回 `WallpaperBackground()`——
-    /// 先铺墨绿/纸面，壁纸放行之后再淡入，两层不同时画。）
+    /// 内存峰值白白翻倍。（T1 起页面底统一走令牌 `PageBackgroundFill`，不再铺壁纸。）
     private func tabPage<V: View>(_ page: V) -> some View {
         shifted(page)
     }
@@ -618,9 +617,9 @@ struct ContentView: View {
                 )
             }
         } else {
-            // 还没打开过的页：只画一块主题底，不建视图、不查账本。
-            // 切过来时先看到的是同一块墨绿 / 暖白，不会闪一下系统白底。
-            WallpaperPlateView(light: scheme != .dark)
+            // 还没打开过的页：只画一块令牌页底，不建视图、不查账本。
+            // 切过来时先看到的是同一块浅白 / 中性近黑，不会闪一下旧底色。
+            PageBackgroundFill()
                 .ignoresSafeArea()
         }
     }
@@ -630,9 +629,9 @@ struct ContentView: View {
     private var tabBarScrim: some View {
         LinearGradient(
             stops: [
-                .init(color: Paper.background.opacity(0), location: 0),
-                .init(color: Paper.background.opacity(0.55), location: 0.55),
-                .init(color: Paper.background.opacity(0.88), location: 1)
+                .init(color: ThemePalette.current.background.opacity(0), location: 0),
+                .init(color: ThemePalette.current.background.opacity(0.55), location: 0.55),
+                .init(color: ThemePalette.current.background.opacity(0.88), location: 1)
             ],
             startPoint: .top,
             endPoint: .bottom

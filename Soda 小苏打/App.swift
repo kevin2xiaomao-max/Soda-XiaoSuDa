@@ -43,6 +43,8 @@ struct ShopkeeperApp: App {
                 .preferredColorScheme(theme.appearance.colorScheme)
                 // T0 材质三档：注入环境供新的 `.themeSurface` 读取（本批只预览样张引用）
                 .environment(\.themeMaterial, theme.material)
+                // T1：外观三选同步到窗口 trait，Sheet / 全屏弹窗 / 侧边栏一起生效
+                .background { WindowAppearanceSync(appearance: theme.appearance) }
         }
     }
 }
@@ -125,6 +127,6 @@ struct StoreUnavailableView: View {
         }
         .padding(28)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Paper.background)
+        .pageBackground()
     }
 }

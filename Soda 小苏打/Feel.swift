@@ -487,7 +487,7 @@ struct FeelSettingsSheet: View {
                     .padding(.top, 8)
                     .padding(.bottom, 28)
             }
-            .background { WallpaperBackground().ignoresSafeArea() }
+            .pageBackground()
             .scrollEdgeEffectHidden(true, for: .top)
             .navigationTitle("音效与触感")
             .navigationBarTitleDisplayMode(.inline)

@@ -1,4 +1,5 @@
 import SwiftUI
+import Foundation
 
 /// 功能介绍：四页、按组分页（第 51 轮精简）。
 ///
@@ -18,18 +19,21 @@ struct GuideView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var page = 0
+    /// T1：外观三选要生效在整屏页 / 弹窗里，背景和前景都按已存外观解析
+    @State private var theme = ThemeSettingsStore.shared
 
-    private var dark: Bool { scheme == .dark }
+    private var dark: Bool {
+        ThemePalette.isDark(appearance: theme.appearance, system: scheme)
+    }
 
     var body: some View {
         NavigationStack {
             ZStack(alignment: .bottom) {
-                // 整屏光晕底垫在分页容器**外面**：只有它能铺到状态栏和底部安全区下面。
+                // T1：整屏页底统一为令牌 background（铺到状态栏和底部安全区下面），不再铺光晕壁纸。
                 // 放在页里当背景会被分页容器裁回安全区（上下留黑边），
                 // 带 ignoresSafeArea 参与布局又会把分页 item 撑高
-                HaloBackdrop(rgb: currentHalo)
+                PageBackgroundFill()
                     .ignoresSafeArea()
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.26), value: page)
 
                 pager
 
@@ -39,13 +43,6 @@ struct GuideView: View {
             .toolbar(.hidden, for: .navigationBar)
             .overlay(alignment: .topTrailing) { skipControl }
         }
-    }
-
-    /// 当前页的光晕色：翻页时背景淡换一色
-    private var currentHalo: UInt32 {
-        let list = GuidePage.pages
-        guard !list.isEmpty else { return 0x0E5A2E }
-        return list[min(max(page, 0), list.count - 1)].halo
     }
 
     // MARK: 分页容器
@@ -341,7 +338,7 @@ struct GuidePage: View {
             tintLight: 0x85313A,
             title: "换个色、留个屏\n都是你的店",
             lines: [
-                "节日主题（圣诞、春节、端午）连壁纸带强调色一起换；也能挑光晕壁纸或相册照片，一个金色都没有。",
+                "外观三选（跟随系统 / 浅色 / 深色），材质三选（液态 / 毛玻璃 / 纯白实色）；强调色也能自己定，一个金色都没有。",
                 "待机屏：手机架起来当钟，极简、数字、翻页三种样式，横屏常亮，数字隔十几秒轻挪一点防烧屏。",
                 "车况只读看电量、续航、门锁、胎压；AI 余额低于一块提醒一次；音效与触感全 App 统一。"
             ]
@@ -351,8 +348,8 @@ struct GuidePage: View {
 
 // MARK: - 光晕底
 
-/// 一页的光晕底：深色是**深墨绿**底上一大团柔和光晕（和全 App 的深色、四张光晕壁纸
-/// 同一个调子，不再用纯黑），浅色换成纸白底 + 同一色相的淡光，字改成墨色。
+/// 一页的光晕底：深色是**深墨绿**底上一大团柔和光晕（和全 App 的深色同一个调子，
+/// 不再用纯黑），浅色换成纸白底 + 同一色相的淡光，字改成墨色。
 struct HaloBackdrop: View {
     let rgb: UInt32
     /// 强制按深色画（开屏用：不管系统是什么外观，开屏都是墨绿光晕）
@@ -366,7 +363,7 @@ struct HaloBackdrop: View {
         GeometryReader { geo in
             let height = max(geo.size.height, 1)
             let width = max(geo.size.width, 1)
-            let glow = dark ? Self.lifted(rgb, by: 0.16) : WallpaperColor.color(rgb, light: true)
+            let glow = dark ? Self.lifted(rgb, by: 0.16) : Self.paperToned(rgb)
             let center = UnitPoint(x: 0.5, y: 0.34)
 
             ZStack {
@@ -396,11 +393,49 @@ struct HaloBackdrop: View {
 
     /// 往白里抬一档（0…0.4）：光晕中心才有「亮着」的感觉，色相不动，也不会变金
     static func lifted(_ rgb: UInt32, by amount: CGFloat) -> Color {
-        let (r, g, b) = WallpaperColor.components(rgb)
+        let (r, g, b) = components(rgb)
         return Color(
             red: Double(r + (1 - r) * amount),
             green: Double(g + (1 - g) * amount),
             blue: Double(b + (1 - b) * amount)
         )
+    }
+
+    /// 浅色底：朝白里兑到相对亮度 ≥ 0.74（次要墨在它上面仍 ≥ 4.5:1），色相不动
+    static func paperToned(_ rgb: UInt32, target: CGFloat = 0.74) -> Color {
+        let (r, g, b) = components(rgb)
+        if luminance(r, g, b) >= target { return Color(rgb: rgb) }
+        var low: CGFloat = 0
+        var high: CGFloat = 1
+        for _ in 0..<18 {
+            let k = (low + high) / 2
+            if luminance(r + (1 - r) * k, g + (1 - g) * k, b + (1 - b) * k) >= target {
+                high = k
+            } else {
+                low = k
+            }
+        }
+        let k = high
+        return Color(
+            red: Double(r + (1 - r) * k),
+            green: Double(g + (1 - g) * k),
+            blue: Double(b + (1 - b) * k)
+        )
+    }
+
+    private static func components(_ rgb: UInt32) -> (CGFloat, CGFloat, CGFloat) {
+        (
+            CGFloat((rgb >> 16) & 0xFF) / 255,
+            CGFloat((rgb >> 8) & 0xFF) / 255,
+            CGFloat(rgb & 0xFF) / 255
+        )
+    }
+
+    /// 相对亮度（sRGB → 线性）
+    private static func luminance(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> CGFloat {
+        func lin(_ c: CGFloat) -> CGFloat {
+            c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
     }
 }

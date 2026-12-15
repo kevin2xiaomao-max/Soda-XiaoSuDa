@@ -285,15 +285,9 @@ struct TodayView: View {
                 .padding(.bottom, 32)
             }
             .scrollIndicators(.hidden)
-            // 页底：**和别的页同一套组合**——先铺一块底（深色墨绿 / 浅色纸面），
-            // 壁纸放行（`WallpaperReady`）之后再淡入用户选的那张（网格 / 光晕 / 照片）。
-            // 早先这里是一块不透明的 `WallpaperPlateView`：冷启动峰值是小了，
-            // 但用户选的壁纸（含自己的照片）在今天页永远看不见——壁纸页说好的
-            //「整页背景和页眉标题带一起换」就成了空话。现在壁纸照旧，只是晚一步上来：
-            // 页眉带仍是同一块块的墨绿/纸色（`TodayHeaderBar` 传 `band: .plate`），
-            // 深色下不会再是「上面一条亮绿、下面一片纯黑」。
-            // 页底 → 壁纸已放行后淡入的那张（`WallpaperReady`），页眉带不再铺平底（`band: .none`）
-            .background { WallpaperBackground(abIsolate: true) }
+            // 页底：T1 起全 App 统一为令牌 background（浅白 / 深中性近黑），
+            // 铺满整屏（含安全区），不再铺壁纸；页眉直接浮在它上面（`band: .none`）。
+            .pageBackground()
             .undoInset($undo)
             // 顶上是页眉浮在壁纸上：内容滚到标题后面时用系统那道柔和边缘化一下，
             // 不再铺一条不透明的带子（那样深色下会切成上下两块）

@@ -190,7 +190,7 @@ struct WorkbenchView: View {
             .padding(.bottom, 32)
         }
         .scrollIndicators(.hidden)
-        .background(WallpaperBackground())
+        .pageBackground()
         .scrollEdgeEffectStyle(.hard, for: .top)
         .pageChrome("工作台", enabled: asPage, closeLabel: "关闭工作台") { dismiss() }
         .onAppear {

@@ -227,7 +227,7 @@ struct BusinessView: View {
                 .padding(.bottom, 32)
             }
             .scrollIndicators(.hidden)
-            .background(WallpaperBackground())
+            .pageBackground()
             .undoInset($undo)
             // 顶部给硬边界（不铺渐变模糊），底部干脆交给底栏的液态玻璃
             .scrollEdgeEffectStyle(.hard, for: .top)

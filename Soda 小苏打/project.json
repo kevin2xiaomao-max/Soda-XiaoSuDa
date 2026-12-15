@@ -74,7 +74,6 @@
     "BackupFile.swift",
     "GlobalSearchView.swift",
     "Glass.swift",
-    "Wallpaper.swift",
     "Haptics.swift",
     "Undo.swift",
     "Bento.swift",
@@ -107,10 +106,6 @@
     "TodaySummary.swift",
     "TodayAgenda.swift",
     "TodayReceivables.swift",
-    "WallpaperPalette.swift",
-    "WallpaperRenderer.swift",
-    "WallpaperStore.swift",
-    "WallpaperBackground.swift",
     "BusinessMonthCard.swift",
     "BusinessSummaryCard.swift",
     "BusinessProfitCard.swift",
@@ -130,7 +125,6 @@
     "AIEdit.swift",
     "Reconcile.swift",
     "ShareStudio.swift",
-    "FestivalTheme.swift",
     "Feedback.swift",
     "BusinessInsightHero.swift",
     "TodoProgressCard.swift",
@@ -163,7 +157,8 @@
     "GlassThemeCenter.swift",
     "TabCardHost.swift",
     "SettingsStyle.swift",
-    "ThemeTokens.swift"
+    "ThemeTokens.swift",
+    "ThemeAccent.swift"
   ],
   "formatVersion" : 2,
   "icon" : {

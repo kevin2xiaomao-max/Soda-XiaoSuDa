@@ -80,7 +80,7 @@ struct VoiceRecordSheet: View {
         .padding(.top, 16)
         .padding(.bottom, 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background { WallpaperBackground().ignoresSafeArea() }
+        .pageBackground()
         .overlay(alignment: .bottom) { recordingDock }
         .tint(.primary)
         .presentationDetents([.large])

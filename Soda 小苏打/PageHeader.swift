@@ -4,13 +4,11 @@ import SwiftUI
 /// 左边大标题（34pt 粗体、左距 20），右边动作按钮并成一颗液态玻璃胶囊（右距 16），
 /// 两者垂直居中；页面内容（周条 / 月份头）紧接在下面，不再单独占一行导航栏。
 ///
-/// 第 63 轮：带子的底色可以选——`.wallpaper`（裁背后那张壁纸）或 `.plate`（发一块平底）。
-/// 今天页用 `.plate`：它的页底就是一块墨绿/纸面（`WallpaperPlateView`），
-/// 带子必须跟页底同一块色，不能再裁壁纸（以前带子裁壁纸、页底是系统底，
-/// 深色下就是「上面一块亮绿、下面一片纯黑」）。
+/// T1/T4：页面底统一为令牌 background 之后，标题带只分两种：
+/// `.plate` 画同一块令牌底色（和页底严丝合缝），`.none` 保持透明浮在页底上。
 struct PageHeader<Trailing: View>: View {
     let title: String
-    var band: PageBand = .wallpaper
+    var band: PageBand = .plate
     @ViewBuilder var trailing: Trailing
 
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -45,18 +43,15 @@ struct PageHeader<Trailing: View>: View {
         .padding(.trailing, 16)
         .padding(.top, 2)
         .padding(.bottom, 4)
-        // 列表从下面滚过去：标题带取壁纸同一档的不透明色（连状态栏一起盖住），
-        // 字才不糊，又不会把壁纸挡成一块死纸色
+        // 列表从下面滚过去：标题带铺一块和页底同色（令牌）的不透明带（连状态栏一起盖住），
+        // 字才不糊，又不会在页顶多出一条色差。
         .background {
             switch band {
-            case .wallpaper:
-                PageBandBackground().ignoresSafeArea(edges: .top)
             case .plate:
-                WallpaperPlate.solid(scheme != .dark).ignoresSafeArea(edges: .top)
+                PageBandBackground().ignoresSafeArea(edges: .top)
             case .none:
-                // 页眉**浮在壁纸上面**：不铺任何底，底下就是整屏那一张壁纸。
-                // 滚动到顶部时靠页面的 `scrollEdgeEffectStyle(.soft)` 把内容柔化一下，
-                // 不靠一条不透明的带子遮。
+                // 页眉直接浮在页底上：不铺任何底，滚动到顶部时靠页面的
+                // `scrollEdgeEffectStyle(.soft)` 把内容柔化一下，不靠一条不透明的带子遮。
                 Color.clear
             }
         }
@@ -80,11 +75,10 @@ struct PageHeader<Trailing: View>: View {
     }
 }
 
-/// 标题带的底色：裁背后那张壁纸、直接一块平底（和页底同一块色）、或者什么都不铺（浮在壁纸上）
+/// 标题带的底色：一块和页底同色的令牌平底，或者什么都不铺（浮在页底上）
 enum PageBand {
-    case wallpaper
     case plate
-    /// 页眉直接浮在整屏壁纸上：不铺底、不遮状态栏，壁纸一通到底
+    /// 页眉直接浮在页底上：不铺底、不遮状态栏
     case none
 }
 

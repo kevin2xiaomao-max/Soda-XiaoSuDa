@@ -957,7 +957,7 @@ struct ArticleReadingPage: View {
                 EmptyStateView(icon: "doc.text", title: "这篇找不到了", message: "可能已经从缓存里淘汰，回列表再打开一次。")
             }
         }
-        .background { WallpaperBackground().ignoresSafeArea() }
+        .pageBackground()
         .toolbar(.hidden, for: .navigationBar)
         .scrollEdgeEffectStyle(.hard, for: .top)
         .safeAreaInset(edge: .top, spacing: 0) { topBar }
@@ -1428,7 +1428,7 @@ struct ReadingAppearancePage: View {
             .padding(.bottom, 36)
         }
         .scrollIndicators(.hidden)
-        .background { WallpaperBackground().ignoresSafeArea() }
+        .pageBackground()
         .toolbar(.hidden, for: .navigationBar)
         .scrollEdgeEffectStyle(.hard, for: .top)
         .pageChrome("阅读外观", enabled: true, closeLabel: "返回阅读") { onBack() }
@@ -1586,7 +1586,7 @@ struct AddSourceSheet: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Paper.background.ignoresSafeArea())
+        .pageBackground()
         .presentationDetents([.height(520), .large])
         .presentationDragIndicator(.visible)
     }

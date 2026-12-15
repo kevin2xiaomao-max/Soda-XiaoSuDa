@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // MARK: - T0 主题令牌底座
 //
@@ -339,7 +340,7 @@ final class ThemeSettingsStore {
     static let appearanceKey = "soda.theme.appearance"
     static let materialKey = "soda.theme.material"
     static let schemaVersionKey = "soda.theme.schemaVersion"
-    static let currentSchema = 1
+    static let currentSchema = 2
     /// 旧键：只读映射，不写回
     static let legacyQualityKey = VisualQuality.key
 
@@ -366,7 +367,32 @@ final class ThemeSettingsStore {
         }
 
         if ud.integer(forKey: Self.schemaVersionKey) < Self.currentSchema {
+            // T4：壁纸库与节日主题整体退役——旧键和用户存过的壁纸照片删一次（只删一次）
+            Self.retireLegacyWallpaper(ud)
             ud.set(Self.currentSchema, forKey: Self.schemaVersionKey)
+        }
+    }
+
+    /// T4 退役清理：壁纸库 / 节日主题删掉之后，把还留在本机的旧键和壁纸照片文件清一次。
+    /// 只动壁纸 / 节日 / 节日强调色这几组键；`visualQuality`（旧视觉效果键）保留只读映射，
+    /// 自定义强调色（`accent.customLight` / `accent.customDark`）也不碰。
+    private static func retireLegacyWallpaper(_ defaults: UserDefaults) {
+        let legacyKeys = [
+            "wallpaper.kind.light",
+            "wallpaper.kind.dark",
+            "wallpaper.paletteVersion",
+            "festival.follow",
+            "festival.applied",
+            "festival.snapshot",
+            "accent.festivalTheme",
+            "accent.version"
+        ]
+        legacyKeys.forEach { defaults.removeObject(forKey: $0) }
+
+        if let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+            for name in ["wallpaper-light.jpg", "wallpaper-dark.jpg"] {
+                try? FileManager.default.removeItem(at: base.appendingPathComponent(name))
+            }
         }
     }
 
@@ -387,5 +413,98 @@ final class ThemeSettingsStore {
         guard value != material else { return }
         material = value
         defaults.set(value.rawValue, forKey: Self.materialKey)
+    }
+}
+
+// MARK: - T1 页面背景（唯一入口）
+
+extension ThemePalette {
+    /// 按「已存外观选择 + 当前系统外观」解析出这一帧该用哪套令牌。
+    /// 选浅色 / 深色时直接给对应令牌，不依赖 trait 是否已经跟上；跟随系统时看系统外观。
+    static func resolved(appearance: ThemeAppearance, system: ColorScheme) -> ThemePalette {
+        switch appearance {
+        case .system: return .of(system)
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+
+    /// 同上：这一帧是不是深色（开屏图标、介绍页等要按明暗选前景色的地方用）
+    static func isDark(appearance: ThemeAppearance, system: ColorScheme) -> Bool {
+        switch appearance {
+        case .system: return system == .dark
+        case .light: return false
+        case .dark: return true
+        }
+    }
+}
+
+/// 页面最底层的那一块令牌底色（T1）。
+/// 只负责颜色本身：铺满的地方由调用方 `.ignoresSafeArea()`，卡片内 / 标题带只填自己的 bounds。
+/// 读 `ThemeSettingsStore.shared.appearance`：外观三选在侧边栏、Sheet、全屏弹窗里也同一口径。
+struct PageBackgroundFill: View {
+    @Environment(\.colorScheme) private var scheme
+    @State private var theme = ThemeSettingsStore.shared
+
+    var body: some View {
+        ThemePalette.resolved(appearance: theme.appearance, system: scheme).background
+    }
+}
+
+extension View {
+    /// 全 App 页面最底层背景（T1）：统一铺令牌 `background`，钻到上下安全区，不再铺壁纸。
+    func pageBackground() -> some View {
+        background { PageBackgroundFill().ignoresSafeArea() }
+    }
+}
+
+// MARK: - 外观选择的窗口级同步（覆盖 Sheet / 全屏弹窗）
+
+/// 根节点的 `.preferredColorScheme` 只管到它自己的展示；全屏盖上来 / 弹出来的那一层
+/// 不会自动继承 trait。这里把外观三选直接写到窗口的 `overrideUserInterfaceStyle`：
+/// 同一个窗口里的 Sheet、fullScreenCover、侧边栏、导航栈全部同步转深 / 转浅。
+struct WindowAppearanceSync: UIViewRepresentable {
+    var appearance: ThemeAppearance
+
+    typealias UIViewType = ProbeView
+
+    func makeUIView(context: Context) -> ProbeView { ProbeView() }
+
+    func updateUIView(_ uiView: ProbeView, context: Context) {
+        uiView.apply(appearance)
+    }
+
+    final class ProbeView: UIView {
+        private var pending: ThemeAppearance = .system
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            applyPending()
+        }
+
+        func apply(_ appearance: ThemeAppearance) {
+            pending = appearance
+            applyPending()
+        }
+
+        private func applyPending() {
+            let style: UIUserInterfaceStyle
+            switch pending {
+            case .system: style = .unspecified
+            case .light: style = .light
+            case .dark: style = .dark
+            }
+
+            if let window, window.overrideUserInterfaceStyle != style {
+                window.overrideUserInterfaceStyle = style
+            }
+            // 侧边栏 / 弹窗都在同一批窗口里：逐个窗口写一遍，新建的窗口也在其中
+            for scene in UIApplication.shared.connectedScenes {
+                guard let windowScene = scene as? UIWindowScene else { continue }
+                for w in windowScene.windows where w.overrideUserInterfaceStyle != style {
+                    w.overrideUserInterfaceStyle = style
+                }
+            }
+        }
     }
 }

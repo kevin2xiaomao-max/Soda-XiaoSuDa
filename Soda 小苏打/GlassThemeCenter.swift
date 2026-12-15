@@ -11,12 +11,11 @@ import SwiftUI
 /// 3. 没有本地 `@State` 缓存 `GlassSpec`：主题 / 明暗 / 档位 / 降低透明度一变就重算。
 struct GlassThemeCenterView: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.visualQuality) private var quality
 
     @State private var store = GlassThemeStore.shared
-    @State private var walls = WallpaperStore.shared
+    @State private var theme = ThemeSettingsStore.shared
 
     var body: some View {
         NavigationStack {
@@ -86,8 +85,8 @@ struct GlassThemeCenterView: View {
             }
 
             VStack(spacing: 0) {
-                infoLine("壁纸", "\(walls.kind(for: scheme).title)")
-                infoLine("外观", scheme == .dark ? "深色（跟随系统）" : "浅色（跟随系统）")
+                infoLine("外观", theme.appearance.title)
+                infoLine("材质", theme.material.title)
                 infoLine("视觉效果", quality.title)
                 infoLine("降低透明度", reduceTransparency ? "已开启 → 全部实色" : "未开启")
             }
@@ -202,7 +201,7 @@ struct GlassThemeCenterView: View {
                 .foregroundStyle(Ink.secondary)
                 .accessibilityAddTraits(.isHeader)
 
-            Text("「关闭」就是现在的界面：卡片仍走系统液态玻璃，一个像素都不变。「大气玻璃」把每一层玻璃的填充、描边、高光、内暗边、阴影、圆角交给同一套令牌解析；颜色由壁纸折射提供，不铺大面积白底。")
+            Text("「关闭」就是现在的界面：卡片仍走系统液态玻璃，一个像素都不变。「大气玻璃」把每一层玻璃的填充、描边、高光、内暗边、阴影、圆角交给同一套令牌解析；颜色取自当前页面底，不铺大面积白底。")
                 .font(.caption)
                 .foregroundStyle(Ink.secondary)
                 .fixedSize(horizontal: false, vertical: true)

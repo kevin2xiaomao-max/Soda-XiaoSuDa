@@ -11,8 +11,6 @@ import SwiftData
 /// - 账本容器仍在**后台线程**建（`StoreBootstrap.make()`），不占主线程；
 /// - 首页仍然等开屏退干净才建：两套界面不同时在场。
 struct LaunchGate: View {
-    @Environment(\.colorScheme) private var scheme
-
     /// 账本容器（首帧之后、后台线程建好再送回来）
     @State private var store: StoreSnapshot?
     /// 开屏建没建：首帧故意是 false，下一帧才 true
@@ -24,9 +22,9 @@ struct LaunchGate: View {
 
     var body: some View {
         ZStack {
-            // 首帧**只画这一块底**：一条渐变，没有光晕、没有 Canvas、没有材质，
-            // 也没有 SwiftData。和首页同一套主题色，首帧→开屏之间不闪白、不闪黑。
-            WallpaperPlateView(light: scheme != .dark).ignoresSafeArea()
+            // 首帧**只画这一块底**：T1 起就是全 App 同一条令牌页底（浅白 / 中性近黑），
+            // 由已存的外观选择直接解析（不等 trait），首帧→开屏→首页同一色，不闪旧色。
+            PageBackgroundFill().ignoresSafeArea()
 
             if homeUp, let store {
                 if let container = store.container {

@@ -33,9 +33,29 @@ struct SodaGlassMark: View {
     /// 开屏用：不铺 `ultraThinMaterial`。材质在冷启动头几帧要现建一层背景模糊，
     /// 92pt 的小方块上肉眼分不出，却是一份白占的缓冲。换成一层半透明白，其余一样。
     var flat: Bool = false
+    /// T1 开屏跟随外观：落在浅色令牌底上时，高光/描边/叶子改深色，不然白压白看不见
+    var lightSurface: Bool = false
 
     private var surface: AnyShapeStyle {
-        flat ? AnyShapeStyle(Color.white.opacity(0.12)) : AnyShapeStyle(Material.ultraThinMaterial)
+        if flat {
+            return AnyShapeStyle(lightSurface ? Color.black.opacity(0.06) : Color.white.opacity(0.12))
+        }
+        return AnyShapeStyle(Material.ultraThinMaterial)
+    }
+
+    private var edgeColors: [Gradient.Stop] {
+        if lightSurface {
+            return [
+                .init(color: .black.opacity(0.32), location: 0),
+                .init(color: .black.opacity(0.06), location: 0.55),
+                .init(color: .black.opacity(0.16), location: 1)
+            ]
+        }
+        return [
+            .init(color: .white.opacity(0.90), location: 0),
+            .init(color: .white.opacity(0.10), location: 0.55),
+            .init(color: .white.opacity(0.42), location: 1)
+        ]
     }
 
     var body: some View {
@@ -47,11 +67,7 @@ struct SodaGlassMark: View {
             .overlay {
                 shape.strokeBorder(
                     LinearGradient(
-                        stops: [
-                            .init(color: .white.opacity(0.90), location: 0),
-                            .init(color: .white.opacity(0.10), location: 0.55),
-                            .init(color: .white.opacity(0.42), location: 1)
-                        ],
+                        stops: edgeColors,
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
@@ -60,13 +76,13 @@ struct SodaGlassMark: View {
             }
             // 玻璃后面透出一点品牌绿：不是一块灰方块
             .overlay {
-                shape.fill(Brand.color.opacity(0.16))
+                shape.fill(Brand.color.opacity(lightSurface ? 0.10 : 0.16))
             }
             .overlay {
                 Image(systemName: "leaf.fill")
                     .font(.system(size: side * 0.34, weight: .semibold))
-                    .foregroundStyle(IntroPalette.bone)
-                    .shadow(color: IntroPalette.night.opacity(0.35), radius: 3, y: 1)
+                    .foregroundStyle(lightSurface ? Brand.color : IntroPalette.bone)
+                    .shadow(color: lightSurface ? .clear : IntroPalette.night.opacity(0.35), radius: 3, y: 1)
             }
             .accessibilityHidden(true)
     }

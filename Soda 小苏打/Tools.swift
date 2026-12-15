@@ -189,7 +189,7 @@ struct ToolsHubView: View {
             .padding(.bottom, 32)
         }
         .scrollIndicators(.hidden)
-        .background(WallpaperBackground())
+        .pageBackground()
         .scrollEdgeEffectStyle(.hard, for: .top)
         .pageChrome("小工具", enabled: asPage, closeLabel: "关闭小工具") { dismiss() }
     }
@@ -288,7 +288,7 @@ struct ToolPage<Content: View>: View {
 
     var body: some View {
         content
-            .background(WallpaperBackground())
+            .pageBackground()
             .scrollEdgeEffectStyle(.hard, for: .top)
             .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .top, spacing: 0) {

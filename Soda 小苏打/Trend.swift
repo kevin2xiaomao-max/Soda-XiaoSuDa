@@ -123,7 +123,7 @@ struct IncomeTrendDetail: View {
 
     var body: some View {
         ZStack {
-            Paper.background
+            PageBackgroundFill()
 
             LinearGradient(
                 colors: [Brand.color.opacity(0.10), .clear],

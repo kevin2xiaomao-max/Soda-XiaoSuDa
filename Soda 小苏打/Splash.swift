@@ -23,6 +23,17 @@ struct SplashView: View {
     let onFinish: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
+    /// T1：开屏底色跟随全 App 的令牌页底（浅白 / 中性近黑），文字也按明暗取令牌
+    @State private var theme = ThemeSettingsStore.shared
+
+    private var palette: ThemePalette {
+        ThemePalette.resolved(appearance: theme.appearance, system: scheme)
+    }
+
+    private var dark: Bool {
+        ThemePalette.isDark(appearance: theme.appearance, system: scheme)
+    }
 
     /// 图标淡入
     @State private var markIn = false
@@ -35,15 +46,15 @@ struct SplashView: View {
 
     var body: some View {
         ZStack {
-            // 开屏固定这一块墨绿，不管系统什么外观都是它
-            SplashBackdrop()
+            // T1：开屏底色 = 全 App 统一的令牌页底（浅白 / 中性近黑），和根视图、首页首帧同色
+            PageBackgroundFill()
                 .ignoresSafeArea()
 
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
 
                 // 应用图标（`flat`：不铺 ultraThinMaterial，见 `SodaGlassMark`）
-                SodaGlassMark(side: 92, flat: true)
+                SodaGlassMark(side: 92, flat: true, lightSurface: !dark)
                     .scaleEffect(markIn || reduceMotion ? 1 : 0.86)
                     .opacity(markIn || reduceMotion ? 1 : 0)
                     .animation(reduceMotion ? Motion.fade : Motion.snappy, value: markIn)
@@ -51,7 +62,7 @@ struct SplashView: View {
                 Text(Soda.mark)
                     .font(.system(size: 46, weight: .bold))
                     .tracking(2)
-                    .foregroundStyle(IntroPalette.bone)
+                    .foregroundStyle(palette.textPrimary)
                     .padding(.top, 26)
                     .opacity(wordIn || reduceMotion ? 1 : 0)
                     .offset(y: wordIn || reduceMotion ? 0 : 10)
@@ -59,7 +70,7 @@ struct SplashView: View {
                 Text(Soda.markZh)
                     .font(.system(size: 19, weight: .semibold))
                     .tracking(9)
-                    .foregroundStyle(IntroPalette.mist)
+                    .foregroundStyle(palette.textSecondary)
                     .padding(.top, 6)
                     .opacity(wordIn || reduceMotion ? 1 : 0)
                     .offset(y: wordIn || reduceMotion ? 0 : 8)
@@ -68,7 +79,7 @@ struct SplashView: View {
                 Text(Soda.tagline)
                     .font(.system(size: 13, weight: .medium))
                     .tracking(5)
-                    .foregroundStyle(IntroPalette.faint)
+                    .foregroundStyle(palette.textSecondary)
                     .padding(.top, 10)
                     .opacity(wordIn || reduceMotion ? 1 : 0)
                     .offset(y: wordIn || reduceMotion ? 0 : 6)
@@ -161,44 +172,10 @@ struct SplashView: View {
 
 // MARK: - 开屏的底
 
-/// 一块**纯渐变**的深墨绿 + 两团柔光（右上品牌绿、左下深墨绿）+ 顶上一点点白雾。
-/// 色值和介绍页 `IntroField.backdrop` 完全一样：两处是同一块绿，但这里没有 Canvas、
-/// 没有 TimelineView、没有半透明材质——冷启动第二帧建它几乎不花内存。
+/// T1：开屏不再用旧的深墨绿渐变/柔光，直接和全 App 同一块令牌页底。
+/// 保留这个空壳只为了让旧注释里的入口不会忽然编不过；真正上色的是 `PageBackgroundFill`。
 private struct SplashBackdrop: View {
     var body: some View {
-        ZStack {
-            LinearGradient(
-                stops: [
-                    .init(color: IntroPalette.night, location: 0),
-                    .init(color: IntroPalette.deep, location: 0.42),
-                    .init(color: IntroPalette.forest, location: 0.78),
-                    .init(color: IntroPalette.night, location: 1)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-
-            // 右上角一团品牌绿的柔光
-            RadialGradient(
-                colors: [Color(rgb: 0x2FBF71).opacity(0.30), .clear],
-                center: UnitPoint(x: 0.84, y: 0.10),
-                startRadius: 4,
-                endRadius: 330
-            )
-
-            // 左下角压一档更深的墨绿，字标那一块才亮得起来
-            RadialGradient(
-                colors: [Color(rgb: 0x0E6B52).opacity(0.45), .clear],
-                center: UnitPoint(x: 0.08, y: 0.92),
-                startRadius: 8,
-                endRadius: 420
-            )
-
-            LinearGradient(
-                colors: [Color.white.opacity(0.05), .clear],
-                startPoint: .top,
-                endPoint: .center
-            )
-        }
+        PageBackgroundFill()
     }
 }

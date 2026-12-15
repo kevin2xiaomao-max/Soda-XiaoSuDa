@@ -16,9 +16,8 @@ extension UIColor {
 /// 只给这几处：图标、选中态（底栏/侧边栏胶囊/今天圆点）、主按钮、已完成对勾、标记已收、开屏中线。
 /// 每屏绿只做点缀：不铺大面积底，不把金额和正文数字染绿。
 enum Brand {
-    /// 强调色：默认就是定版绿。节日主题包（圣诞 / 春节 / …）开着的时候跟着主题换一个色，
-    /// 节过又回到绿。读的是 `ThemeAccent` 里的存储属性，所以一换主题，
-    /// 用到强调色的地方会自己重画。
+    /// 强调色：默认就是定版绿；颜色转换页手动设过自定义强调色时按它走，随时能恢复品牌绿。
+    /// 读的是 `ThemeAccent` 里的存储属性，所以改强调色时用到强调色的地方会自己重画。
     static var color: Color { ThemeAccent.shared.tint }
 
     /// 导出图片固定用浅色版本（分享出去的图不跟主题跑）
@@ -126,10 +125,10 @@ extension View {
     /// 顶部改成明确的硬边界，底部干脆交给底栏自己的液态玻璃，只留自然折射。
     func paperBackground() -> some View {
         scrollContentBackground(.hidden)
-            // 全局壁纸（默认晨光网格 / 深藏青，可换成照片），玻璃卡就靠它当折射源。
+            // T1：页面最底层统一铺令牌 background（浅白 / 深中性近黑），不再铺壁纸。
             // 背景要自己 ignore 安全区：不然状态栏下面和底栏后面会露出 TabView 的黑底，
-            // 看着就是两条实色黑带（也正是底栏透不出壁纸的原因）。
-            .background { WallpaperBackground().ignoresSafeArea() }
+            // 看着就是两条实色黑带。
+            .background { PageBackgroundFill().ignoresSafeArea() }
             // 上下两道滚动边缘都关掉：系统默认那层会把壁纸糊成一片白雾。
             // 顶部由 PageHeader 的不透明标题带负责，底部交给底栏自己的液态玻璃。
             .scrollEdgeEffectHidden(true, for: .top)
@@ -205,17 +204,10 @@ private struct FormSectionNoteModifier: ViewModifier {
 /// 仍然完全不透明：滚过去的正文一点也透不出来。
 struct PageBandBackground: View {
     var body: some View {
-        GeometryReader { geo in
-            let screen = UIScreen.main.bounds.size
-            let frame = geo.frame(in: .global)
-            WallpaperFill(size: screen)
-                // 整张壁纸同尺寸、同原点：往上/往左推掉带子自己在窗口里的偏移，
-                // 带子里留下的就正好是它那一截
-                .offset(x: -frame.minX, y: -frame.minY)
-        }
-        .clipped()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        // T1：页面底是令牌实色，标题带用同一块色就严丝合缝，不再裁壁纸。
+        PageBackgroundFill()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 

@@ -18,7 +18,7 @@ extension View {
         listStyle(.insetGrouped)
             .listSectionSpacing(Radius.gap)
             .scrollContentBackground(.hidden)
-            .background { WallpaperBackground().ignoresSafeArea() }
+            .background { PageBackgroundFill().ignoresSafeArea() }
             .scrollEdgeEffectStyle(.hard, for: .top)
             .tint(.primary)
     }

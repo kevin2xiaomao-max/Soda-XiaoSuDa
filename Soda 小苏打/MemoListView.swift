@@ -152,7 +152,7 @@ struct MemoPageView: View {
         NavigationStack {
             MemoListView(asPage: true)
         }
-        .background(WallpaperBackground())
+        .pageBackground()
     }
 }
 

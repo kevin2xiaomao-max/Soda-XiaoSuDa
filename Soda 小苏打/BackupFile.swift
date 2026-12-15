@@ -732,7 +732,7 @@ struct BackupPageView: View {
             // 2) 分区标题带要按整屏坐标取色，才和壁纸接得上。
             // 页眉改用 App 自己的 PageHeader：34pt 墨色大标题 + 关闭圆钮，一眼看得清。
             .scrollContentBackground(.hidden)
-            .background(WallpaperBackground())
+            .pageBackground()
             // 顶部硬边界、底部交给自己的玻璃：和今天/待办/日历/经营同一口径
             .scrollEdgeEffectStyle(.hard, for: .top)
             .scrollEdgeEffectHidden(true, for: .bottom)

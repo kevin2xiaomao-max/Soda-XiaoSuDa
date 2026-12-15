@@ -67,8 +67,8 @@ struct ProfileView: View {
     /// 关于 → 功能介绍：和侧边栏「功能介绍」同一个页面、同一份内容
     @State private var showingGuide = false
     @State private var hasAIKey = false
-    /// 壁纸选择（格子里显示当前那张的名字）
-    @State private var store = WallpaperStore.shared
+    /// T1：设置首页「主题与外观」行尾显示当前外观（不再显示壁纸名）
+    @State private var theme = ThemeSettingsStore.shared
 
     private var provider: AIProvider {
         AIProvider(rawValue: aiProviderRaw) ?? .deepseek
@@ -207,9 +207,9 @@ struct ProfileView: View {
             Section {
                 NavigationLink(value: SettingsPage.appearance) {
                     SettingsRowLabel(
-                        icon: "photo.on.rectangle.angled",
+                        icon: "circle.lefthalf.filled",
                         title: "主题与外观",
-                        value: store.kind(for: colorScheme).title
+                        value: theme.appearance.title
                     )
                 }
                 .settingsRow()
@@ -776,8 +776,6 @@ private struct AppearanceSettingsPage: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
-    @State private var showingWallpaper = false
-    @State private var store = WallpaperStore.shared
     @State private var theme = ThemeSettingsStore.shared
 
     private var resolution: ThemeSurfaceResolution {
@@ -804,29 +802,8 @@ private struct AppearanceSettingsPage: View {
             } header: {
                 Text("材质")
             }
-
-            Section {
-                Button {
-                    Haptics.tap()
-                    showingWallpaper = true
-                } label: {
-                    SettingsRowLabel(
-                        icon: "photo.on.rectangle.angled",
-                        title: "壁纸",
-                        value: store.kind(for: colorScheme).title
-                    )
-                }
-                .settingsRow()
-
-                SettingsHint("浅色和深色可以各设一张壁纸；换好的外观立刻生效，只存在这台手机上。")
-            } header: {
-                Text("壁纸")
-            }
         }
         .settingsListChrome()
-        .fullScreenCover(isPresented: $showingWallpaper) {
-            WallpaperView(asPage: true)
-        }
     }
 
     // MARK: 外观三选
@@ -1080,7 +1057,7 @@ struct ExportPreviewView: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
             }
-            .background { WallpaperBackground().ignoresSafeArea() }
+            .background { PageBackgroundFill().ignoresSafeArea() }
             .navigationTitle(asPage ? "" : title)
             .navigationBarTitleDisplayMode(.inline)
             // 整屏页：壁纸一通到底，页眉用 App 自己的（分享 / 复制 / 关闭都在页眉胶囊里）
