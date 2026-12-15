@@ -78,6 +78,11 @@ struct ContentView: View {
     /// 整屏尺寸（含安全区）。第二批的浮层卡片：缩放、右移、菜单露出的宽度都按它算
     @State private var shellSize: CGSize = .zero
 
+    /// 真实窗口安全区与窗口尺寸（由 UIKit 读取）：侧栏面板按整窗大小摆放、标题 / 底排按安全区让位。
+    @State private var windowMetrics = WindowMetrics()
+    /// 根层 ZStack 在窗口里的原点：它被安全区居中（本机 y 15.33），侧栏层按它反向校准。
+    @State private var rootOrigin: CGPoint = .zero
+
     /// 第二批 Muse 几何常量（全 App 唯一数值来源，`MuseCardSurface` 也读这几项）：
     /// 侧栏占屏宽 78%、卡片终点缩放 0.92、卡片与侧栏视觉重叠 10pt。
     private static let sidebarWidthRatio: CGFloat = 0.78
@@ -145,6 +150,21 @@ struct ContentView: View {
                     .onChange(of: proxy.size) { _, size in shellSize = size }
             }
             .ignoresSafeArea()
+        }
+        // 根层实际原点（整窗高在安全区里居中后的偏移）：侧栏层按它校准到窗口 0…H
+        .background {
+            GeometryReader { proxy in
+                let origin = proxy.frame(in: .global).origin
+                Color.clear
+                    .onAppear { if rootOrigin != origin { rootOrigin = origin } }
+                    .onChange(of: origin) { _, new in if rootOrigin != new { rootOrigin = new } }
+            }
+            .allowsHitTesting(false)
+        }
+        // 真实窗口安全区 / 窗口尺寸：启动就读好，侧栏打开第一帧就能正确让位
+        .background {
+            WindowSafeAreaProbe { metrics in windowMetrics = metrics }
+                .allowsHitTesting(false)
         }
         // 侧边栏点开的东西都从根上弹：侧边栏收起也不打断
         .sheet(item: $shell.sheet) { item in
@@ -323,19 +343,27 @@ struct ContentView: View {
     /// 侧边栏这一层（2-C0 起在**底层**、压在浮卡下面）：一列固定不动的菜单面板。
     /// 不再 `.offset(x: -sidebarWidth * (1 - reveal))` 滑入——菜单固定不动，开合只动浮卡。
     /// 关着时不建菜单（`SidebarView` 有两条 @Query）；滑出一点就建，关到底延后拆。
+    ///
+    /// **整窗对齐（本轮修复）**：面板必须和浮卡（`MuseCardSurface` 的整窗 W×H 卡）同一套坐标。
+    /// 根层 ZStack 被安全区居中，原点在窗口里有偏移（由 `rootOrigin` 实测）；
+    /// 这里反向 offset，并把面板高度锁成真实窗口高度（不跟着根层被撑大），
+    /// 面板刚好落在窗口 0…W × 0…H：上边不进状态栏、下边不出屏，开合上下与浮卡对齐。
     private var sidebarStage: some View {
-        ZStack(alignment: .topLeading) {
+        let panelHeight = windowMetrics.height > 0 ? windowMetrics.height : 812
+        return ZStack(alignment: .topLeading) {
             if sidebarMounted {
                 SidebarView(
                     width: sidebarWidth,
+                    windowInsets: windowMetrics.insets,
                     onClose: closeSidebar
                 )
-                    .frame(width: sidebarWidth)
-                    .frame(maxHeight: .infinity, alignment: .top)
+                .frame(width: sidebarWidth, height: panelHeight, alignment: .topLeading)
             }
         }
         // 铺满整屏、top-leading 对齐：这一层不按内容宽度被外层 ZStack 居中（否则右偏 41pt）
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // 抵消根层被安全区居中的位移，面板落回窗口 0…H
+        .offset(x: -rootOrigin.x, y: -rootOrigin.y)
         // 只在完全打开时接触摸；浮卡打开态 `allowsHitTesting(false)`，点按落到这里的菜单行
         .allowsHitTesting(reveal > 0.999)
         .accessibilityHidden(reveal < 0.999)
@@ -814,6 +842,82 @@ struct ContentView: View {
         .padding(.horizontal, 16)
         .padding(.top, 6)
         .transition(.move(edge: .top).combined(with: .opacity))
+    }
+}
+
+/// 真实窗口的安全区与尺寸（由 UIKit 直接读，不受根层偏移影响）。
+struct WindowMetrics: Equatable {
+    var top: CGFloat = 0
+    var bottom: CGFloat = 0
+    var leading: CGFloat = 0
+    var trailing: CGFloat = 0
+    var width: CGFloat = 0
+    var height: CGFloat = 0
+
+    var insets: EdgeInsets {
+        EdgeInsets(top: top, leading: leading, bottom: bottom, trailing: trailing)
+    }
+}
+
+/// 真实窗口安全区 / 尺寸探针：直接读 `UIWindow.safeAreaInsets` 与 `UIWindow.bounds`。
+/// 侧栏面板按整窗尺寸摆放，标题让位 6 + top、底排让位 18 + bottom 都按它算。
+private struct WindowSafeAreaProbe: UIViewRepresentable {
+    var onChange: (WindowMetrics) -> Void
+
+    func makeUIView(context: Context) -> ProbeView {
+        let view = ProbeView()
+        view.onChange = onChange
+        return view
+    }
+
+    func updateUIView(_ uiView: ProbeView, context: Context) {
+        uiView.onChange = onChange
+        uiView.report()
+    }
+
+    final class ProbeView: UIView {
+        var onChange: ((WindowMetrics) -> Void)?
+        private var last: WindowMetrics?
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+            backgroundColor = .clear
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            report()
+        }
+
+        override func safeAreaInsetsDidChange() {
+            super.safeAreaInsetsDidChange()
+            report()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            report()
+        }
+
+        func report() {
+            guard let window else { return }
+            let raw = window.safeAreaInsets
+            let metrics = WindowMetrics(
+                top: max(raw.top, 0),
+                bottom: max(raw.bottom, 0),
+                leading: max(raw.left, 0),
+                trailing: max(raw.right, 0),
+                width: window.bounds.width,
+                height: window.bounds.height
+            )
+            guard last != metrics else { return }
+            last = metrics
+            let callback = onChange
+            DispatchQueue.main.async { callback?(metrics) }
+        }
     }
 }
 

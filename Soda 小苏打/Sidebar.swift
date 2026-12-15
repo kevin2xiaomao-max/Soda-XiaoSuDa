@@ -260,20 +260,28 @@ private struct RowFramePreference: PreferenceKey {
     }
 }
 
-// MARK: - 顶部安全区探针（灵动岛 / 刘海 / 状态栏）
+// MARK: - 安全区探针（灵动岛 / 状态栏 / 底部小白条）
 
-/// 量出「侧栏面板自己压进顶部安全区多高」，专给侧栏标题让位用。
+/// 面板量到的真实安全区（上 / 下）。
+struct SidebarSafeInsets: Equatable {
+    var top: CGFloat = 0
+    var bottom: CGFloat = 0
+    static let zero = SidebarSafeInsets()
+}
+
+/// 量出面板自己的 UIKit `safeAreaInsets`（上 / 下），专给侧栏标题和底排让位用。
 ///
-/// **根因（2-C1 补修）**：根层 ZStack 里有 `ignoresSafeArea` 的背景（页底、浮卡），
-/// 整层被撑成整窗高，再被系统在安全区里垂直居中——面板顶边就不在屏幕顶也不在安全区下
-/// （实测 375×812：面板顶 15.33pt，而窗口顶部安全区是 61pt；灵动岛区域到 61pt）。
-/// SwiftUI 的 `GeometryReader.safeAreaInsets` 只报 15.33pt（SwiftUI 自己的算法），
-/// 不够让开灵动岛；UIKit 按这个面板在窗口里的真实位置算 `safeAreaInsets`：
-/// 面板压进安全区多少，它就报多少（这里 45.67pt）。
-/// 于是「6 + 让位」永远把标题放在真实安全区下 6pt：哪台机型、有没有灵动岛、
-/// 竖屏横屏、分屏，全部由系统给，不写死任何偏移。
-private struct SidebarTopSafeAreaProbe: UIViewRepresentable {
-    var onChange: (CGFloat) -> Void
+/// **根因（本轮对齐修复）**：根层 ZStack 里有 `ignoresSafeArea` 的背景（页底、浮卡），
+/// 整层被撑成整窗高，再被系统在安全区里垂直居中——面板顶边不在屏幕顶也不在安全区下
+/// （实测 375×812：面板顶 15.33pt，窗口顶 0、顶部安全区 61pt、底部 30.33pt）。
+/// 于是标题靠旧探针补了顶，但底排仍按「站在安全区里」加 18pt，整排落到屏幕下缘外被裁掉，
+/// 上下也不对称。
+/// 现在由 ContentView 把整个侧栏层整窗对齐（0…W × 0…H，和浮卡同一套整窗坐标），
+/// 面板四边就是窗口四边；UIKit 按面板在窗口里的真实位置给 `safeAreaInsets`：
+/// 面板压进状态栏 / 小白条多少就报多少（本机 top 61 / bottom 30.33）。
+/// 标题让位 6 + top、底排让位 18 + bottom：机型、灵动岛、竖屏横屏分屏全部由系统给，不写死。
+private struct SidebarSafeAreaProbe: UIViewRepresentable {
+    var onChange: (SidebarSafeInsets) -> Void
 
     func makeUIView(context: Context) -> ProbeView {
         let view = ProbeView()
@@ -287,8 +295,8 @@ private struct SidebarTopSafeAreaProbe: UIViewRepresentable {
     }
 
     final class ProbeView: UIView {
-        var onChange: ((CGFloat) -> Void)?
-        private var last: CGFloat?
+        var onChange: ((SidebarSafeInsets) -> Void)?
+        private var last: SidebarSafeInsets?
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -303,6 +311,11 @@ private struct SidebarTopSafeAreaProbe: UIViewRepresentable {
             report()
         }
 
+        override func didMoveToSuperview() {
+            super.didMoveToSuperview()
+            report()
+        }
+
         override func safeAreaInsetsDidChange() {
             super.safeAreaInsetsDidChange()
             report()
@@ -313,13 +326,16 @@ private struct SidebarTopSafeAreaProbe: UIViewRepresentable {
             report()
         }
 
-        /// 面板顶边压进安全区多少（没压到就是 0）
+        /// 面板自己的安全区（整窗对齐后 = 窗口安全区）
         func report() {
-            let top = max(safeAreaInsets.top, 0)
-            guard last != top else { return }
-            last = top
+            let insets = SidebarSafeInsets(
+                top: max(safeAreaInsets.top, 0),
+                bottom: max(safeAreaInsets.bottom, 0)
+            )
+            guard last != insets else { return }
+            last = insets
             let callback = onChange
-            DispatchQueue.main.async { callback?(top) }
+            DispatchQueue.main.async { callback?(insets) }
         }
     }
 }
@@ -334,9 +350,16 @@ struct SidebarView: View {
     let onClose: () -> Void
     /// 面板宽度：默认还是原来的 300；第二批浮层侧边栏按屏幕宽度传进来（窄屏 228）
     var width: CGFloat = 300
+    /// 整窗真实安全区（ContentView 启动时从窗口量好传进来；首帧就让位，不会先画到状态栏里再跳）
+    var windowInsets = EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0)
 
-    init(width: CGFloat = 300, onClose: @escaping () -> Void) {
+    init(
+        width: CGFloat = 300,
+        windowInsets: EdgeInsets = EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0),
+        onClose: @escaping () -> Void
+    ) {
         self.width = width
+        self.windowInsets = windowInsets
         self.onClose = onClose
         // 一滑出来胶囊就在上次打开的那行（不用等 onAppear）
         let saved = UserDefaults.standard
@@ -370,8 +393,10 @@ struct SidebarView: View {
 
     @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 52
     @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 20
-    /// 面板顶边压进顶部安全区的高度（由 `SidebarTopSafeAreaProbe` 实测，不写死）
-    @State private var topSafeInset: CGFloat = 0
+    /// 面板自己实测的安全区（`SidebarSafeAreaProbe`，不写死）；和传入值取大，旋转 / 首帧都不漏让位
+    @State private var measuredInsets = SidebarSafeInsets.zero
+    private var safeTop: CGFloat { max(windowInsets.top, measuredInsets.top) }
+    private var safeBottom: CGFloat { max(windowInsets.bottom, measuredInsets.bottom) }
 
     /// 面板上的字色：全部取主题令牌（浅色深墨字 / 深色白字），不再写旧墨绿
     private var ink: Color { SidebarPalette.ink(scheme) }
@@ -429,8 +454,8 @@ struct SidebarView: View {
         // 平铺的一块实色：不玻璃、不投影。
         // 背景钻到安全区里（状态栏、小白条也是同一块），面板才是一整片，不是中间一段
         .background { panelBackground }
-        // 顶部安全区探针：只量「面板压进安全区多少」，不给任何控件。
-        .background { SidebarTopSafeAreaProbe { topSafeInset = $0 } }
+        // 安全区探针：量面板自己的上 / 下安全区（整窗对齐后 = 窗口安全区），不给任何控件。
+        .background { SidebarSafeAreaProbe { measuredInsets = $0 } }
         // 开合手势统一在 ContentView 层处理（要跟手，就得跟内容区一起算进度），
         // 这里不再自己吞横向拖动
         // 留住里面的每一行、每个按钮给 VoiceOver，只声明成模态层
@@ -453,9 +478,10 @@ struct SidebarView: View {
     /// 面板底：T1 唯一的令牌页底（浅 #FFFFFF / 深 #0B0F0E），深浅跟随。
     /// 2-C1：面板本身不套玻璃（列表去玻璃原则），材质只给浮动胶囊 / 重点表面；
     /// 浮卡浮在上面靠柔和阴影分层。
+    /// 面板现在整窗对齐（自己就是 0…W × 0…H），背景只填自己的 bounds 就盖满状态栏 / 小白条；
+    /// 不再 `.ignoresSafeArea()`（那会把侧栏的尺寸向上多报一段安全区，反过来把根层撑高）。
     private var panelBackground: some View {
         PageBackgroundFill()
-            .ignoresSafeArea()
     }
 
     // MARK: 选中胶囊
@@ -611,10 +637,11 @@ struct SidebarView: View {
             .accessibilityLabel("收起侧边栏")
         }
         .padding(.leading, 24)
-        .padding(.trailing, 12)
-        // 6 + 让位：让位 = 面板顶边压进安全区的高度（灵动岛 / 刘海 / 状态栏）。
-        // 面板顶边在安全区下时让位为 0，标题仍在安全区下 6pt；永远不写死 44 / 59 这类偏移
-        .padding(.top, 6 + topSafeInset)
+        // 关钮右缘让到 20：浮卡左缘在 width−10，胶囊阴影半径 10，
+        // 20 让关钮连同自身阴影停在浮卡之外，不再和主卡贴在一起 / 重叠
+        .padding(.trailing, 20)
+        // 6 + 真实顶部安全区：标题行和关闭钮都落在状态栏 / 灵动岛之下（不写死 44 / 59）
+        .padding(.top, 6 + safeTop)
         .padding(.bottom, 10)
     }
 
@@ -690,9 +717,9 @@ struct SidebarView: View {
         }
         .padding(.horizontal, 16)
         .padding(.top, 10)
-        // 离底部安全区 18pt（16–20 区间）。侧栏平铺在整屏上，走真实 safeAreaInsets；
-        // 底栏已经跟浮卡走了，不再为它写死 51pt 的让位
-        .padding(.bottom, 18)
+        // 离底部安全区 18pt（16–20 区间）。面板已整窗对齐，这里读真实底部安全区（本机 30.33），
+        // 设置 / 搜索 / 记一笔三颗胶囊完整落在小白条之上，不再被屏幕下缘裁掉
+        .padding(.bottom, 18 + safeBottom)
     }
 
     /// 44 直径的圆钮（设置、记一笔）：和中间的搜索胶囊同一高度、同一基线。
