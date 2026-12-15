@@ -365,7 +365,7 @@ struct ReconcileTool: View {
         .undoInset($undo)
         .sheet(item: $confirm) { row in
             ReconcileConfirmCard(row: row, channel: channel) { entry in
-                undo = UndoBanner(message: "已补记 \(Money.text(entry.amount))") {
+                undo = UndoBanner(message: "已补记 \(Privacy.money(entry.amount))") {
                     context.delete(entry)
                     SaveHelper.save(context, "撤销补记")
                 }
@@ -572,7 +572,7 @@ struct ReconcileTool: View {
                             .font(.footnote.weight(.semibold))
                             .frame(minHeight: 44)
                             .padding(.horizontal, 6)
-                            .accessibilityLabel("补记 \(row.dayLine) \(Money.text(row.amount))")
+                            .accessibilityLabel("补记 \(row.dayLine) \(Privacy.money(row.amount))")
                         }
                     }
                 }

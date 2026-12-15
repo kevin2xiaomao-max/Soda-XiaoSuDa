@@ -129,7 +129,7 @@ struct EntryCelebrationOverlay: View {
                 .foregroundStyle(Ink.secondary)
                 .lineLimit(1)
 
-            Text(Money.text(celebration.counter))
+            Text(Privacy.money(celebration.counter))
                 .font(.title3.weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(.primary)
@@ -142,7 +142,7 @@ struct EntryCelebrationOverlay: View {
         // 飞行中的小卡也是弹层：实色底，飞过页面时字不被叶子内容干扰
         .solidPanel(radius: Radius.sheet)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("已记账 \(Money.text(celebration.amount))")
+        .accessibilityLabel("已记账 \(Privacy.money(celebration.amount))")
     }
 
     /// 二次贝塞尔：起点先往上拱一下，再落到底栏那颗图标，避免直线穿过内容

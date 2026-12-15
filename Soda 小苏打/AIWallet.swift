@@ -270,11 +270,14 @@ enum AIUsage {
 
 struct AIWalletLine: View {
     @State private var wallet = AIWallet.shared
+    /// P2：余额默认只给遮罩，主动点一下才露数字；离开这一页又藏回去
+    @State private var revealed = false
 
     var body: some View {
         Button {
             Haptics.tap()
-            Task { await wallet.refresh(force: true) }
+            revealed.toggle()
+            if revealed { Task { await wallet.refresh(force: true) } }
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Image(systemName: icon)
@@ -305,8 +308,9 @@ struct AIWalletLine: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(accessibilityText)
-        .accessibilityHint("点一下重新查一次 DeepSeek 余额")
+        .accessibilityHint("点一下显示或藏起 DeepSeek 余额")
         .task { await wallet.refresh() }
+        .onDisappear { revealed = false }
     }
 
     private var icon: String {
@@ -317,6 +321,9 @@ struct AIWalletLine: View {
     private var text: String {
         if wallet.loading, wallet.snapshot == nil { return "正在查 DeepSeek 余额…" }
         if let snapshot = wallet.snapshot {
+            guard revealed else {
+                return snapshot.isEmpty ? "DeepSeek 余额 •••• · 不足 1 元（点开查看）" : "DeepSeek 余额 •••• · 点开查看"
+            }
             var line = snapshot.lineText
             if snapshot.isEmpty {
                 line += " · 不足 1 元"
@@ -340,6 +347,7 @@ struct AIWalletLine: View {
 
     private var accessibilityText: String {
         if let snapshot = wallet.snapshot {
+            guard revealed else { return "DeepSeek 余额，已隐藏，点开查看" }
             var line = "DeepSeek 余额 \(snapshot.totalText)，赠送 \(snapshot.grantedText)，充值 \(snapshot.toppedUpText)"
             if snapshot.isEmpty { line += "，不足一元，点充值" }
             else if snapshot.isLow { line += "，不足五元" }

@@ -779,7 +779,8 @@ struct AmountText: View {
     var muted: Bool = false
 
     var body: some View {
-        Text((isExpense ? "−" : "") + Money.text(value))
+        // P1：全 App 的金额文字都从这一处走，跟着全局那一个开关一起藏（藏起来时只画 ••••）
+        Text(Privacy.money(value, isExpense: isExpense))
             .font(weight.map { font.weight($0) } ?? font)
             .monospacedDigit()
             // 退一步的金额用次要墨（≥6.6:1），但仍中性色、仍等宽

@@ -285,7 +285,7 @@ struct BusinessForecastCard: View {
                         switcher
 
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(CashForecast.approx(current.balance))
+                            Text(Privacy.text(CashForecast.approx(current.balance)))
                                 .font(.title2.weight(.semibold))
                                 .monospacedDigit()
                                 .foregroundStyle(current.balance < 0 ? Warning.color : Color.primary)
@@ -321,12 +321,12 @@ struct BusinessForecastCard: View {
                             )
                             stat(
                                 label: "那天预计",
-                                value: CashForecast.approx(current.tightBalance),
+                                value: Privacy.text(CashForecast.approx(current.tightBalance)),
                                 tint: current.dips ? Warning.color : Color.primary
                             )
                             stat(
                                 label: "日均净流入",
-                                value: CashForecast.approx(data.dailyNet),
+                                value: Privacy.text(CashForecast.approx(data.dailyNet)),
                                 tint: Color.primary
                             )
                         }
@@ -386,7 +386,7 @@ struct BusinessForecastCard: View {
                 Group {
                     switch idea {
                     case .idle:
-                        Text(forecast.localLine(for: days))
+                        Text(Privacy.text(forecast.localLine(for: days)))
                             .foregroundStyle(Ink.secondary)
                     case .loading:
                         HStack(spacing: 6) {
@@ -396,10 +396,10 @@ struct BusinessForecastCard: View {
                                 .foregroundStyle(Ink.secondary)
                         }
                     case .ready(let text):
-                        Text(text)
+                        Text(Privacy.text(text))
                             .foregroundStyle(.primary)
                     case .failed:
-                        Text(forecast.localLine(for: days))
+                        Text(Privacy.text(forecast.localLine(for: days)))
                             .foregroundStyle(Ink.secondary)
                     }
                 }

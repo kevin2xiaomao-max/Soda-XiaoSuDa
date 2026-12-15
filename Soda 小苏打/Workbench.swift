@@ -327,13 +327,13 @@ struct WorkbenchView: View {
                     .environment(\.locale, Locale(identifier: "en_US"))
                     .accessibilityHidden(true)
 
-                Text(morningLine)
+                Text(Privacy.text(morningLine))
                     .font(.footnote)
                     .foregroundStyle(Ink.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("晨报：\(morningLine)")
+            .accessibilityLabel("晨报：\(Privacy.text(morningLine))")
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -936,7 +936,7 @@ private struct WorkbenchBusinessHero: View {
 
     private var budgetLine: String {
         guard budget > 0 else { return "还没设预算" }
-        return monthExpense > budget ? "已超 \(Money.text(monthExpense - budget))" : "还剩 \(Money.text(budget - monthExpense))"
+        return monthExpense > budget ? "已超 \(Privacy.money(monthExpense - budget))" : "还剩 \(Privacy.money(budget - monthExpense))"
     }
 
     private var receivableLine: String {
@@ -982,14 +982,14 @@ private struct WorkbenchBusinessHero: View {
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.72))
 
-                    Text(Money.text(todayIncome))
+                    Text(Privacy.money(todayIncome))
                         .font(.system(size: 32, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(.white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
 
-                    Text("收 \(todayIncomeCount) 笔 · 支出 \(Money.text(todayExpense))")
+                    Text("收 \(todayIncomeCount) 笔 · 支出 \(Privacy.money(todayExpense))")
                         .font(.caption2)
                         .monospacedDigit()
                         .foregroundStyle(.white.opacity(0.62))
@@ -1059,7 +1059,7 @@ private struct WorkbenchBusinessHero: View {
                 .font(.caption)
                 .foregroundStyle(.white.opacity(0.72))
 
-            Text(Money.text(receivableTotal))
+            Text(Privacy.money(receivableTotal))
                 .font(.subheadline.weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(.white)
@@ -1104,7 +1104,7 @@ private struct WorkbenchBusinessHero: View {
             .frame(height: 7)
             .accessibilityHidden(true)
 
-            Text(budget > 0 ? "已用 \(Money.text(monthExpense)) / \(Money.text(budget))" : "去经营页设一个数")
+            Text(budget > 0 ? "已用 \(Privacy.money(monthExpense)) / \(Privacy.money(budget))" : "去经营页设一个数")
                 .font(.caption2)
                 .monospacedDigit()
                 .foregroundStyle(.white.opacity(0.62))

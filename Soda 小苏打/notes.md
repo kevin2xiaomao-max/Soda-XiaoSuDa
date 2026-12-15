@@ -11,22 +11,27 @@ Paper 浅#F7F7F1/深#061A13 只读；ThemePalette 浅bg #FFFFFF/深#0B0F0E、sur
 V1 Today / V2 经营 / V3 待办 / V4 日历（assets/*-REPORT.md）。
 V5 四模块 + 客户搜索汇总口径（五项全 PASS）+ 演示数据重写：`V5-Customers-REPORT.md`。
 V5 修复｜示例数据载入安全（P0）：`V5-SeedSafety-REPORT.md`。
+P1 全局金额隐藏 / P2 AI 配置隐私（本轮补充护栏版，待复审）：`P1-Privacy-REPORT.md`、`P2-AI-Privacy-REPORT.md`（两批分开留档）。
 
-## 当前实现（示例数据 · 已改追加制）
-`SampleSeed.append(into:) -> Outcome { added / alreadyThere / failed }`：
-- 不做任何 `BackupFile.wipe`；只 insert。**全项目唯一 wipe 调用在 ProfileView.clearAll**。
-- 重复守卫：账本已含特征账目（note「三月整月批发货款」& 42800）或演示客户名命中 ≥2 → `.alreadyThere` 不写。
-- 同名客户复用（demoCustomer 取已有 Customer，不新建不改资料）；插入统一走 `track()` 并登记 `undo` 闭包。
-- 失败：`undo.forEach` 删本批新增 → `try context.save()` → 再失败 `context.rollback()` → `.failed`。
-- `ProfileView.seedSample()`：`.added`→seeded=true；`.alreadyThere`→seeded=true 不写；`.failed`→不动标记。
-- 有数据时点「载入示例数据」先弹 `confirmationDialog`「载入示例数据？」（追加载入 / 算了）；空账本直接载入；仍 `.disabled(sampleLoaded)`。
-- `hasAnyData` = customers/entries/todos/memos/deliveries/rules 任一非空（新增 @Query todos/memos/deliveries）。
+## 隐私层现状（P1/P2）
+- 唯一开关：`AmountPrivacyStore`（@Observable 单例，UserDefaults 键 `amountHidden`，旧键未换）＋ `Privacy.money/text/scrub/isHidden/setHidden/binding`。视图只要在 body 读 `Privacy.*` 就自动刷新。
+- `PrivacyAmountText` / `AmountText` / `PrivacyEyeButton` 都读这一份；`ShareStudio` 三个卡片走 `Privacy.money` 并在开关变化时重出图。
+- 故意不遮：AmountPad 键盘与编辑框、语音转写原文与刚说一句的解析行、工具页自算工具（计算器/找零/金额大写/汇率/单位）、AIBusiness 发给 AI 的 prompt。
+- P2：Key 只显后 4 位（`AIKeychain.last4`，SecureField 输入，更换/清除/取消在）；余额 `revealBalance` / `revealed` 默认 false、`onDisappear` 复位；`AIConnection` 只回状态码级结论；`AIWalletCard` 仅展开时渲染。AIView 低余额提醒不再写具体数字。
+
+## 当前实现（示例数据 · 追加制）
+`SampleSeed.append(into:) -> Outcome { added / alreadyThere / failed }`；全项目唯一 wipe 调用在 ProfileView.clearAll；重复守卫（特征账目 42800 或演示客户名命中 ≥2）；失败 undo → save → rollback。
+`ProfileView.seedSample()`：added/alreadyThere→seeded=true；failed 不动标记；有数据先弹 confirmationDialog。
 
 ## 演示数据（未改字段）
-待收 ¥57,755.30、逾期 4 笔；8 客户（小陈水果摊 96/15天、王家阿婆 半月结 1280/6天、老周 月结 42800/2天、张阿姨 周结 358.8/1天、南桥中学食堂 月结 12600、刘记面馆 620.5、锦绣花园 现结 已结清 8400、幸福里 季结 已结清 2330）；账 15（今日支 3,343.50）；待办 8；配送 6；备忘 6；规则 1。
+待收 ¥57,755.30、逾期 4 笔；8 客户；账 15（今日支 3,343.50）；待办 8；配送 6；备忘 6；规则 1。
 
-## 工具坑
-run 5次/请求用满即拒；必须先 build 才能 run；每 run ≤8步、≤3图；tap 必须带 id；**confirmationDialog/alert 的按钮对 run 无效**（弹层能出现，点「全部清空」no effect）⇒ 需要弹层交互的验收一律 NOT RUN。设置页滚动后 id：导出CSV[5] 备份[6] 示例[7] 清空[8] 脚注[9]。路径：侧栏[1]→设置[12]/客户簿[8]。
+## 工具坑（run）
+5 次/请求用满即拒；必须先 build；每 run ≤8 步、≤3 图；tap 必须带 id。
+**底栏 tab 按钮不在元素表里**（用侧栏/工作台验证）。
+**小工具合页里的「分享卡片」在 run 里 tap 报 stale**（step 4 后 id 重排）⇒ 分享卡截图 NOT RUN。
+侧栏 id：AI助手[3] 工作台[4] 阅读[5] 功能介绍[6] 备忘[7] 客户簿[8] 外卖[9] 小工具[10] 晨报[11] 设置[12]。
+小工具合页 id：计算器[4] 找零[5] 收款码[6] 单位[7] 大写[8] 汇率[9] 对账[11] 分享卡片[12]。
 
 ## 当前数据
-演示数据已载入（seeded=true，示例行禁用）；金额隐藏关；浅色＋毛玻璃；今天 支出 −¥3,343.50、待收 ¥57,755.30、4 单待送。
+演示数据已载入（seeded=true）；**金额隐藏开**（上一轮 run 打开，冷启动后仍隐藏）；浅色＋毛玻璃。

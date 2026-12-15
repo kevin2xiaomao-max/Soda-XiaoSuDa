@@ -382,7 +382,7 @@ final class Delivery {
         if !items.isEmpty { parts.append(items) }
         if !address.isEmpty { parts.append("地址 " + address) }
         if !phone.isEmpty { parts.append("电话 " + phone) }
-        if amount > 0 { parts.append("金额 " + Money.text(amount)) }
+        if amount > 0 { parts.append("金额 " + Privacy.money(amount)) }
         if !feedback.isEmpty { parts.append("反馈 " + feedback) }
         return parts.joined(separator: "，")
     }

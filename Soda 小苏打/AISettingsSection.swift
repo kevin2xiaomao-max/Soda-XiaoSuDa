@@ -82,9 +82,10 @@ struct AISettingsSection: View {
 
             Section {
                 keyRow
+                    .privacySensitive()
                     .settingsRow()
 
-                SettingsHint("Key 只进这台设备的钥匙串（ThisDeviceOnly，不同步 iCloud、不进备份 JSON）；界面上只显示后 4 位。")
+                SettingsHint("Key 只进这台设备的钥匙串（ThisDeviceOnly，不同步 iCloud、不进备份 JSON）；界面上只显示后 4 位，完整 Key 不显示、不写日志、不进调试输出。")
             } header: {
                 Text("API Key")
             }
@@ -100,6 +101,7 @@ struct AISettingsSection: View {
 
             Section {
                 balanceRows
+                    .privacySensitive()
             } header: {
                 Text("余额")
             }
@@ -121,6 +123,12 @@ struct AISettingsSection: View {
             if let savedKey, models.isEmpty {
                 await loadModels(quiet: true, key: savedKey)
             }
+        }
+        // P2：离开这一页就把余额重新藏回去，草稿里的 Key 也不留着
+        .onDisappear {
+            revealBalance = false
+            draftKey = ""
+            editingKey = savedKey != nil
         }
     }
 
@@ -253,6 +261,7 @@ struct AISettingsSection: View {
 
         providerRaw = option.rawValue
         probe = .idle
+        revealBalance = false
         modelNote = nil
         manualModel = false
         modelListJSON = ""
@@ -441,6 +450,7 @@ struct AISettingsSection: View {
         savedKey = nil
         draftKey = ""
         editingKey = true
+        revealBalance = false
         keyMessage = "已清除。"
         probe = .idle
         Haptics.warning()

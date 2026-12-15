@@ -49,8 +49,8 @@ struct ProfileView: View {
     @AppStorage(MorningBrief.minuteKey) private var briefMinute = MorningBrief.defaultMinute
     /// 示例数据载入过的标记，退出重进也不会又给一次机会
     @AppStorage("sampleSeeded") private var seeded = false
-    /// 收款金额藏不藏：和今天页、经营页共用一个键
-    @AppStorage(Privacy.key) private var amountHidden = false
+    /// 收款金额藏不藏：和今天页、经营页、分享卡共用一个开关（读全局那份 @Observable 状态）
+    private var amountHidden: Bool { Privacy.isHidden }
     /// 反馈：两个总开关 + 四个时机各一个
     @AppStorage(Feedback.soundKey) private var feedbackSound = true
     @AppStorage(Feedback.hapticKey) private var feedbackHaptic = true
@@ -163,7 +163,7 @@ struct ProfileView: View {
             }
 
             Section {
-                Toggle("隐藏收款金额", isOn: $amountHidden.animation())
+                Toggle("隐藏收款金额", isOn: Privacy.store.binding.animation())
                     .onChange(of: amountHidden) { _, _ in Haptics.tap() }
                     .settingsRow()
 
@@ -449,7 +449,7 @@ private struct PrivacyDisplayPage: View {
                     .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
                     .settingsRow()
 
-                SettingsHint("小组件和锁屏卡片（上面两张样张）读的就是首页「隐私与安全 → 隐藏收款金额」这一个开关；今天页、经营页的收款数字也跟着藏。点今天页收款卡右上角的眼睛、或把卡角往右下拖，也能藏/显；状态重启后还在。")
+                SettingsHint("上面两张样张（小组件 / 锁屏）有自己的隐私：默认不显示营业额，点「看一眼」才露数，离开这一页又藏回去；全局开关打开时永远只显示 ••••。设置首页「隐私与安全 → 隐藏收款金额」是同一个总开关，今天页、经营页、客户欠款、明细、图表和分享卡都跟着它一起藏；点今天页收款卡上的眼睛、或把卡角往右下拖，也能藏/显；状态重启后还在。")
             } header: {
                 Text("隐私显示")
             }
@@ -813,7 +813,7 @@ private struct AppearanceSettingsPage: View {
                     Text("本周流水")
                         .font(.caption)
                         .foregroundStyle(palette.textSecondary)
-                    Text("¥1,280.00")
+                    Text(Privacy.money(1280))
                         .font(.system(.title3, design: .rounded).weight(.semibold))
                         .monospacedDigit()
                         .foregroundStyle(ThemeSemantic.amount)

@@ -387,6 +387,8 @@ enum VoiceText {
 
     /// 金额说给人听：整数不带小数点，两位小数照原样
     static func money(_ value: Double) -> String {
+        // P1：藏金额时念出来的只是「已隐藏」，不把数字读出来
+        if Privacy.isHidden { return "已隐藏" }
         if abs(value - value.rounded()) < 0.005 {
             return "\(Int(value.rounded())) 元"
         }

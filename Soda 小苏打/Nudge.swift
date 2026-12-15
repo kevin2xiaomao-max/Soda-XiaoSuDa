@@ -73,7 +73,7 @@ struct ReceivableBanner: View {
     private var oldest: Int { entries.map { Nudge.owedDays(for: $0) }.max() ?? 0 }
 
     private var summary: String {
-        let base = "\(entries.count) 笔待收 · \(Money.text(total))"
+        let base = "\(entries.count) 笔待收 · \(Privacy.money(total))"
         // 都还没到约定日时不说「最久 0 天」，那听着像今天刚逾期
         return overdueCount > 0 ? base + " · 最久 \(oldest) 天" : base + " · 都还没到期"
     }
@@ -264,7 +264,7 @@ struct ReceivableNudgeSheet: View {
     }
 
     private var subline: String {
-        var parts = ["\(entries.count) 笔 · \(Money.text(total))"]
+        var parts = ["\(entries.count) 笔 · \(Privacy.money(total))"]
         if overdueCount > 0 { parts.append("逾期 \(overdueCount) 笔") }
         return parts.joined(separator: " · ")
     }
@@ -307,7 +307,7 @@ struct ReceivableNudgeSheet: View {
 
             Spacer(minLength: 8)
 
-            Text(Money.text(entry.amount))
+            Text(Privacy.money(entry.amount))
                 .font(.subheadline.weight(.medium))
                 .monospacedDigit()
                 .foregroundStyle(Ink.secondary)
@@ -317,7 +317,7 @@ struct ReceivableNudgeSheet: View {
         }
         .padding(.vertical, 9)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(name)，\(Nudge.dayText(entry))，\(Money.text(entry.amount))\(isChecked ? "，已催" : "")")
+        .accessibilityLabel("\(name)，\(Nudge.dayText(entry))，\(Privacy.money(entry.amount))\(isChecked ? "，已催" : "")")
     }
 
     private func check(_ on: Bool) -> some View {

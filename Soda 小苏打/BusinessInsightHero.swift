@@ -92,7 +92,7 @@ struct BusinessInsightHero: View {
 
     private var budgetLine: String {
         guard budget > 0 else { return "还没设预算" }
-        return overspent > 0 ? "已超 \(Money.text(overspent))" : "还剩 \(Money.text(remaining))"
+        return overspent > 0 ? "已超 \(Privacy.money(overspent))" : "还剩 \(Privacy.money(remaining))"
     }
 
     // MARK: 视图
@@ -247,8 +247,8 @@ struct BusinessInsightHero: View {
 
             Text(
                 budget > 0
-                    ? "已用 \(Money.text(monthExpense)) / \(Money.text(budget))"
-                    : "设一个数，这条线才有意义；近 7 天收了 \(Money.text(weekTotal))。"
+                    ? "已用 \(Privacy.money(monthExpense)) / \(Privacy.money(budget))"
+                    : "设一个数，这条线才有意义；近 7 天收了 \(Privacy.money(weekTotal))。"
             )
             .font(.caption2)
             .monospacedDigit()
@@ -258,10 +258,10 @@ struct BusinessInsightHero: View {
     }
 
     private var accessibilityText: String {
-        let bars = week.map { "\($0.label) \(Money.text($0.value))" }.joined(separator: "、")
+        let bars = week.map { "\($0.label) \(Privacy.money($0.value))" }.joined(separator: "、")
         let budgetPart = budget > 0
-            ? "本月预算 \(Money.text(budget))，\(budgetLine)。"
-            : "还没设预算，近 7 天收了 \(Money.text(weekTotal))。"
+            ? "本月预算 \(Privacy.money(budget))，\(budgetLine)。"
+            : "还没设预算，近 7 天收了 \(Privacy.money(weekTotal))。"
         return "近 7 天收款柱状图：\(bars)。\(ratioText)。\(budgetPart)"
     }
 }

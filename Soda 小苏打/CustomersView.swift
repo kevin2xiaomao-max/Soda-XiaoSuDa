@@ -256,7 +256,7 @@ struct CustomersView: View {
             status: status
         )
         .accessibilityLabel(
-            "\(customer.nameLine)，\(debt > 0 ? "还欠 " + Money.text(debt) : "已结清")"
+            "\(customer.nameLine)，\(debt > 0 ? "还欠 " + Privacy.money(debt) : "已结清")"
                 + (status.map { "，\($0.spoken)" } ?? "")
                 + "，\(subtitle)"
         )

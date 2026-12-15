@@ -170,7 +170,7 @@ struct WeekStrip: View {
         if isToday { parts.append("今天") }
         if isSelected { parts.append("已选中") }
         if let value, value(day) > 0 {
-            parts.append("收款 " + Money.text(value(day)))
+            parts.append("收款 " + Privacy.money(value(day)))
         } else if let progress, let p = progress(day), p.total > 0 {
             parts.append("完成 \(p.done) / \(p.total)")
         } else if isMarked(day) {
@@ -227,7 +227,7 @@ struct WeekBars: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.pressScale)
-                .accessibilityLabel("周\(WeekMath.weekdayLetter(day))，\(amount > 0 ? Money.text(amount) : "没有收款")")
+                .accessibilityLabel("周\(WeekMath.weekdayLetter(day))，\(amount > 0 ? Privacy.money(amount) : "没有收款")")
             }
         }
         .frame(height: barHeight)

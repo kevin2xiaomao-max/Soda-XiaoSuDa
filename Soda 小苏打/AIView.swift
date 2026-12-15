@@ -572,7 +572,7 @@ struct AIView: View {
         AIInlineNotice(
             kind: .balance,
             message: "AI 余额不足 1 元，AI 调用随时会被挡。",
-            detail: "DeepSeek 余额 \(wallet.snapshot?.totalText ?? "不足 1 元")。低于 5 元橙色提醒，低于 1 元提示充值；每次跌破 1 元只提醒一次。",
+            detail: "具体数字不在这里显示：到设置 → AI 服务 → 余额里点开查看。低于 5 元橙色提醒，低于 1 元提示充值；每次跌破 1 元只提醒一次。",
             primaryTitle: "去充值",
             primaryAction: {
                 Haptics.tap()
@@ -790,7 +790,7 @@ struct AIView: View {
                         .foregroundStyle(Ink.secondary)
                 }
 
-                Text(text)
+                Text(Privacy.text(text))
                     .font(.body)
                     .foregroundStyle(Color.primary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -892,7 +892,7 @@ struct AIView: View {
             aiAvatar("sparkles", tint: Brand.color)
 
             VStack(alignment: .leading, spacing: 8) {
-                Text(assistant.answer)
+                Text(Privacy.text(assistant.answer))
                     .font(.body)
                     .foregroundStyle(Color.primary)
                     .textSelection(.enabled)
@@ -1700,10 +1700,10 @@ struct AIView: View {
         let pending = today.filter { !$0.isExpense && !$0.isSettled }.reduce(0) { $0 + $1.amount }
         let expense = today.filter(\.isExpense).reduce(0) { $0 + $1.amount }
 
-        var line = "今天收款 \(Money.text(income))"
+        var line = "今天收款 \(Privacy.money(income))"
         if !settled.isEmpty { line += "（\(settled.count) 笔）" }
-        if pending > 0 { line += "，另有待收 \(Money.text(pending))" }
-        line += "；今天支出 \(Money.text(expense))。"
+        if pending > 0 { line += "，另有待收 \(Privacy.money(pending))" }
+        line += "；今天支出 \(Privacy.money(expense))。"
 
         replyTitle = "今天收入"
         replyText = line
@@ -1917,7 +1917,7 @@ struct AIView: View {
         for entry in overdueMoney {
             var card = AICard(
                 kind: .todo,
-                note: "催一下\(entry.customer?.name ?? "散客")的欠款 \(Money.text(entry.amount))"
+                note: "催一下\(entry.customer?.name ?? "散客")的欠款 \(Privacy.money(entry.amount))"
             )
             card.planReason = "逾期 \(entry.overdueDays ?? 0) 天，钱还没到"
             moneyCards.append(card)
@@ -2125,7 +2125,7 @@ struct AIView: View {
                     }
 
                     if let split = card.wrappedValue.splitPreview {
-                        Text("会记两笔：已收 \(Money.text(split.paid))，余款 \(Money.text(split.unpaid)) 记成待收（7 天后到期）。")
+                        Text("会记两笔：已收 \(Privacy.money(split.paid))，余款 \(Privacy.money(split.unpaid)) 记成待收（7 天后到期）。")
                             .font(.caption)
                             .foregroundStyle(Ink.secondary)
                             .fixedSize(horizontal: false, vertical: true)

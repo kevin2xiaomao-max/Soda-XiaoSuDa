@@ -162,13 +162,13 @@ struct CustomerActionCard: View {
                     .font(.subheadline)
                     .foregroundStyle(Ink.secondary)
 
-                Text(Money.text(customer.debt))
+                Text(Privacy.money(customer.debt))
                     .font(.largeTitle.weight(.semibold))
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
 
-                Text("已收 \(Money.text(receivedTotal)) · 共 \(Money.text(dealTotal))")
+                Text("已收 \(Privacy.money(receivedTotal)) · 共 \(Privacy.money(dealTotal))")
                     .font(.footnote)
                     .monospacedDigit()
                     .foregroundStyle(Ink.secondary)

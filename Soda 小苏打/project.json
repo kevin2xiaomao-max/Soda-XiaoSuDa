@@ -49,7 +49,9 @@
     "Todo-V3-REPORT.md",
     "Calendar-V4-REPORT.md",
     "V5-Customers-REPORT.md",
-    "V5-SeedSafety-REPORT.md"
+    "V5-SeedSafety-REPORT.md",
+    "P1-Privacy-REPORT.md",
+    "P2-AI-Privacy-REPORT.md"
   ],
   "build" : {
     "customFlags" : [

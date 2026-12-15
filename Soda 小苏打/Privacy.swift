@@ -1,26 +1,87 @@
 import SwiftUI
 
-// MARK: - 收款金额隐私（第 20 轮，借 Kites 简报）
+// MARK: - 全局金额隐藏（P1：一个开关，全 App 即时同步）
 
-/// 「藏金额」这一个开关全 App 只读写这一处：
-/// 今天页的大卡、经营页的收入卡、锁屏 / 小组件的预览都读同一个键，
-/// 所以点一次眼睛，三处一起变；开关写进 UserDefaults，重启还在。
-enum Privacy {
+/// 「藏金额」这一个开关的唯一状态，做成 `@Observable`：
+/// 任何在 body 里读到它的视图都会被自动追踪，一点眼睛 / 一拨设置开关，
+/// 今天页、经营页、客户簿、明细、图表、分享卡、弹层同时重画——不用等切页。
+/// 值只存 `amountHidden` 这一个 UserDefaults 布尔，重启后还在。
+@Observable
+final class AmountPrivacyStore {
+    static let shared = AmountPrivacyStore()
+    /// 存进 UserDefaults 的键（旧版本就是这个键，不换）
     static let key = "amountHidden"
-    static let mask = "••••"
 
-    static var isHidden: Bool {
-        UserDefaults.standard.bool(forKey: key)
+    private(set) var hidden: Bool
+
+    private init() {
+        hidden = UserDefaults.standard.bool(forKey: Self.key)
     }
 
-    static func setHidden(_ hidden: Bool) {
-        UserDefaults.standard.set(hidden, forKey: key)
+    func set(_ value: Bool) {
+        if hidden != value { hidden = value }
+        // 每次都写一遍：旧版本或别的写入方改过的值，在这里对齐回磁盘
+        UserDefaults.standard.set(value, forKey: Self.key)
+    }
+
+    func toggle() { set(!hidden) }
+
+    /// 冷启动 / 回前台时再从磁盘对一次（保证「切页、侧栏、重启一致」）
+    func reload() {
+        let stored = UserDefaults.standard.bool(forKey: Self.key)
+        if stored != hidden { hidden = stored }
+    }
+
+    /// 给 `Toggle` / 自定义 Binding 用
+    var binding: Binding<Bool> {
+        Binding(get: { self.hidden }, set: { self.set($0) })
+    }
+}
+
+/// 「藏金额」这一个开关全 App 只读写这一处：
+/// 今天页的大卡、经营页的收入卡、明细、客户欠款、图表、分享卡、锁屏 / 小组件预览都读同一个值，
+/// 所以点一次眼睛，所有页面一起变；开关写进 UserDefaults，重启还在。
+enum Privacy {
+    static let key = AmountPrivacyStore.key
+    static let mask = "••••"
+
+    static var store: AmountPrivacyStore { .shared }
+
+    static var isHidden: Bool { AmountPrivacyStore.shared.hidden }
+
+    static func setHidden(_ hidden: Bool) { AmountPrivacyStore.shared.set(hidden) }
+
+    static func toggle() { AmountPrivacyStore.shared.toggle() }
+
+    static func reload() { AmountPrivacyStore.shared.reload() }
+
+    /// 显示用的金额：藏起来时只给遮罩（连正负号都不露），没有明文可以闪出来
+    static func money(_ value: Double, isExpense: Bool = false) -> String {
+        isHidden ? mask : (isExpense ? "−" : "") + Money.text(value)
+    }
+
+    /// 已经拼好的整句（AI 结论、现金流估算、晨报、催款回执……）：
+    /// 藏金额时把句子里的 ¥ 金额全部换成遮罩，其余文字原样保留。
+    static func text(_ raw: String) -> String {
+        isHidden ? scrub(raw) : raw
     }
 
     /// 提示条、回执这类「一次性文本」用它：藏起来时给 ••••，不把金额漏到小字里
-    static func money(_ value: Double, isExpense: Bool = false) -> String {
-        isHidden ? mask : Money.text(value)
+    static func moneyText(_ raw: String) -> String { text(raw) }
+
+    /// 把一段文字里的 ¥ 金额换成遮罩（不藏时原样返回）
+    static func scrub(_ text: String) -> String {
+        guard isHidden, !text.isEmpty else { return text }
+        let range = NSRange(text.startIndex..., in: text)
+        return moneyPattern.stringByReplacingMatches(in: text, range: range, withTemplate: mask)
     }
+
+    /// ¥1,280.00 / ¥320 / 320 元 —— 只认带币种标记的写法，不碰件数、天数、百分比
+    private static let moneyPattern: NSRegularExpression = {
+        let pattern = "[¥￥]\\s*[0-9][0-9,]*(?:\\.[0-9]+)?|[0-9][0-9,]*(?:\\.[0-9]+)?\\s*元"
+        // 固定字面量，写错了编译期就该炸；这里不会走失败分支
+        return try! NSRegularExpression(pattern: pattern)
+    }()
 }
 
 /// 金额文本：藏起来时换成 ••••，眼睛点回去再滚回来。
@@ -32,9 +93,11 @@ struct PrivacyAmountText: View {
     var weight: Font.Weight? = nil
     var muted: Bool = false
 
-    @AppStorage(Privacy.key) private var hidden = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.visualQuality) private var quality
+
+    /// 直接读全局那一份状态：@Observable 会在开关变化时让这里立刻重画
+    private var hidden: Bool { Privacy.isHidden }
 
     private var still: Bool { reduceMotion || !quality.animates }
 
@@ -68,16 +131,17 @@ struct PrivacyAmountText: View {
 /// 大卡右上角的眼睛：44 的命中区，只画一颗 15pt 的小图标。
 /// 点一下金额滚成 ••••，再点滚回来；开启减弱动效时只是淡变。
 struct PrivacyEyeButton: View {
-    @AppStorage(Privacy.key) private var hidden = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.visualQuality) private var quality
+
+    private var hidden: Bool { Privacy.isHidden }
 
     private var still: Bool { reduceMotion || !quality.animates }
 
     var body: some View {
         Button {
             Haptics.tap()
-            withAnimation(still ? Motion.fade : Motion.snappy) { hidden.toggle() }
+            withAnimation(still ? Motion.fade : Motion.snappy) { Privacy.toggle() }
         } label: {
             Image(systemName: hidden ? "eye.slash" : "eye")
                 .font(.system(size: 14, weight: .semibold))
@@ -165,19 +229,48 @@ struct FoldCorner: View {
 // MARK: - 小组件 / 锁屏预览（设置页）
 
 /// 这个 App 没有扩展，做不出真正的 Widget / 锁屏组件；
-/// 这两张是同一份开关的实时样张：切开关、点眼睛，它们跟着一起藏。
+/// 这两张是同一份开关的实时样张，而且有**自己的隐私**：
+/// 默认不显示营业额，只有主动点「看一眼」才露数，离开这一页再回来又是藏着的；全局开关打开时永远只给 ••••。
 struct PrivacySurfacesPreview: View {
-    @AppStorage(Privacy.key) private var hidden = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// 样张自己的开关：默认关（不显示营业额），不跟全局开关互相打开
+    @AppStorage("widgetSampleRevealed") private var sampleRevealed = false
 
-    private var amount: String { hidden ? Privacy.mask : "¥8,400.00" }
+    private var hidden: Bool { Privacy.isHidden }
+    /// 只要全局藏着、或样张没主动点开，就画遮罩
+    private var masked: Bool { hidden || !sampleRevealed }
+
+    private var amount: String { masked ? Privacy.mask : "¥8,400.00" }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            widget
-            lock
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 10) {
+                widget
+                lock
+            }
+            .animation(Motion.fade, value: masked)
+
+            Button {
+                Haptics.tap()
+                sampleRevealed.toggle()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: sampleRevealed ? "eye.slash" : "eye")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text(sampleRevealed ? "收起样张金额" : "看一眼样张金额（默认不显示）")
+                        .font(.caption)
+                }
+                .foregroundStyle(Ink.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(hidden)
+            .opacity(hidden ? 0.45 : 1)
+            .accessibilityLabel(sampleRevealed ? "收起样张金额" : "看一眼样张金额，默认不显示")
         }
-        .animation(Motion.fade, value: hidden)
+        .onDisappear { sampleRevealed = false }
     }
 
     private var widget: some View {
@@ -190,7 +283,7 @@ struct PrivacySurfacesPreview: View {
                     .font(.caption2)
                     .foregroundStyle(Ink.secondary)
                 Spacer(minLength: 4)
-                Image(systemName: hidden ? "eye.slash" : "eye")
+                Image(systemName: masked ? "eye.slash" : "eye")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(Ink.tertiary)
             }
@@ -203,7 +296,7 @@ struct PrivacySurfacesPreview: View {
                 .foregroundStyle(.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-                .contentTransition(reduceMotion ? .identity : .numericText(value: hidden ? 0 : 8400))
+                .contentTransition(reduceMotion ? .identity : .numericText(value: masked ? 0 : 8400))
 
             Text("今日收款")
                 .font(.caption2)
@@ -222,7 +315,7 @@ struct PrivacySurfacesPreview: View {
                 .strokeBorder(Paper.hairline, lineWidth: 0.6)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("小组件样张，今日收款 \(hidden ? "已隐藏" : Money.text(8400))")
+        .accessibilityLabel("小组件样张，今日收款 \(masked ? "已隐藏" : Money.text(8400))")
     }
 
     private var lock: some View {
@@ -238,7 +331,7 @@ struct PrivacySurfacesPreview: View {
             Spacer(minLength: 2)
 
             HStack(spacing: 4) {
-                Image(systemName: hidden ? "eye.slash" : "lock.fill")
+                Image(systemName: masked ? "eye.slash" : "lock.fill")
                     .font(.system(size: 10, weight: .semibold))
                 Text("收款 \(amount)")
                     .font(.caption2.weight(.medium))
@@ -264,6 +357,6 @@ struct PrivacySurfacesPreview: View {
                 )
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("锁屏样张，收款 \(hidden ? "已隐藏" : Money.text(8400))")
+        .accessibilityLabel("锁屏样张，收款 \(masked ? "已隐藏" : Money.text(8400))")
     }
 }

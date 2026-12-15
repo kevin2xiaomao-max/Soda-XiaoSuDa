@@ -91,7 +91,7 @@ struct BusinessShareCard: View {
                 .foregroundStyle(quiet)
                 .padding(.top, 30)
 
-            Text(Money.text(stats.income))
+            Text(Privacy.money(stats.income))
                 .font(.system(size: 60, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(chalk)
@@ -100,8 +100,8 @@ struct BusinessShareCard: View {
                 .padding(.top, 6)
 
             HStack(spacing: 12) {
-                column(title: "支出", value: Money.text(stats.expense), note: "今天付出去")
-                column(title: "待收", value: "\(stats.pendingCount) 笔", note: Money.text(stats.pendingAmount) + " 没收")
+                column(title: "支出", value: Privacy.money(stats.expense), note: "今天付出去")
+                column(title: "待收", value: "\(stats.pendingCount) 笔", note: Privacy.money(stats.pendingAmount) + " 没收")
             }
             .padding(.top, 28)
 
@@ -339,7 +339,7 @@ struct DeliveryShareCard: View {
                             .font(.system(size: 13))
                             .foregroundStyle(quiet)
 
-                        Text(Money.text(total))
+                        Text(Privacy.money(total))
                             .font(.system(size: 20, weight: .semibold, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(ink)
@@ -379,7 +379,7 @@ struct DeliveryShareCard: View {
                             Spacer(minLength: 12)
 
                             VStack(alignment: .trailing, spacing: 5) {
-                                Text(Money.text(item.amount))
+                                Text(Privacy.money(item.amount))
                                     .font(.system(size: 19, weight: .medium, design: .rounded))
                                     .monospacedDigit()
                                     .foregroundStyle(ink)
@@ -489,6 +489,10 @@ struct ShareStudioTool: View {
             await regenerate()
         }
         .onChange(of: stats.signature) { _, _ in
+            Task { await regenerate() }
+        }
+        // P1：藏/显金额一变就重出图，预览、导出、分享出去的都是同一张（不会留着旧明文）
+        .onChange(of: Privacy.isHidden) { _, _ in
             Task { await regenerate() }
         }
     }

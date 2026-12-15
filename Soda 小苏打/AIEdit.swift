@@ -117,7 +117,7 @@ enum EditRules {
 
         var changes: [EditChange] = []
         if let amount = patch.amount {
-            changes.append(EditChange(label: "金额", before: Money.text(target.amount), after: Money.text(amount)))
+            changes.append(EditChange(label: "金额", before: Privacy.money(target.amount), after: Privacy.money(amount)))
         }
         if let isExpense = patch.isExpense {
             changes.append(EditChange(label: "类型", before: Read.kindText(target.isExpense), after: Read.kindText(isExpense)))
@@ -375,7 +375,7 @@ enum AIEditService {
 
             var changes: [EditChange] = []
             if let amount = patch.amount {
-                changes.append(EditChange(label: "金额", before: Money.text(entry.amount), after: Money.text(amount)))
+                changes.append(EditChange(label: "金额", before: Privacy.money(entry.amount), after: Privacy.money(amount)))
             }
             if let isExpense = patch.isExpense {
                 changes.append(EditChange(

@@ -16,8 +16,8 @@ struct BusinessProfitCard: View {
     var body: some View {
         BentoStatCard(
             label: "毛利分析",
-            value: Money.text(grossProfit),
-            sentence: "收入 \(Money.text(income)) − 成本 \(Money.text(cost))",
+            value: Privacy.money(grossProfit),
+            sentence: "收入 \(Privacy.money(income)) − 成本 \(Privacy.money(cost))",
             icon: "chart.line.uptrend.xyaxis",
             expanded: expanded
         ) {

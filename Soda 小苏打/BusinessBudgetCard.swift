@@ -19,7 +19,7 @@ struct BusinessBudgetCard: View {
             label: "月度预算",
             value: budget > 0 ? "\(Int((ratio * 100).rounded()))%" : "未设",
             sentence: budget > 0
-                ? "已用 \(Money.text(expense)) / \(Money.text(budget))"
+                ? "已用 \(Privacy.money(expense)) / \(Privacy.money(budget))"
                 : "设一个数，才有节奏线和超支提醒。",
             icon: "gauge.with.dots.needle.33percent",
             status: overPace

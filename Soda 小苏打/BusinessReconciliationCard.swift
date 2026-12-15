@@ -18,7 +18,7 @@ struct BusinessReconciliationCard: View {
             value: pendingCount == 0 ? "都对上了" : "\(pendingCount) 笔",
             sentence: pendingCount == 0
                 ? "三渠道都核过一遍。"
-                : "还没核，合计 \(Money.text(pendingTotal))",
+                : "还没核，合计 \(Privacy.money(pendingTotal))",
             icon: "checkmark.circle",
             expanded: expanded
         ) {
@@ -48,7 +48,7 @@ struct BusinessReconciliationPanel: View {
                     HStack(alignment: .firstTextBaseline) {
                         Text(item.channel)
                         Spacer(minLength: 8)
-                        Text(Money.text(item.total) + " · \(item.count) 笔")
+                        Text(Privacy.money(item.total) + " · \(item.count) 笔")
                             .font(.subheadline)
                             .monospacedDigit()
                             .foregroundStyle(Ink.secondary)

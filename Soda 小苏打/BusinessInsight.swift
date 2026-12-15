@@ -21,14 +21,14 @@ struct BusinessInsightSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    statRow("近 30 天收款", Money.text(digest.income))
-                    statRow("其中已收", Money.text(digest.settledIncome))
-                    statRow("待收", Money.text(digest.outstanding))
+                    statRow("近 30 天收款", Privacy.money(digest.income))
+                    statRow("其中已收", Privacy.money(digest.settledIncome))
+                    statRow("待收", Privacy.money(digest.outstanding))
                     statRow(
                         "逾期",
                         digest.overdueCount == 0
                             ? "没有"
-                            : "\(digest.overdueCount) 笔 · \(Money.text(digest.overdueTotal))"
+                            : "\(digest.overdueCount) 笔 · \(Privacy.money(digest.overdueTotal))"
                     )
 
                     Button(showDigest ? "收起" : "看看发出去的是什么") {
@@ -100,7 +100,7 @@ struct BusinessInsightSheet: View {
 
                         // 播报：把这几条 ✓ 一口气读完（再点就是停）
                         SpeakButton(
-                            text: insightSpeech(insight),
+                            text: Privacy.text(insightSpeech(insight)),
                             id: "insight-checklist",
                             title: "播报这几条",
                             style: .row
@@ -176,7 +176,7 @@ struct BusinessInsightSheet: View {
                 .padding(.top, 1)
                 .accessibilityHidden(true)
 
-            Text(text)
+            Text(Privacy.text(text))
                 .font(.subheadline)
                 .foregroundStyle(Color.primary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -388,7 +388,7 @@ struct BusinessAskSection: View {
 
             if let answer {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(answer)
+                    Text(Privacy.text(answer))
                         .font(.subheadline)
                         .foregroundStyle(.primary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -401,7 +401,7 @@ struct BusinessAskSection: View {
 
                 // 这也是 AI 的一条回复：可以当场读出来
                 SpeakButton(
-                    text: answer + (sourceNote.map { "。" + $0 } ?? ""),
+                    text: Privacy.text(answer + (sourceNote.map { "。" + $0 } ?? "")),
                     id: "ai-answer",
                     title: "朗读这个回答",
                     style: .row
@@ -476,11 +476,11 @@ struct DunningSheet: View {
             Form {
                 Section {
                     if names.count == 1 {
-                        Text(names[0] + " · " + "\(entries.count) 笔 · " + Money.text(total))
+                        Text(names[0] + " · " + "\(entries.count) 笔 · " + Privacy.money(total))
                             .font(.subheadline)
                             .foregroundStyle(Ink.secondary)
                     } else {
-                        Text("\(names.count) 家 · \(entries.count) 笔 · \(Money.text(total))")
+                        Text("\(names.count) 家 · \(entries.count) 笔 · \(Privacy.money(total))")
                             .font(.subheadline)
                             .foregroundStyle(Ink.secondary)
                     }

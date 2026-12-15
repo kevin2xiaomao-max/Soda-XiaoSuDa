@@ -97,7 +97,7 @@ struct TodayReceivablesPanel: View {
 
         return BentoPanel(
             title: "待收明细",
-            note: all.isEmpty ? nil : Money.text(all.reduce(0) { $0 + $1.amount }),
+            note: all.isEmpty ? nil : Privacy.money(all.reduce(0) { $0 + $1.amount }),
             footnote: all.isEmpty ? nil : "点「标记已收」就把这笔记成收到了。"
         ) {
             if items.isEmpty {
@@ -263,7 +263,7 @@ struct TodayReceivableRow: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("标记已收")
-            .accessibilityHint("把 \(Money.text(entry.amount)) 记成已收到")
+            .accessibilityHint("把 \(Privacy.money(entry.amount)) 记成已收到")
         }
     }
 

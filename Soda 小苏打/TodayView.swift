@@ -52,8 +52,8 @@ struct TodayView: View {
 
     // MARK: 收款金额隐私（第 20 轮）
 
-    /// 藏金额这一个开关：眼睛和卡角共用它，重启后还在
-    @AppStorage(Privacy.key) private var amountHidden = false
+    /// 藏金额这一个开关：眼睛和卡角共用它，重启后还在（读的是全局那一份 @Observable 状态）
+    private var amountHidden: Bool { Privacy.isHidden }
 
     // MARK: 冷启动发牌 + 小卡放大（第 18 轮）
 
@@ -123,8 +123,8 @@ struct TodayView: View {
         // 这天一分没收：只说这一件事，不拿 0 去和前一天比涨跌
         if dayIncome == 0 { return "这天没有收款" }
         if previousIncome == 0 { return "前一天没有收款，不比涨跌" }
-        if delta == 0 { return "和前一天一样，都是 \(Money.text(dayIncome))" }
-        return "比前一天\(delta > 0 ? "多" : "少") \(Money.text(abs(delta))) \(delta > 0 ? "↑" : "↓")"
+        if delta == 0 { return "和前一天一样，都是 \(Privacy.money(dayIncome))" }
+        return "比前一天\(delta > 0 ? "多" : "少") \(Privacy.money(abs(delta))) \(delta > 0 ? "↑" : "↓")"
     }
 
     private var receivables: [LedgerEntry] {
@@ -464,7 +464,7 @@ struct TodayView: View {
             }
 
             BentoRow {
-                TodayMorningCard(isToday: isToday, line: morningLine) {
+                TodayMorningCard(isToday: isToday, line: Privacy.text(morningLine)) {
                     aiRequest = AIRequest(seed: morningLine)
                 }
 
@@ -492,7 +492,7 @@ struct TodayView: View {
                 .font(.caption)
                 .foregroundStyle(Brand.color)
 
-            Text("\(log.at.clockText) 催了 \(log.count) 家 · \(Money.text(log.total))")
+            Text("\(log.at.clockText) 催了 \(log.count) 家 · \(Privacy.money(log.total))")
                 .font(.caption)
                 .monospacedDigit()
                 .foregroundStyle(Ink.secondary)
@@ -682,7 +682,7 @@ struct TodayView: View {
 
     private var detailSentence: String {
         if dayEntries.isEmpty { return isToday ? "今天还没有记账。" : "这天还没有记账。" }
-        return "收 \(Money.text(dayIncome)) · 支 \(Money.text(dayExpense))"
+        return "收 \(Privacy.money(dayIncome)) · 支 \(Privacy.money(dayExpense))"
     }
 
     /// 一行明细：点开就改这一笔（和待收行区分开：那一行是去客户页）
@@ -890,7 +890,7 @@ struct TodayView: View {
             return agenda.isEmpty ? "今天没有要做的事" : "\(agenda.count) 件未完成"
         }
         if dayEntries.isEmpty { return isToday ? "今天还没有记账" : "这天还没有记账" }
-        return "收 \(Money.text(dayIncome)) · 支 \(Money.text(dayExpense))"
+        return "收 \(Privacy.money(dayIncome)) · 支 \(Privacy.money(dayExpense))"
     }
 
     /// 行数少时按内容高（不把面板拉成满屏），多时才给滚动

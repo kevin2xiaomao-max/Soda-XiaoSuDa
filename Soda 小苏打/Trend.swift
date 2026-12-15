@@ -66,7 +66,7 @@ struct SplitMoney {
     var fraction: String
 
     init(_ value: Double) {
-        let text = Money.text(value)
+        let text = Privacy.money(value)
         if let dot = text.lastIndex(of: ".") {
             whole = String(text[text.startIndex...dot])
             fraction = String(text[text.index(after: dot)...])
@@ -293,7 +293,7 @@ struct IncomeTrendDetail: View {
             ? "\(Int(percent.rounded()))%"
             : String(format: "%.1f%%", percent)
         let text = "比\(previous.label)\(change > 0 ? "多" : "少") "
-            + Money.delta(change) + " · " + (change > 0 ? "涨 " : "降 ") + percentText
+            + Privacy.money(abs(change)) + " · " + (change > 0 ? "涨 " : "降 ") + percentText
         return Delta(up: change > 0, text: text)
     }
 
@@ -398,7 +398,7 @@ private struct TrendAmount: View {
         .contentTransition(still ? .identity : .numericText(value: value))
         .animation(still ? nil : Motion.spring, value: value)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Money.text(value))
+        .accessibilityLabel(Privacy.money(value))
     }
 }
 
@@ -477,7 +477,7 @@ struct TrendBarChart: View {
             )
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(
-                "\(points.count) 个月的收入柱状图，最高 \(Money.text(points.map(\.amount).max() ?? 0))"
+                "\(points.count) 个月的收入柱状图，最高 \(Privacy.money(points.map(\.amount).max() ?? 0))"
             )
         }
     }
@@ -535,7 +535,7 @@ struct TrendBarChart: View {
             Text(point.label)
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(Color(uiColor: .systemBackground).opacity(0.7))
-            Text(Money.text(point.amount))
+            Text(Privacy.money(point.amount))
                 .font(.caption.weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(Color(uiColor: .systemBackground))
