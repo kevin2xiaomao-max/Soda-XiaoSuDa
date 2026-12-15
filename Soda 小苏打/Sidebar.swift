@@ -345,9 +345,9 @@ private struct SidebarSafeAreaProbe: UIViewRepresentable {
 /// 2-C1 最终皮肤：页底走令牌（浅 #FFFFFF / 深 #0B0F0E），无卡片容器。
 /// 行高 52、图标 24×24、正文 `.body`（动态字体）；分组标题 `.footnote` 次级色。
 /// 选中行是左右各让 12 的**实色标签**（`.listRow` 永远实色，不套玻璃）+ 品牌绿点缀；
-/// 玻璃只给底部设置/搜索/记一笔胶囊与顶栏关闭圆钮（浮动胶囊，同屏 4 个）。
+/// 玻璃只给底部设置/搜索/记一笔胶囊（浮动胶囊，同屏 3 个）。
+/// 无关闭按钮（P5-1，与 Muse 一致）：左滑或点浮卡收起。
 struct SidebarView: View {
-    let onClose: () -> Void
     /// 面板宽度：默认还是原来的 300；第二批浮层侧边栏按屏幕宽度传进来（窄屏 228）
     var width: CGFloat = 300
     /// 整窗真实安全区（ContentView 启动时从窗口量好传进来；首帧就让位，不会先画到状态栏里再跳）
@@ -355,12 +355,10 @@ struct SidebarView: View {
 
     init(
         width: CGFloat = 300,
-        windowInsets: EdgeInsets = EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0),
-        onClose: @escaping () -> Void
+        windowInsets: EdgeInsets = EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0)
     ) {
         self.width = width
         self.windowInsets = windowInsets
-        self.onClose = onClose
         // 一滑出来胶囊就在上次打开的那行（不用等 onAppear）
         let saved = UserDefaults.standard
             .string(forKey: AppShell.lastOpenedKey)
@@ -625,24 +623,13 @@ struct SidebarView: View {
                 .accessibilityAddTraits(.isHeader)
 
             Spacer(minLength: 0)
-
-            // 关了也不会迷路：右上角一颗浮动圆钮（走统一材质入口，随三材质 / 降透明度切换）
-            Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(ink)
-                    .frame(width: Radius.control, height: Radius.control)
-                    .themeSurface(Circle(), role: .floatingCapsule)
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.pressScale)
-            .accessibilityLabel("收起侧边栏")
         }
+        // P5-1 删关闭钮后锁住原标题行高（原圆钮 44）：标题垂直位置与下方列表
+        // 起点不变，浮卡上边对齐关系不受影响
+        .frame(height: Radius.control)
         .padding(.leading, 24)
-        // 右缘让到 30：面板宽 78%，浮卡左缘在 width − 10（282.5），
-        // 关钮右缘 262.5 与浮卡左缘留出 20pt 空隙（连阴影），不再压到主卡上
         .padding(.trailing, 30)
-        // 6 + 真实顶部安全区：标题行和关闭钮都落在状态栏 / 灵动岛之下；
+        // 6 + 真实顶部安全区：标题行落在状态栏 / 灵动岛之下；
         // 浮卡上边用同一个数（`cardTopInset`），两者对齐
         .padding(.top, 6 + safeTop)
         .padding(.bottom, 10)

@@ -386,8 +386,7 @@ struct ContentView: View {
             if sidebarMounted {
                 SidebarView(
                     width: sidebarWidth,
-                    windowInsets: windowMetrics.insets,
-                    onClose: closeSidebar
+                    windowInsets: windowMetrics.insets
                 )
                 .frame(width: sidebarWidth, height: panelHeight, alignment: .topLeading)
             }
