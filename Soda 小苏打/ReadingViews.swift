@@ -88,6 +88,8 @@ struct ReadingView: View {
                 await store.addSource(name: name, feedURL: url, category: category)
             }
         }
+        // NAV-02：本页局部 sheet 汇总上报
+        .presentationBlocker("reading", active: adding)
     }
 
     // MARK: 列表页

@@ -340,6 +340,13 @@ struct TodoListView: View {
                     .presentationDetents([.medium, .large])
             }
         }
+        // NAV-02：本页局部 sheet / 备忘 cover 汇总上报，版本介绍不在它们头上抢着弹
+        .presentationBlocker(
+            "todos",
+            active: showingAdd || editTarget != nil || showingVoice
+                || showingMemos || sharePayload != nil
+                || showingMemos || sharePayload != nil || confirmingClearDone
+        )
     }
 
     // MARK: V3 分组小件（标题 + 件数 / 快速添加 / 今天 / 已完成折叠）

@@ -146,6 +146,11 @@ struct ProfileView: View {
                 .onReceive(NotificationCenter.default.publisher(for: .aiKeyDidChange)) { _ in
                     hasAIKey = AIKeychain.read() != nil
                 }
+                // NAV-02：本页三个 cover 与两个确认框汇总上报
+                .presentationBlocker(
+                    "settings",
+                    active: showingCSV || showingBackup || showingGuide || confirmingClear || confirmingSeed
+                )
         }
     }
 

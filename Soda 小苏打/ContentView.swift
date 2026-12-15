@@ -25,8 +25,10 @@ struct ContentView: View {
 
     /// 版本更新那一条异步等待（可取消：看过了、或视图被收掉就停）
     @State private var introTask: Task<Void, Never>?
-    /// 到点时根上还有别的弹层，弹不进去：这一条在后面盯着，等它们收完再弹
-    @State private var introRetry: Task<Void, Never>?
+    /// 子页局部弹层的统一登记（NAV-02）：任何子页 sheet / cover 开着都算「根上有弹层」
+    @State private var modalGate = PresentationGate.shared
+    /// 弹层收干净后的一次性落定等待（不是轮询：再被挡 / 离前台就取消）
+    @State private var introSettle: Task<Void, Never>?
 
     /// 晚到的那一块（晨报 / 漏月 / 节日）建没建：冷启动 3 秒之后才建。
     /// 建之前这里**一笔账都不查**——首帧只有今天页自己那几条查询。
@@ -195,12 +197,12 @@ struct ContentView: View {
                 storeNotice(note)
             }
         }
-        // 版本更新内容：这一版第一次开启弹一次墨绿介绍页。冷启动满 3 秒之后才弹，
-        // 而且弹之前就先把版本号落下来：这一下真崩了，下次也不会再弹同一张。
-        .sheet(isPresented: $showIntro, onDismiss: { seenVersion = Soda.version }) {
+        // 版本更新内容：这一版第一次开启弹一次墨绿介绍页。冷启动满 5 秒、根上没有任何弹层
+        //（含子页局部 sheet / cover）才弹；**介绍真正收起**（完成按钮 / 下拉 / onDismiss）才记
+        // `seenVersion`，弹之前不落盘——被系统丢掉时会等下一次机会，而不是永久不再弹。
+        .sheet(isPresented: $showIntro, onDismiss: { finishIntro() }) {
             IntroView {
-                seenVersion = Soda.version
-                showIntro = false
+                finishIntro()
             }
         }
         .task {
@@ -221,8 +223,16 @@ struct ContentView: View {
             if phase != .active { VoiceReader.shared.stop() }
             guard phase == .active else { return }
             // 冷启动时开屏还在演、App 就被切去后台了：回到前台再把版本更新补上
-            presentWhatsNewIfReady()
+            armIntroPresentation()
             // 晨报 / 漏月 / 节日这几件跟着 `BriefSyncView` 自己走（它自己也听着 scenePhase）
+        }
+        // 根弹层 / 子页弹层任一开合：被挡住就取消落定等待，收干净再重新判断（不轮询、不重复弹）
+        .onChange(of: anotherSheetUp) { _, up in
+            if up {
+                cancelIntroSettle()
+            } else {
+                armIntroPresentation()
+            }
         }
         // 手势被系统收回（滚动视图抢走触摸等）时 onEnded 不会来：
         // sidebarGestureLive 自动回到 false，在这里补一次吸附
@@ -702,62 +712,64 @@ struct ContentView: View {
         withTransaction(transaction) { shell.progress = 0 }
     }
 
-    /// 版本更新内容：**冷启动满 5 秒**再考虑弹，而且**先把版本号记下来再弹**。
+    /// 版本更新内容：**冷启动满 5 秒**再考虑弹；真正弹之前不写 `seenVersion`。
     ///
     /// 不再用「等入场落定」那一套：那是拿状态和帧数估的，慢机器上估不准。
     /// 5 秒 > 开屏 1.5s + 发牌 1s + 壁纸淡入 + 晨报重排，时间上一定在全部落定之后；
     /// 而且不看 `LaunchDeal` 任何状态，开屏被点跳过 / 被系统拖慢都不影响。
-    /// 先写 seenVersion 再拉 sheet：这一下真崩了，下次启动也不会再弹同一张（不会死循环）。
+    /// 5 秒到点后走 `armIntroPresentation`：根上与子页都没有弹层时才弹。
     private func scheduleWhatsNew() {
         guard seenVersion != Soda.version, introTask == nil else { return }
         introTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(5))
             guard !Task.isCancelled else { return }
             whatsNewArmed = true
-            presentWhatsNewIfReady()
+            armIntroPresentation()
         }
     }
 
-    /// 只在前台、开屏退完、已满启动 5 秒之后才弹；**确实要弹了才落版本号**。
+    /// 只在前台、开屏退完、已满启动 5 秒、根上没有任何弹层（含子页）时才弹。
+    /// **不提前写 seenVersion**：完成按钮 / 下拉 / onDismiss 真正收起时才经 `finishIntro` 落盘。
     private func presentWhatsNewIfReady() {
         guard whatsNewArmed, !showIntro, scenePhase == .active else { return }
         guard seenVersion != Soda.version else { return }
-        // 根上还有别的弹层开着（刚刚点了＋→记一笔、或者备忘整屏页）：
-        // 这上面再拉一张 sheet 弹不出来，会被系统静默丢掉——那时要是已经把版本号写掉，
-        // 这一版的介绍就永远看不到了。所以先不写，等它收完再弹。
-        guard !anotherSheetUp else {
-            armIntroRetry()
-            return
-        }
-        // 先记下「这一版看过了」再弹：立即崩也不会下次再弹
-        seenVersion = Soda.version
+        guard !anotherSheetUp else { return }
         showIntro = true
     }
 
-    /// 根上是不是还压着别的弹层（侧边栏那几张、新建菜单、备忘整屏页…）：
-    /// 有的话版本更新页就不能拉，否则被丢。
+    /// 根上是不是还压着别的弹层：根状态（侧边栏弹层 / 整屏页 / 新建菜单…）+ 子页统一登记。
     private var anotherSheetUp: Bool {
         shell.sheet != nil || shell.page != nil
             || showingCreate || createDraft != nil || createTodo
             || createDelivery || showingDeliveries || createAI
+            || modalGate.isBusy
     }
 
-    /// 被别的弹层挡住的版本更新：每 0.6 秒看一次，等它们收掉、人还在前台就弹。
-    /// 最多盯 3 分钟；没等到就算了，**不写版本号**，下次启动还会再试。
-    private func armIntroRetry() {
-        guard introRetry == nil else { return }
-        introRetry = Task { @MainActor in
-            for _ in 0..<300 {
-                try? await Task.sleep(for: .milliseconds(600))
-                if Task.isCancelled { break }
-                if showIntro || seenVersion == Soda.version { break }
-                guard whatsNewArmed, scenePhase == .active, !anotherSheetUp else { continue }
-                seenVersion = Soda.version
-                showIntro = true
-                break
-            }
-            introRetry = nil
+    /// 弹介绍前的一步落定：只在「现在就能弹」时挂一次 700ms 的等待，再复核一次。
+    /// 700ms 长于子页内 460 / 520ms 的「等上一个 sheet 收完再弹」，让子页自己的第二张 sheet 先落地；
+    /// 等待期间再被挡住、离前台或已经弹过就取消。取代原来的 600ms × 300 轮询重试。
+    private func armIntroPresentation() {
+        guard whatsNewArmed, !showIntro, scenePhase == .active, seenVersion != Soda.version else { return }
+        guard !anotherSheetUp else { return }
+        guard introSettle == nil else { return }
+        introSettle = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(700))
+            guard !Task.isCancelled else { return }
+            introSettle = nil
+            presentWhatsNewIfReady()
         }
+    }
+
+    private func cancelIntroSettle() {
+        introSettle?.cancel()
+        introSettle = nil
+    }
+
+    /// 介绍真的收起才记「这一版看过了」（完成 / 下拉 / onDismiss 共用）。
+    /// 幂等；已记过的版本不会重弹，也不会被改写成别的状态。
+    private func finishIntro() {
+        if seenVersion != Soda.version { seenVersion = Soda.version }
+        if showIntro { showIntro = false }
     }
 
     // MARK: 账本降级提示

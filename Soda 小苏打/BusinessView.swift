@@ -249,6 +249,11 @@ struct BusinessView: View {
                 .zIndex(2)
             }
         }
+        // NAV-02：本页所有局部 sheet 汇总上报，版本介绍不在它们头上抢着弹
+        .presentationBlocker(
+            "business",
+            active: draft != nil || showingBudget || showingRule || showingInsight || showingVoice
+        )
     }
 
     // MARK: 第一层：首屏经营总览

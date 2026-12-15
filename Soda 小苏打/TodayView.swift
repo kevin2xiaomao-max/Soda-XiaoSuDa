@@ -363,6 +363,15 @@ struct TodayView: View {
                 DeliveryEditorView(delivery: delivery)
             }
         }
+        // NAV-02：本页所有局部 sheet 汇总上报，版本介绍不在它们头上抢着弹
+        .presentationBlocker(
+            "today",
+            active: draft != nil || showingVoice || aiRequest != nil
+                || showingDeliveries || dunningRequest != nil
+                || newDelivery || editingDelivery != nil
+                || showingDeliveries || newDelivery || dunningRequest != nil
+                || editingDelivery != nil
+        )
     }
 
     // MARK: 便当格

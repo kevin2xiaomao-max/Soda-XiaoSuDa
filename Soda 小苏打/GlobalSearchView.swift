@@ -140,6 +140,11 @@ struct GlobalSearchView: View {
                 DeliveryEditorView(delivery: delivery)
             }
         }
+        // NAV-02：本页局部 sheet 汇总上报
+        .presentationBlocker(
+            "search",
+            active: editingEntry != nil || editingTodo != nil || editingDelivery != nil
+        )
     }
 
     // MARK: 页眉制下的搜索框

@@ -145,6 +145,8 @@ struct MemoListView: View {
                     add(text)
                 }
             }
+            // NAV-02：本页 sheet / 新建菜单确认框汇总上报
+            .presentationBlocker("memos", active: showingAdd || showingVoice || showingCreate)
     }
 
     // MARK: V5-A 分组行

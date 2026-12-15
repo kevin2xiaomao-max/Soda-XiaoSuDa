@@ -391,6 +391,8 @@ struct DeliveryListView: View {
                 DeliveryEditorView(delivery: delivery)
             }
         }
+        // NAV-02：本页局部 sheet 汇总上报
+        .presentationBlocker("deliveries", active: adding || editing != nil)
     }
 
     /// 卡片下面一句脚注（和备忘、客户簿同一个脚注样式）

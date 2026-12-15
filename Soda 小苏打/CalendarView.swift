@@ -83,6 +83,17 @@ struct CalendarView: View {
                     .buttonStyle(.pressScale)
                     .accessibilityLabel("语音加日程")
                     .accessibilityHint("说一句话就排进这一天")
+
+                    // NAV-05：选中日已有安排时也能直接加一件（复用已有 `showingAdd` → TodoEditorView(defaultDate: selected)）
+                    Button {
+                        Haptics.tap()
+                        showingAdd = true
+                    } label: {
+                        HeaderActionIcon(icon: "plus")
+                    }
+                    .buttonStyle(.pressScale)
+                    .accessibilityLabel("新增日程")
+                    .accessibilityHint("排进选中的这一天")
                 }
             }
             // 底栏用系统原生的液态玻璃 Tab 条，只把导航栏收起来；「＋」浮在底栏上方
@@ -105,6 +116,8 @@ struct CalendarView: View {
                 }
             }
         }
+        // NAV-02：本页局部 sheet 汇总上报，版本介绍不在它们头上抢着弹
+        .presentationBlocker("calendar", active: showingAdd || editTarget != nil || showingVoice)
     }
 
     // MARK: 内容分区

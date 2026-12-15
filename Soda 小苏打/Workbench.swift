@@ -253,6 +253,8 @@ struct WorkbenchView: View {
         }
         // 关掉这一页就闭嘴：读一半跟到别的页面去比不读还恼人
         .onDisappear { VoiceReader.shared.stop() }
+        // NAV-02：本页局部 sheet / 全屏路由汇总上报
+        .presentationBlocker("workbench", active: sheet != nil || route != nil)
     }
 
     // MARK: 顶部：日期 + 天气 + 晨报播报

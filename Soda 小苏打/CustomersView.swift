@@ -178,6 +178,8 @@ struct CustomersView: View {
             } message: { customer in
                 Text(deleteMessage(for: customer))
             }
+            // NAV-02：本页局部 sheet / 删除确认框汇总上报
+            .presentationBlocker("customers", active: showingAdd || confirmingDelete)
     }
 
     // MARK: V5-B 分组的行
@@ -362,6 +364,8 @@ struct CustomerDetailView: View {
             AddEntryView(draft: item)
         }
         }
+        // NAV-02：客户详情可被今天页 / 经营页推入，自己的记账 sheet 也要上报
+        .presentationBlocker("customer-detail", active: draft != nil)
     }
 
     private func entryRow(_ entry: LedgerEntry) -> some View {
