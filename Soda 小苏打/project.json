@@ -34,7 +34,8 @@
     "BATCH2-MUSE-REPORT.md",
     "BATCH2B-GEOMETRY-REPORT.md",
     "T3-TEST-REPORT.md",
-    "2C1-SIDEBAR-REPORT.md"
+    "2C1-SIDEBAR-REPORT.md",
+    "2C1-COMPLETION-REPORT.md"
   ],
   "build" : {
     "customFlags" : [
