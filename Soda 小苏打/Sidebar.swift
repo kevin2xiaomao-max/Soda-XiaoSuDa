@@ -243,6 +243,70 @@ private struct RowFramePreference: PreferenceKey {
     }
 }
 
+// MARK: - 顶部安全区探针（灵动岛 / 刘海 / 状态栏）
+
+/// 量出「侧栏面板自己压进顶部安全区多高」，专给侧栏标题让位用。
+///
+/// **根因（2-C1 补修）**：根层 ZStack 里有 `ignoresSafeArea` 的背景（页底、浮卡），
+/// 整层被撑成整窗高，再被系统在安全区里垂直居中——面板顶边就不在屏幕顶也不在安全区下
+/// （实测 375×812：面板顶 15.33pt，而窗口顶部安全区是 61pt；灵动岛区域到 61pt）。
+/// SwiftUI 的 `GeometryReader.safeAreaInsets` 只报 15.33pt（SwiftUI 自己的算法），
+/// 不够让开灵动岛；UIKit 按这个面板在窗口里的真实位置算 `safeAreaInsets`：
+/// 面板压进安全区多少，它就报多少（这里 45.67pt）。
+/// 于是「6 + 让位」永远把标题放在真实安全区下 6pt：哪台机型、有没有灵动岛、
+/// 竖屏横屏、分屏，全部由系统给，不写死任何偏移。
+private struct SidebarTopSafeAreaProbe: UIViewRepresentable {
+    var onChange: (CGFloat) -> Void
+
+    func makeUIView(context: Context) -> ProbeView {
+        let view = ProbeView()
+        view.onChange = onChange
+        return view
+    }
+
+    func updateUIView(_ uiView: ProbeView, context: Context) {
+        uiView.onChange = onChange
+        uiView.report()
+    }
+
+    final class ProbeView: UIView {
+        var onChange: ((CGFloat) -> Void)?
+        private var last: CGFloat?
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+            backgroundColor = .clear
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            report()
+        }
+
+        override func safeAreaInsetsDidChange() {
+            super.safeAreaInsetsDidChange()
+            report()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            report()
+        }
+
+        /// 面板顶边压进安全区多少（没压到就是 0）
+        func report() {
+            let top = max(safeAreaInsets.top, 0)
+            guard last != top else { return }
+            last = top
+            let callback = onChange
+            DispatchQueue.main.async { callback?(top) }
+        }
+    }
+}
+
 // MARK: - 侧边栏
 
 /// 2-C1 最终皮肤：页底走令牌（浅 #FFFFFF / 深 #0B0F0E），无卡片容器。
@@ -289,6 +353,8 @@ struct SidebarView: View {
 
     @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 52
     @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 20
+    /// 面板顶边压进顶部安全区的高度（由 `SidebarTopSafeAreaProbe` 实测，不写死）
+    @State private var topSafeInset: CGFloat = 0
 
     /// 面板上的字色：全部取主题令牌（浅色深墨字 / 深色白字），不再写旧墨绿
     private var ink: Color { SidebarPalette.ink(scheme) }
@@ -346,6 +412,8 @@ struct SidebarView: View {
         // 平铺的一块实色：不玻璃、不投影。
         // 背景钻到安全区里（状态栏、小白条也是同一块），面板才是一整片，不是中间一段
         .background { panelBackground }
+        // 顶部安全区探针：只量「面板压进安全区多少」，不给任何控件。
+        .background { SidebarTopSafeAreaProbe { topSafeInset = $0 } }
         // 开合手势统一在 ContentView 层处理（要跟手，就得跟内容区一起算进度），
         // 这里不再自己吞横向拖动
         // 留住里面的每一行、每个按钮给 VoiceOver，只声明成模态层
@@ -525,7 +593,9 @@ struct SidebarView: View {
         }
         .padding(.leading, 24)
         .padding(.trailing, 12)
-        .padding(.top, 6)
+        // 6 + 让位：让位 = 面板顶边压进安全区的高度（灵动岛 / 刘海 / 状态栏）。
+        // 面板顶边在安全区下时让位为 0，标题仍在安全区下 6pt；永远不写死 44 / 59 这类偏移
+        .padding(.top, 6 + topSafeInset)
         .padding(.bottom, 10)
     }
 
