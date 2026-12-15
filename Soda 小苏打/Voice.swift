@@ -367,6 +367,8 @@ enum VoiceText {
     /// 交给合成器之前先洗一遍：`¥`、千分位逗号、勾、箭头这些念出来是「人民币符号」一类的怪话
     static func clean(_ text: String) -> String {
         var out = text
+        // P1：藏金额时 scrub 留下的遮罩念成「已隐藏」，不念成一串点
+        out = out.replacingOccurrences(of: Privacy.mask, with: "已隐藏")
         out = out.replacingOccurrences(of: "¥", with: "")
         out = out.replacingOccurrences(of: "￥", with: "")
         out = out.replacingOccurrences(of: ",", with: "")
@@ -531,7 +533,8 @@ final class VoiceReader {
         guard VoiceSettings.enabled else { return }
         // 后台不开口（自动那条尤其要挡）
         if trigger == .auto, inBackground { return }
-        let clean = VoiceText.clean(text)
+        // P1：藏金额时朗读句里带 ¥ 的金额一律换成「已隐藏」（只改要念出口的文字）
+        let clean = VoiceText.clean(Privacy.text(text))
         guard !clean.isEmpty else { return }
 
         switch VoiceSettings.engine {

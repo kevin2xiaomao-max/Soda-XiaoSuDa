@@ -509,7 +509,8 @@ struct AIView: View {
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(Ink.tertiary)
 
-            Text(text)
+            // P1：晨报原文里带金额，藏金额时按同一份开关遮住（只改显示，不影响下面的拆解）
+            Text(Privacy.text(text))
                 .font(.subheadline)
                 .foregroundStyle(Color.primary)
                 .fixedSize(horizontal: false, vertical: true)
