@@ -9,7 +9,8 @@ Soda 小苏打｜T2 卡片与列表三材质落地 + Perf 壁纸采样钩子清�
 
 二、当前项目基线
 
-GitHub 最新已核验提交：8d5fead；基线源码包 7930976e（114 Swift）。
+* 源码基线：8d5fead（基线源码包 7930976e，114 Swift）。
+* T2 合并任务书文档提交：40ecbd3（仅文档，不是 Swift 源码基线，不要误当已更新的源码）。
 * T0：主题令牌底座，正式通过。
 * T1：全 App 背景统一，报告核实通过。
 * T4：壁纸及旧节日主题实现已提前清理，报告核实通过。
@@ -57,8 +58,14 @@ Solid｜实色：适用于用户选择纯色材质时的所有对应卡片、需
 8. 不允许整页所有容器都变成同一种玻璃。
 9. 不得改变卡片原有的功能入口和可达性。
 10. 页面背景必须继续使用 T1 的统一背景入口。
-11. 角色分档（新增）：当前 ThemeSurfaceRole 只有 keyCard / floatingCapsule / listRow 三档，没有普通卡片档。允许在本批内给角色枚举新增普通卡片档（如 normalCard），解析规则：用户选 liquid 时，重点卡片与浮动胶囊用 liquid，普通卡片降为 frosted；选 frosted 时重点与普通都用 frosted；选 solid 或 Reduce Transparency 时全部 solid；列表行永远 solid。不得改动令牌数值与已有三档的解析结果。报告中写明新增档位与解析表。
-12. 旧路径迁移：旧 GlassBackdrop/GlassTier 调用点中被三材质覆盖的全部迁移到统一修饰器，确认无真实界面再走旧路径，避免双层背景；旧实现文件本批不删（T3 再议），报告写清还剩哪些引用、为什么剩。
+11. 角色分档（新增）：当前 ThemeSurfaceRole 只有 keyCard / floatingCapsule / listRow 三档，没有普通卡片档。允许在本批内给角色枚举新增普通卡片档（如 normalCard）。材质解析必须严格按完整矩阵实现，六种测试组合与辅助功能降级都以此为标准：
+用户选择 | 重点卡片 | 普通卡片 | 浮动胶囊 | 列表行
+Liquid | Liquid | Frosted | Liquid | Solid
+Frosted | Frosted | Frosted | Frosted | Solid
+Solid | Solid | Solid | Solid | Solid
+Reduce Transparency（任意选择） | Solid | Solid | Solid | Solid
+不得改动令牌数值与已有三档的解析结果。报告中写明新增档位与解析表，并逐格对照矩阵验证。
+12. 旧路径迁移（定义与调用分开算）：真实页面中的旧材质调用必须迁移到统一入口；旧实现文件本批可以保留（T3 再议），但不能继续与新修饰器叠加渲染；不允许以保留旧文件为理由让真实页面继续走旧材质路径。报告的剩余引用清单必须逐条注明是定义、兼容代码还是实际页面调用——实际页面调用应为零，非零必须逐条说明原因。
 
 4.4 三材质必须即时生效
 用户在主题与外观设置中切换 Liquid / Frosted / Solid，必须让全 App 对应组件即时更新，不需要重启。外观模式（跟随系统/浅色/深色）必须继续与材质选择独立工作。
