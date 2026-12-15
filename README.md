@@ -8,6 +8,7 @@
   - T3 主题收口：删 GlassThemeTokens/GlassThemeCenter 两文件与 GlassBackdrop 定义，旧系统 Swift 残留 0；solidPanel 阴影固定 0.18/26/12
   - 旧键 glassTheme 三键只审计不删除（Final）；visualQuality 保留
   - 实测：浅色 Frosted 本批截图 PASS、浅色 Liquid 前轮 PASS；浅色 Solid/深色三材质/RT/冷启动新格 NOT RUN（run 配额）
+  - T3 补测（只测不改，0 Swift 改动，报告 docs/T3-TEST-REPORT.md）：六组合 3/6 本轮 PASS（浅色纯白实色、深色液态、深色纯白实色，今天页同卡），冷启动保持 PASS，设置已恢复浅色+毛玻璃；浅色液态/浅色毛玻璃/深色毛玻璃/切换连拍/solidPanel 弹层 NOT RUN（run 配额），RT 需真机人工
 
 ## 历史版本
 
