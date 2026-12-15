@@ -378,7 +378,8 @@ enum BackupFile {
         _ snapshot: BackupSnapshot,
         context: ModelContext,
         faultStage: BackupStage? = nil,
-        rescheduleReminders: Bool = true
+        rescheduleReminders: Bool = true,
+        reminderBackend: ReminderBackend = SystemReminderBackend()
     ) throws {
         let autosave = context.autosaveEnabled
         context.autosaveEnabled = false
@@ -402,7 +403,7 @@ enum BackupFile {
         // 写盘成功以后按恢复出来的待办重排一遍，行上的小铃铛才不是哑的。
         // 放在事务外面：通知出问题不能被报成「恢复失败」。
         if let restored = try? context.fetch(FetchDescriptor<TodoItem>()) {
-            Reminders.rescheduleAll(restored)
+            Reminders.rescheduleAll(restored, backend: reminderBackend)
         }
     }
 
@@ -412,7 +413,8 @@ enum BackupFile {
     static func wipe(
         context: ModelContext,
         injectFailure: Bool = false,
-        rescheduleReminders: Bool = true
+        rescheduleReminders: Bool = true,
+        reminderBackend: ReminderBackend = SystemReminderBackend()
     ) throws {
         let autosave = context.autosaveEnabled
         context.autosaveEnabled = false
@@ -428,7 +430,7 @@ enum BackupFile {
         }
 
         guard rescheduleReminders else { return }
-        Reminders.rescheduleAll([])
+        Reminders.rescheduleAll([], backend: reminderBackend)
     }
 
     // MARK: 校验（删任何数据之前）

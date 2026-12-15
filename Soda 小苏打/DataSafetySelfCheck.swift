@@ -1,16 +1,26 @@
 import Foundation
 import SwiftData
+import UIKit
+import UserNotifications
 
 // MARK: - P4 数据安全自检（只在 -p4-tests 启动参数下运行）
 //
 // 全部用**内存库**（isStoredInMemoryOnly: true）：不碰真实账本、不删重建真实数据库。
+// 测试精度（P4 收官补充）：
+// - 金额一律按 Double 位模式（bitPattern）逐位比较，不做字符串四舍五入；
+// - 日期一律按 Date 的 timeIntervalSinceReferenceDate 位模式逐位比较，不做毫秒字符串截断；
+// - 失败分类：BackupFault 属于「注入异常」，其它错误属于「真实持久化失败」，两者分开计数与输出；
+// - 无法模拟的真实持久化失败（磁盘满 / 只读库）标 NOT RUN，不计入 PASS；
+// - 没有任何固定 PASS：每一条都需要真实执行断言；提醒测试用隔离桩后端，不触碰系统通知中心。
+//
 // 覆盖：
-// 1. 旧库客户 UUID 回填 + 失败回滚 + 重启不变（新 context 读取）；
-// 2. v6 导出 → 新库（冷启动）恢复 → 全字段逐项对比；同名客户按 UUID 分别恢复；
-// 3. 恢复五阶段故障注入（清空 / 写客户 / 写账目 / 写其余 / 落盘）→ 原数据逐字段不变；
+// 1. 旧库客户 UUID 回填 + 注入失败回滚 + 重启不变（新 context 读取）；
+// 2. v6 导出 → 新库（冷启动）恢复 → 全字段逐位对比；同名客户按 UUID 分别恢复；
+// 3. 恢复五阶段故障注入（清空 / 写客户 / 写账目 / 写其余 / 落盘）→ 原数据逐位不变；
 // 4. v1–v5 兼容、旧同名歧义拒绝、重复客户编号 / 悬空 customerID 报错；
 // 5. 清空事务注入失败原数据不变 + 成功后清空为 0 条；
-// 6. CSV 隐藏金额时预览/复制/存文件共用的文本不泄露金额。
+// 6. CSV 隐藏金额：预览文本 / 复制内容 / 文件内容 / 预览期间切换隐藏无明文残留；
+// 7. 提醒隔离测试：仅撤 todo- 前缀、清空失败不撤提醒、清空成功撤提醒、恢复重排（授权/拒绝）。
 
 @MainActor
 enum DataSafetySelfCheck {
@@ -21,6 +31,27 @@ enum DataSafetySelfCheck {
         let detail: String
     }
 
+    private struct NotRun {
+        let name: String
+        let detail: String
+    }
+
+    /// 无法在当前环境模拟的路径：只列 NOT RUN，不计入 PASS
+    private static let notRunNotes: [NotRun] = [
+        NotRun(
+            name: "真实持久化失败(磁盘满/只读库)",
+            detail: "沙盒内无法可靠制造真实写盘失败；自检只验证注入异常与回滚，真实失败路径未模拟"
+        ),
+        NotRun(
+            name: "系统通知中心待挂请求",
+            detail: "自检用隔离桩后端，不触碰真实 UNUserNotificationCenter；真机通知撤除实观察未运行"
+        ),
+        NotRun(
+            name: "真实旧库失败回滚",
+            detail: "内存库构造旧行并注入失败；真机真实账本不注入、不删库"
+        )
+    ]
+
     static func run() {
         Task { @MainActor in
             var results: [Result] = []
@@ -29,13 +60,16 @@ enum DataSafetySelfCheck {
             results.append(contentsOf: faultInjectionStages())
             results.append(contentsOf: legacyAndValidation())
             results.append(wipeTransaction())
-            results.append(csvHidden())
-            results.append(notifyContractNote())
+            results.append(contentsOf: csvIsolated())
+            results.append(contentsOf: await reminderIsolation())
 
             for item in results {
                 print("[P4] \(item.passed ? "PASS" : "FAIL") · \(item.name) · \(item.detail)")
             }
-            print("[P4] 合计 \(results.filter(\.passed).count)/\(results.count)")
+            for note in notRunNotes {
+                print("[P4] NOT RUN · \(note.name) · \(note.detail)")
+            }
+            print("[P4] 合计 PASS \(results.filter(\.passed).count)/\(results.count) · NOT RUN \(notRunNotes.count)（不计入）")
         }
     }
 
@@ -61,22 +95,28 @@ enum DataSafetySelfCheck {
         return (container, container.mainContext)
     }
 
-    private static func stamp(_ date: Date?) -> String {
-        guard let date else { return "-" }
-        return String(format: "%.3f", date.timeIntervalSince1970)
+    /// 金额：Double 位模式（逐位精确，不做 %.4f 之类的舍入）
+    private static func bits(_ value: Double) -> String {
+        String(value.bitPattern, radix: 16)
     }
 
-    private static func stamp(_ date: Date) -> String {
-        stamp(Optional(date))
+    /// 日期：Date.timeIntervalSinceReferenceDate 的位模式（逐位精确，不做毫秒字符串截断）
+    private static func bits(_ date: Date?) -> String {
+        guard let date else { return "-" }
+        return String(date.timeIntervalSinceReferenceDate.bitPattern, radix: 16)
     }
+
+    private static func bits(_ date: Date) -> String { bits(Optional(date)) }
 
     private static let baseTime = Date(timeIntervalSince1970: 1_760_000_000)
 
+    /// 整秒与二进制精确小数（.125 / .25 / .5 / .75），毫秒级 ISO 往返能原样回来
     private static func at(_ offset: TimeInterval) -> Date {
         baseTime.addingTimeInterval(offset)
     }
 
-    /// 全字段指纹：七张表、每一个持久化字段（含 uid / phone / customerID 关系 / updatedAt）
+    /// 全字段指纹：七张表、每一个持久化字段（含 uid / phone / customerID 关系 / updatedAt）。
+    /// 金额与日期按位模式输出，任何一位不同都会体现在差分里。
     private static func fingerprint(_ context: ModelContext) -> [String] {
         var lines: [String] = []
 
@@ -88,7 +128,7 @@ enum DataSafetySelfCheck {
                 c.name,
                 c.term,
                 c.phone ?? "",
-                stamp(c.createdAt)
+                bits(c.createdAt)
             ].joined(separator: "|"))
         }
 
@@ -96,13 +136,13 @@ enum DataSafetySelfCheck {
         for e in entries {
             lines.append([
                 "E",
-                String(format: "%.4f", e.amount),
+                bits(e.amount),
                 e.isExpense ? "1" : "0",
                 e.category,
                 e.note,
-                stamp(e.date),
+                bits(e.date),
                 e.isSettled ? "1" : "0",
-                stamp(e.dueDate),
+                bits(e.dueDate),
                 e.customer?.uid ?? "",
                 e.channel,
                 e.nature,
@@ -118,10 +158,10 @@ enum DataSafetySelfCheck {
                 t.title,
                 t.detail,
                 t.isDone ? "1" : "0",
-                stamp(t.dueDate),
-                stamp(t.createdAt),
-                stamp(t.reminderDate),
-                stamp(t.completedAt)
+                bits(t.dueDate),
+                bits(t.createdAt),
+                bits(t.reminderDate),
+                bits(t.completedAt)
             ].joined(separator: "|"))
         }
 
@@ -132,8 +172,8 @@ enum DataSafetySelfCheck {
                 m.title,
                 m.content,
                 m.isPinned ? "1" : "0",
-                stamp(m.createdAt),
-                stamp(m.updatedAt)
+                bits(m.createdAt),
+                bits(m.updatedAt)
             ].joined(separator: "|"))
         }
 
@@ -142,13 +182,13 @@ enum DataSafetySelfCheck {
             lines.append([
                 "R",
                 r.title,
-                String(format: "%.4f", r.amount),
+                bits(r.amount),
                 r.isExpense ? "1" : "0",
                 r.category,
                 "\(r.dayOfMonth)",
                 r.lastRunKey,
                 r.uid ?? "",
-                stamp(r.createdAt)
+                bits(r.createdAt)
             ].joined(separator: "|"))
         }
 
@@ -160,12 +200,12 @@ enum DataSafetySelfCheck {
                 d.phone,
                 d.address,
                 d.items,
-                String(format: "%.4f", d.amount),
-                stamp(d.orderedAt),
-                stamp(d.expectedAt),
-                stamp(d.deliveredAt),
+                bits(d.amount),
+                bits(d.orderedAt),
+                bits(d.expectedAt),
+                bits(d.deliveredAt),
                 d.feedback,
-                stamp(d.createdAt)
+                bits(d.createdAt)
             ].joined(separator: "|"))
         }
 
@@ -174,10 +214,10 @@ enum DataSafetySelfCheck {
             lines.append([
                 "X",
                 x.name,
-                stamp(x.expiresAt),
+                bits(x.expiresAt),
                 x.isHandled ? "1" : "0",
-                stamp(x.handledAt),
-                stamp(x.createdAt)
+                bits(x.handledAt),
+                bits(x.createdAt)
             ].joined(separator: "|"))
         }
 
@@ -214,21 +254,38 @@ enum DataSafetySelfCheck {
         )
     }
 
-    /// 一份各字段齐全的样本（日期用整秒 / 半秒，确保毫秒级导出能原样回来）
+    // MARK: 失败分类（注入异常 vs 真实持久化失败）
+
+    private enum FailureKind {
+        case injected(BackupStage)
+        case real
+    }
+
+    private static func classify(_ error: Error) -> FailureKind {
+        if let fault = error as? BackupFault {
+            switch fault {
+            case .injected(let stage): return .injected(stage)
+            }
+        }
+        return .real
+    }
+
+    // MARK: 一份各字段齐全的样本（日期含二进制精确小数，确保毫秒级导出能原样回来）
+
     @discardableResult
     private static func populateSample(_ context: ModelContext) -> [Customer] {
         let first = Customer(
             name: "同名便利店",
             term: "月结",
             phone: "13800000001",
-            createdAt: at(1),
+            createdAt: at(0.5),
             uid: "uid-same-A"
         )
         let second = Customer(
             name: "同名便利店",
             term: "现结",
             phone: "13800000002",
-            createdAt: at(2),
+            createdAt: at(2.25),
             uid: "uid-same-B"
         )
         let third = Customer(
@@ -245,9 +302,9 @@ enum DataSafetySelfCheck {
             isExpense: false,
             category: "货款",
             note: "A 的账",
-            date: at(10),
+            date: at(10.5),
             isSettled: false,
-            dueDate: at(20),
+            dueDate: at(20.25),
             customer: first,
             channel: "微信",
             nature: "",
@@ -273,7 +330,7 @@ enum DataSafetySelfCheck {
             isExpense: true,
             category: "进货",
             note: "散客支出",
-            date: at(12),
+            date: at(12.125),
             isSettled: true,
             dueDate: nil,
             customer: nil,
@@ -282,17 +339,29 @@ enum DataSafetySelfCheck {
             isReconciled: true,
             recurringKey: nil
         )
-        [entryA, entryB, entryC].forEach(context.insert)
+        // 0.1 + 0.2 不是二进制精确数：能原样往返才说明金额是 Double 逐位保留，不是字符串凑出来的
+        let entryFloat = LedgerEntry(
+            amount: 0.1 + 0.2,
+            isExpense: false,
+            category: "货款",
+            note: "浮点精度账",
+            date: at(12.5),
+            isSettled: true,
+            dueDate: nil,
+            customer: third,
+            channel: "微信"
+        )
+        [entryA, entryB, entryC, entryFloat].forEach(context.insert)
 
         context.insert(
             TodoItem(
                 title: "对账",
                 detail: "带送货单",
                 isDone: true,
-                dueDate: at(30),
-                createdAt: at(4),
-                reminderDate: at(40),
-                completedAt: at(41)
+                dueDate: at(30.5),
+                createdAt: at(4.75),
+                reminderDate: at(40.25),
+                completedAt: at(41.5)
             )
         )
         context.insert(
@@ -300,8 +369,8 @@ enum DataSafetySelfCheck {
                 title: "老周走微信",
                 content: "别再记现金",
                 isPinned: true,
-                createdAt: at(5),
-                updatedAt: at(55)
+                createdAt: at(5.5),
+                updatedAt: at(55.25)
             )
         )
         context.insert(
@@ -312,7 +381,7 @@ enum DataSafetySelfCheck {
                 category: "房租",
                 dayOfMonth: 1,
                 lastRunKey: "2026-01",
-                createdAt: at(6),
+                createdAt: at(6.25),
                 uid: "rule-1"
             )
         )
@@ -323,26 +392,26 @@ enum DataSafetySelfCheck {
                 address: "老街 12 号",
                 items: "矿泉水 2 箱",
                 amount: 96,
-                orderedAt: at(7),
-                expectedAt: at(70),
-                deliveredAt: at(71),
+                orderedAt: at(7.5),
+                expectedAt: at(70.25),
+                deliveredAt: at(71.5),
                 feedback: "签收",
-                createdAt: at(8)
+                createdAt: at(8.125)
             )
         )
         context.insert(
             ExpiryItem(
                 name: "鲜牛奶 12 盒",
-                expiresAt: at(80),
+                expiresAt: at(80.125),
                 isHandled: true,
-                handledAt: at(81),
+                handledAt: at(81.25),
                 createdAt: at(9)
             )
         )
         return [first, second, third]
     }
 
-    // MARK: 1. 迁移回填（含失败回滚 / 重启不变）
+    // MARK: 1. 迁移回填（含注入失败回滚 / 重启不变）
 
     private static func migrationBackfill() -> Result {
         let (container, context) = makeStore()
@@ -364,20 +433,32 @@ enum DataSafetySelfCheck {
         }
         let baseline = fingerprint(context)
 
-        // 1a. 注入写盘失败：rollback，原数据与空编号都不变
+        // 1a. 注入写盘异常：rollback，原数据与空编号都不变
         let failed = CustomerMigration.backfill(context: context, injectFailure: true)
+        let injectedFail: Bool
+        let realFail: Bool
+        if let error = failed.failure {
+            switch classify(error) {
+            case .injected(let stage): injectedFail = stage == .save
+            case .real: injectedFail = false
+            }
+            realFail = !injectedFail
+        } else {
+            injectedFail = false
+            realFail = false
+        }
         let contextAfterFail = ModelContext(container)
         let afterFailFP = fingerprint(contextAfterFail)
         let customersAfterFail = (try? contextAfterFail.fetch(FetchDescriptor<Customer>())) ?? []
         let stillEmpty = customersAfterFail.allSatisfy {
             ($0.uid ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
-        let failOK = failed.failure != nil
+        let failOK = injectedFail && !realFail
             && failed.backfilled == 0
             && stillEmpty
             && afterFailFP == baseline
 
-        // 1b. 正常回填：补 1 条并落盘
+        // 1b. 正常回填：补 1 条并真实落盘（同时证明注入异常之后的存储是健康的）
         let contextForBackfill = ModelContext(container)
         let ok = CustomerMigration.backfill(context: contextForBackfill)
         let contextReboot = ModelContext(container)
@@ -390,22 +471,22 @@ enum DataSafetySelfCheck {
         let rebooted2 = (try? contextReboot2.fetch(FetchDescriptor<Customer>())) ?? []
         let uidReboot = rebooted2.first?.uid ?? ""
 
+        let sameUID = !uidAfter.isEmpty && uidReboot == uidAfter
         let pass = failOK
             && ok.backfilled == 1
             && ok.failure == nil
-            && !uidAfter.isEmpty
-            && uidReboot == uidAfter
+            && sameUID
             && again.backfilled == 0
             && again.failure == nil
 
         return Result(
-            name: "迁移回填(UUID/失败回滚/重启不变)",
+            name: "迁移回填(UUID/注入异常/重启不变)",
             passed: pass,
-            detail: "失败注入回滚=\(failOK) 回填=\(ok.backfilled) 重启后同编号=\(uidReboot == uidAfter) 再跑写入=\(again.backfilled)"
+            detail: "注入异常=\(injectedFail) 真实失败=\(realFail) 回填=\(ok.backfilled) 重启后同编号=\(sameUID) 再跑写入=\(again.backfilled)"
         )
     }
 
-    // MARK: 2. 导出 → 冷启动新库恢复 → 逐字段对比（同名客户分别恢复）
+    // MARK: 2. 导出 → 冷启动新库恢复 → 逐字段逐位对比（同名客户分别恢复）
 
     private static func exportRestoreColdStartSameName() -> Result {
         let (_, source) = makeStore()
@@ -432,37 +513,68 @@ enum DataSafetySelfCheck {
             let diff = firstDifference(sourceFP, restoredFP)
 
             let restoredCustomers = (try? fresh.fetch(FetchDescriptor<Customer>())) ?? []
-            let sameNameCount = restoredCustomers.filter { $0.name == "同名便利店" }.count
             let restoredEntries = (try? fresh.fetch(FetchDescriptor<LedgerEntry>())) ?? []
+            let restoredMemos = (try? fresh.fetch(FetchDescriptor<Memo>())) ?? []
+            let restoredTodos = (try? fresh.fetch(FetchDescriptor<TodoItem>())) ?? []
+            let sameNameCount = restoredCustomers.filter { $0.name == "同名便利店" }.count
             let entryA = restoredEntries.first { $0.note == "A 的账" }
             let entryB = restoredEntries.first { $0.note == "B 的账" }
+            let entryC = restoredEntries.first { $0.note == "散客支出" }
+            let entryFloat = restoredEntries.first { $0.note == "浮点精度账" }
+
             let mapOK = entryA?.customer?.uid == "uid-same-A"
                 && entryB?.customer?.uid == "uid-same-B"
+                && entryFloat?.customer?.uid == "uid-single"
                 && entryA?.customer?.phone == "13800000001"
                 && entryB?.customer?.phone == "13800000002"
-            let restoredMemos = (try? fresh.fetch(FetchDescriptor<Memo>())) ?? []
-            let memoOK = restoredMemos.first.map {
-                stamp($0.updatedAt) == stamp(at(55))
-            } ?? false
+
+            // 金额：Double 逐位精确（含 0.1 + 0.2 这种二进制不精确数）
+            let amountExact = entryA?.amount == 123.45
+                && entryB?.amount == 234.56
+                && entryC?.amount == 987.65
+                && entryFloat?.amount == 0.1 + 0.2
+                && entryC?.amount.bitPattern == Double(987.65).bitPattern
+
+            // 日期：Date 逐位精确（含 .125 / .25 / .5 小数秒）
+            let dateExact = entryA?.date == at(10.5)
+                && entryA?.dueDate == at(20.25)
+                && entryB?.date == at(11)
+                && entryB?.dueDate == nil
+                && entryC?.date == at(12.125)
+                && restoredCustomers.first { $0.uid == "uid-same-A" }?.createdAt == at(0.5)
+                && restoredCustomers.first { $0.uid == "uid-same-B" }?.createdAt == at(2.25)
+                && restoredMemos.first?.createdAt == at(5.5)
+                && restoredMemos.first?.updatedAt == at(55.25)
+
+            let todo = restoredTodos.first
+            let todoExact = todo?.createdAt == at(4.75)
+                && todo?.dueDate == at(30.5)
+                && todo?.reminderDate == at(40.25)
+                && todo?.completedAt == at(41.5)
+
+            let memoOK = restoredMemos.first.map { $0.updatedAt == at(55.25) } ?? false
 
             let pass = payloadVersion == BackupFile.currentVersion
                 && snapshot.version == BackupFile.currentVersion
                 && diff == nil
                 && sameNameCount == 2
                 && mapOK
+                && amountExact
+                && dateExact
+                && todoExact
                 && memoOK
 
             return Result(
-                name: "导出恢复冷启动逐字段",
+                name: "导出恢复冷启动逐字段(精确Double/日期)",
                 passed: pass,
-                detail: "版本=\(payloadVersion)/\(BackupFile.currentVersion) 同名分别恢复=\(sameNameCount == 2 && mapOK) Memo.updatedAt=\(memoOK) 逐字段差异=\(diff ?? "无")"
+                detail: "版本=\(payloadVersion)/\(BackupFile.currentVersion) 同名分别恢复=\(sameNameCount == 2 && mapOK) 金额精确=\(amountExact) 日期精确=\(dateExact) 待办日期精确=\(todoExact) Memo.updatedAt=\(memoOK) 逐字段差异=\(diff ?? "无")"
             )
         } catch {
-            return Result(name: "导出恢复冷启动逐字段", passed: false, detail: "解析/恢复失败：\(error.localizedDescription)")
+            return Result(name: "导出恢复冷启动逐字段(精确Double/日期)", passed: false, detail: "解析/恢复失败：\(error.localizedDescription)")
         }
     }
 
-    // MARK: 3. 五阶段故障注入
+    // MARK: 3. 五阶段故障注入（区分注入异常与真实持久化失败）
 
     private static func faultInjectionStages() -> [Result] {
         let (_, context) = makeStore()
@@ -498,7 +610,8 @@ enum DataSafetySelfCheck {
 
         var results: [Result] = []
         for stage in BackupStage.allCases {
-            var threw = false
+            var injectedStage: BackupStage?
+            var realFailure = false
             do {
                 try BackupFile.apply(
                     targetSnapshot,
@@ -507,7 +620,10 @@ enum DataSafetySelfCheck {
                     rescheduleReminders: false
                 )
             } catch {
-                threw = true
+                switch classify(error) {
+                case .injected(let thrown): injectedStage = thrown
+                case .real: realFailure = true
+                }
             }
             let afterFP = fingerprint(context)
             let diff = firstDifference(originalFP, afterFP)
@@ -515,17 +631,18 @@ enum DataSafetySelfCheck {
             let names = (try? context.fetch(FetchDescriptor<Customer>()))?.map(\.name) ?? []
             let memos = (try? context.fetch(FetchDescriptor<Memo>()))?.map(\.title) ?? []
             let residue = names.contains("新客户") || memos.contains("新备忘")
-            let pass = threw && diff == nil && !residue
+            let injected = injectedStage == stage
+            let pass = injected && !realFailure && diff == nil && !residue
             results.append(
                 Result(
                     name: "故障注入 · \(stage.rawValue)",
                     passed: pass,
-                    detail: "抛出=\(threw) 差分=\(diff ?? "无") 残留=\(residue)"
+                    detail: "注入异常=\(injected)(\(injectedStage?.rawValue ?? "无")) 真实持久化失败=\(realFailure) 差分=\(diff ?? "无") 残留=\(residue)"
                 )
             )
         }
 
-        // 连续五次失败后上下文仍能正常恢复（全部写进去）
+        // 连续五次注入异常后上下文仍能正常恢复（真实落盘健康，写进去）
         do {
             try BackupFile.apply(targetSnapshot, context: context, rescheduleReminders: false)
             let names = (try? context.fetch(FetchDescriptor<Customer>()))?.map(\.name) ?? []
@@ -567,8 +684,10 @@ enum DataSafetySelfCheck {
     private static func legacyAndValidation() -> [Result] {
         var results: [Result] = []
         let dateString = "2026-03-14T09:41:00Z"
+        let iso = ISO8601DateFormatter()
+        let expectedDate = iso.date(from: dateString) ?? Date(timeIntervalSince1970: 0)
 
-        // 4a. v1–v5 全部可读、可恢复、自动补 UUID
+        // 4a. v1–v5 全部可读、可恢复、自动补 UUID；金额与日期精确
         var versionOK = true
         var versionDetail: [String] = []
         for version in 1...5 {
@@ -603,8 +722,12 @@ enum DataSafetySelfCheck {
                 let memos = (try? ctx.fetch(FetchDescriptor<Memo>())) ?? []
                 let uidOK = customers.first?.uid?.isEmpty == false
                 let linkOK = entries.first?.customer?.name == "老客"
-                let memoOK = memos.first.map { stamp($0.updatedAt) == stamp($0.createdAt) } ?? false
-                let ok = snapshot.version == version && uidOK && linkOK && memoOK
+                let amountOK = entries.first?.amount == 88.5
+                let dateOK = entries.first?.date == expectedDate
+                let memoOK = memos.first.map {
+                    $0.updatedAt == $0.createdAt && $0.createdAt == expectedDate
+                } ?? false
+                let ok = snapshot.version == version && uidOK && linkOK && amountOK && dateOK && memoOK
                 if !ok { versionOK = false }
                 versionDetail.append("v\(version)=\(ok)")
             } catch {
@@ -613,7 +736,7 @@ enum DataSafetySelfCheck {
             }
         }
         results.append(
-            Result(name: "v1–v5 兼容", passed: versionOK, detail: versionDetail.joined(separator: " "))
+            Result(name: "v1–v5 兼容(金额/日期精确)", passed: versionOK, detail: versionDetail.joined(separator: " "))
         )
 
         // 4b. 没写版本号按 v1
@@ -663,7 +786,7 @@ enum DataSafetySelfCheck {
             results.append(Result(name: "旧版同名歧义拒绝", passed: false, detail: "\(error)"))
         }
 
-        // 4d. v6 同名 + 两条账目各带 customerID：允许（恢复后分开）
+        // 4d. v6 同名 + 两条账目各带 customerID：允许（恢复后分开），金额精确
         do {
             let root = minimalPayload(
                 version: 6,
@@ -677,7 +800,10 @@ enum DataSafetySelfCheck {
                 ]
             )
             let snapshot = try BackupFile.snapshot(from: jsonData(root))
-            results.append(Result(name: "v6 同名按 ID 允许", passed: snapshot.customers.count == 2, detail: "客户 \(snapshot.customers.count) 位"))
+            let amountsOK = snapshot.entries.map(\.amount) == [20, 30]
+            let datesOK = snapshot.entries.allSatisfy { $0.date == expectedDate }
+            let pass = snapshot.customers.count == 2 && amountsOK && datesOK
+            results.append(Result(name: "v6 同名按 ID 允许", passed: pass, detail: "客户 \(snapshot.customers.count) 位 金额精确=\(amountsOK) 日期精确=\(datesOK)"))
         } catch {
             results.append(Result(name: "v6 同名按 ID 允许", passed: false, detail: "\(error.localizedDescription)"))
         }
@@ -769,7 +895,9 @@ enum DataSafetySelfCheck {
             let (_, ctx) = makeStore()
             try BackupFile.apply(snapshot, context: ctx, rescheduleReminders: false)
             let entries = (try? ctx.fetch(FetchDescriptor<LedgerEntry>())) ?? []
-            let pass = snapshot.orphanEntryCount == 1 && entries.first?.customer == nil
+            let pass = snapshot.orphanEntryCount == 1
+                && entries.first?.customer == nil
+                && entries.first?.amount == 20
             results.append(Result(name: "旧版散客兼容", passed: pass, detail: "orphan=\(snapshot.orphanEntryCount) 客户=\(entries.first?.customer?.name ?? "散客")"))
         } catch {
             results.append(Result(name: "旧版散客兼容", passed: false, detail: "\(error)"))
@@ -778,7 +906,7 @@ enum DataSafetySelfCheck {
         return results
     }
 
-    // MARK: 5. 清空事务
+    // MARK: 5. 清空事务（注入异常 vs 真实失败）
 
     private static func wipeTransaction() -> Result {
         let (_, context) = makeStore()
@@ -788,15 +916,19 @@ enum DataSafetySelfCheck {
         }
         let original = fingerprint(context)
 
-        var threw = false
+        var injected = false
+        var realFailure = false
         do {
             try BackupFile.wipe(context: context, injectFailure: true, rescheduleReminders: false)
         } catch {
-            threw = true
+            switch classify(error) {
+            case .injected(let stage): injected = stage == .delete
+            case .real: realFailure = true
+            }
         }
         let afterFail = fingerprint(context)
         let failDiff = firstDifference(original, afterFail)
-        let failOK = threw && failDiff == nil
+        let failOK = injected && !realFailure && failDiff == nil
 
         do {
             try BackupFile.wipe(context: context, rescheduleReminders: false)
@@ -807,15 +939,17 @@ enum DataSafetySelfCheck {
         let emptyOK = emptyFP.isEmpty
         let pass = failOK && emptyOK
         return Result(
-            name: "清空事务(失败不变/成功清空)",
+            name: "清空事务(注入失败原样/成功清空)",
             passed: pass,
-            detail: "失败注入回滚=\(failOK) 差分=\(failDiff ?? "无") 成功后空库=\(emptyOK)"
+            detail: "注入异常=\(injected) 真实失败=\(realFailure) 差分=\(failDiff ?? "无") 成功后空库=\(emptyOK)"
         )
     }
 
-    // MARK: 6. CSV 隐藏金额
+    // MARK: 6. CSV：隐藏预览 / 复制 / 文件 / 预览期间切换隐藏
 
-    private static func csvHidden() -> Result {
+    private static let csvForbidden = ["1234.50", "88.80", "¥500", "88.8 元", "¥12", "1234.5", "88.8"]
+
+    private static func csvEntries() -> (ModelContext, [LedgerEntry]) {
         let (_, context) = makeStore()
         let customer = Customer(name: "现金客户", term: "现结", phone: "13800002222")
         context.insert(customer)
@@ -834,41 +968,331 @@ enum DataSafetySelfCheck {
                 amount: 88.8,
                 isExpense: true,
                 category: "进货",
-                note: "支出 88.8 元",
+                note: "支出 88.8 元，尾款 ¥12",
                 date: at(1),
                 nature: "成本"
             )
         )
         let entries = (try? context.fetch(FetchDescriptor<LedgerEntry>())) ?? []
+        return (context, entries)
+    }
+
+    /// 读文件原始字节：UTF-8 BOM 用字节核对（`String(contentsOf:)` 会把 BOM 自动吃掉）
+    private static func readFile(_ url: URL?) -> (hasBOM: Bool, text: String) {
+        guard let url, let data = try? Data(contentsOf: url) else { return (false, "") }
+        let bom: [UInt8] = [0xEF, 0xBB, 0xBF]
+        let hasBOM = data.count >= 3 && Array(data.prefix(3)) == bom
+        let body = hasBOM ? data.dropFirst(3) : data
+        return (hasBOM, String(decoding: body, as: UTF8.self))
+    }
+
+    @MainActor
+    private static func csvIsolated() -> [Result] {
+        var results: [Result] = []
+        let (_, entries) = csvEntries()
 
         let hiddenCSV = Backup.csv(entries: entries, maskAmounts: true)
         let visibleCSV = Backup.csv(entries: entries, maskAmounts: false)
 
-        let hiddenNoAmount = !hiddenCSV.contains("1234.50")
-            && !hiddenCSV.contains("88.80")
-            && !hiddenCSV.contains("¥500")
-            && !hiddenCSV.contains("88.8 元")
+        // 6a. 隐藏文本本身不泄露
+        let hiddenNoPlain = !csvForbidden.contains { hiddenCSV.contains($0) }
         let hiddenHasMask = hiddenCSV.contains(Privacy.mask)
-        let visibleHasAmount = visibleCSV.contains("1234.50") && visibleCSV.contains("¥500")
+        let visibleHasAmount = visibleCSV.contains("1234.50")
+            && visibleCSV.contains("¥500")
+            && visibleCSV.contains("88.80")
         let rowsSame = hiddenCSV.split(separator: "\n").count == visibleCSV.split(separator: "\n").count
-
-        let pass = hiddenNoAmount && hiddenHasMask && visibleHasAmount && rowsSame
-        return Result(
-            name: "CSV 隐藏不绕过",
-            passed: pass,
-            detail: "遮罩=\(hiddenHasMask) 无明文金额=\(hiddenNoAmount) 明文档正常=\(visibleHasAmount) 行数一致=\(rowsSame)"
+        results.append(
+            Result(
+                name: "CSV 隐藏不绕过",
+                passed: hiddenNoPlain && hiddenHasMask && visibleHasAmount && rowsSame,
+                detail: "遮罩=\(hiddenHasMask) 无明文金额=\(hiddenNoPlain) 明文档正常=\(visibleHasAmount) 行数一致=\(rowsSame)"
+            )
         )
+
+        // 6b. 复制内容：走预览页同一个复制入口，读回剪贴板逐字核对
+        Backup.copyToPasteboard(visibleCSV)
+        let pastedVisible = UIPasteboard.general.string ?? ""
+        Backup.copyToPasteboard(hiddenCSV)
+        let pastedHidden = UIPasteboard.general.string ?? ""
+        let visibleCopyOK = pastedVisible == visibleCSV
+        let hiddenCopyOK = pastedHidden == hiddenCSV
+        let copyNoPlain = !csvForbidden.contains { pastedHidden.contains($0) }
+        results.append(
+            Result(
+                name: "CSV 复制内容(隔离剪贴板)",
+                passed: visibleCopyOK && hiddenCopyOK && copyNoPlain,
+                detail: "明文档一致=\(visibleCopyOK) 隐藏档一致=\(hiddenCopyOK) 无明文残留=\(copyNoPlain)"
+            )
+        )
+
+        // 6c. 文件内容：走预览页同一个写文件入口，读回逐字核对（CSV 带 BOM）
+        let hiddenName = "P4-SelfCheck-hidden.csv"
+        let hiddenURL = Backup.writePreviewFile(text: hiddenCSV, named: hiddenName)
+        let hiddenFile = readFile(hiddenURL)
+        let hiddenFileText = hiddenFile.text
+        let hasBOM = hiddenFile.hasBOM
+        let fileBody = hiddenFileText
+        let fileOK = hiddenURL != nil && hasBOM && fileBody == hiddenCSV
+        let fileNoPlain = !csvForbidden.contains { hiddenFileText.contains($0) }
+        if let hiddenURL { try? FileManager.default.removeItem(at: hiddenURL) }
+        results.append(
+            Result(
+                name: "CSV 文件内容(临时文件)",
+                passed: fileOK && fileNoPlain,
+                detail: "落盘=\(hiddenURL != nil) BOM=\(hasBOM) 内容一致=\(fileBody == hiddenCSV) 无明文残留=\(fileNoPlain)"
+            )
+        )
+
+        // 6d. 预览期间切换隐藏：同一路径覆盖写 + 复制当前 text，无旧明文残留
+        let originalHidden = Privacy.isHidden
+        defer { Privacy.setHidden(originalHidden) }
+        Privacy.setHidden(false)
+        let visible = Backup.csv(entries: entries)
+        let previewName = "P4-SelfCheck-preview.csv"
+        let urlVisible = Backup.writePreviewFile(text: visible, named: previewName)
+        let textVisible = readFile(urlVisible).text
+        let visibleHadPlain = visible.contains("1234.50") && textVisible.contains("1234.50")
+        Backup.copyToPasteboard(visible)
+
+        Privacy.setHidden(true)
+        let hidden = Backup.csv(entries: entries)
+        // 预览页 .task(id: text) 在 text 变化后重写同一文件（稳定文件名），这里走同一个写入口
+        let urlHidden = Backup.writePreviewFile(text: hidden, named: previewName)
+        let hiddenPreview = readFile(urlHidden)
+        let textHidden = hiddenPreview.text
+        // 用户此刻在预览页点「复制」：同一个复制入口拿当前 text
+        Backup.copyToPasteboard(hidden)
+        let pasted = UIPasteboard.general.string ?? ""
+
+        let samePath = urlVisible != nil && urlVisible?.path == urlHidden?.path
+        let fileClean = hiddenPreview.hasBOM
+            && textHidden == hidden
+            && !csvForbidden.contains { textHidden.contains($0) }
+        let pasteClean = pasted == hidden && !csvForbidden.contains { pasted.contains($0) }
+        let tempDir = FileManager.default.temporaryDirectory
+        let leftovers = ((try? FileManager.default.contentsOfDirectory(atPath: tempDir.path)) ?? [])
+            .filter { $0.hasPrefix("P4-SelfCheck-preview") }
+        let noExtraFile = leftovers == [previewName]
+        if let urlHidden { try? FileManager.default.removeItem(at: urlHidden) }
+
+        results.append(
+            Result(
+                name: "CSV 预览期间切换隐藏无残留",
+                passed: visibleHadPlain && samePath && fileClean && pasteClean && noExtraFile,
+                detail: "切换前有明文=\(visibleHadPlain) 同路径覆盖=\(samePath) 文件无明文=\(fileClean) 剪贴板无明文=\(pasteClean) 无多余文件=\(noExtraFile)"
+            )
+        )
+
+        return results
     }
 
-    // MARK: 7. 清空提醒契约（源码级）
+    // MARK: 7. 提醒隔离测试（隔离桩后端，不触碰系统通知中心）
 
-    private static func notifyContractNote() -> Result {
-        // wipe 成功后默认调用 Reminders.rescheduleAll([])（自检传 false 以免触碰系统通知中心）
-        // 这里只记录调用链存在，真机通知请求撤除归入 NOT RUN（需要系统权限与待办提醒）。
-        return Result(
-            name: "清空提醒契约",
-            passed: true,
-            detail: "wipe(默认 rescheduleReminders:true) → Reminders.rescheduleAll([])"
+    private final class StubReminderBackend: ReminderBackend, @unchecked Sendable {
+        private let lock = NSLock()
+        private var pending: [String]
+        private var removedIDs: [String] = []
+        private var addedIDs: [String] = []
+        private let status: UNAuthorizationStatus
+
+        init(pending: [String], status: UNAuthorizationStatus = .authorized) {
+            self.pending = pending
+            self.status = status
+        }
+
+        func pendingIdentifiers(_ completion: @escaping ([String]) -> Void) {
+            lock.lock()
+            let snapshot = pending
+            lock.unlock()
+            completion(snapshot)
+        }
+
+        func removePending(identifiers: [String]) {
+            lock.lock()
+            removedIDs.append(contentsOf: identifiers)
+            pending.removeAll { identifiers.contains($0) }
+            lock.unlock()
+        }
+
+        func authorizationStatus() async -> UNAuthorizationStatus {
+            currentStatus()
+        }
+
+        private func currentStatus() -> UNAuthorizationStatus {
+            lock.lock()
+            defer { lock.unlock() }
+            return status
+        }
+
+        func add(_ request: UNNotificationRequest) async {
+            recordAdd(request.identifier)
+        }
+
+        private func recordAdd(_ identifier: String) {
+            lock.lock()
+            addedIDs.append(identifier)
+            pending.append(identifier)
+            lock.unlock()
+        }
+
+        func snapshot() -> (pending: [String], removed: [String], added: [String]) {
+            lock.lock()
+            defer { lock.unlock() }
+            return (pending, removedIDs, addedIDs)
+        }
+    }
+
+    private static func pause(_ milliseconds: Int) async {
+        try? await Task.sleep(for: .milliseconds(milliseconds))
+    }
+
+    private static func waitUntil(
+        timeoutMilliseconds: Int = 1000,
+        _ condition: @escaping () -> Bool
+    ) async -> Bool {
+        var waited = 0
+        while waited < timeoutMilliseconds {
+            if condition() { return true }
+            await pause(20)
+            waited += 20
+        }
+        return condition()
+    }
+
+    @MainActor
+    private static func reminderIsolation() async -> [Result] {
+        var results: [Result] = []
+
+        // 7a. rescheduleAll([])：只撤 todo- 前缀，其他通知（晨报）保留
+        let emptyStub = StubReminderBackend(pending: ["todo-1.0", "todo-2.0", "morning-brief-9"])
+        Reminders.rescheduleAll([], backend: emptyStub)
+        await pause(60)
+        let s1 = emptyStub.snapshot()
+        let pass1 = Set(s1.removed) == ["todo-1.0", "todo-2.0"]
+            && s1.pending == ["morning-brief-9"]
+            && s1.added.isEmpty
+        results.append(
+            Result(
+                name: "提醒撤除(隔离 · 仅 todo-)",
+                passed: pass1,
+                detail: "撤除=\(s1.removed.sorted()) 剩余=\(s1.pending) 新增=\(s1.added.count)"
+            )
         )
+
+        // 7b. 清空写盘失败（注入）→ 提醒一条不撤、原数据逐位不变
+        do {
+            let (_, context) = makeStore()
+            populateSample(context)
+            do { try context.save() } catch {
+                throw error
+            }
+            let before = fingerprint(context)
+            let stub = StubReminderBackend(pending: ["todo-keep-1", "todo-keep-2", "morning-brief-9"])
+            var injected = false
+            var realFailure = false
+            do {
+                try BackupFile.wipe(context: context, injectFailure: true, reminderBackend: stub)
+            } catch {
+                switch classify(error) {
+                case .injected(let stage): injected = stage == .delete
+                case .real: realFailure = true
+                }
+            }
+            await pause(60)
+            let s = stub.snapshot()
+            let diff = firstDifference(before, fingerprint(context))
+            let pass = injected && !realFailure && s.removed.isEmpty && s.added.isEmpty
+                && s.pending == ["todo-keep-1", "todo-keep-2", "morning-brief-9"]
+                && diff == nil
+            results.append(
+                Result(
+                    name: "清空失败不撤提醒(隔离)",
+                    passed: pass,
+                    detail: "注入异常=\(injected) 真实失败=\(realFailure) 撤除=\(s.removed.count) 待挂=\(s.pending.count) 差分=\(diff ?? "无")"
+                )
+            )
+        } catch {
+            results.append(Result(name: "清空失败不撤提醒(隔离)", passed: false, detail: "基线保存失败：\(error)"))
+        }
+
+        // 7c. 清空成功 → todo- 提醒撤除，晨报通知保留，不新增
+        do {
+            let (_, context) = makeStore()
+            populateSample(context)
+            try context.save()
+            let stub = StubReminderBackend(pending: ["todo-a", "todo-b", "morning-brief-9"])
+            try BackupFile.wipe(context: context, reminderBackend: stub)
+            await pause(60)
+            let s = stub.snapshot()
+            let emptied = fingerprint(context).isEmpty
+            let pass = emptied
+                && Set(s.removed) == ["todo-a", "todo-b"]
+                && s.pending == ["morning-brief-9"]
+                && s.added.isEmpty
+            results.append(
+                Result(
+                    name: "清空成功撤提醒(隔离)",
+                    passed: pass,
+                    detail: "空库=\(emptied) 撤除=\(s.removed.sorted()) 剩余=\(s.pending) 新增=\(s.added.count)"
+                )
+            )
+        } catch {
+            results.append(Result(name: "清空成功撤提醒(隔离)", passed: false, detail: "清空失败：\(error)"))
+        }
+
+        // 7d. 恢复重排：授权 → 撤旧 todo 再排新；拒绝 → 撤旧不排新
+        do {
+            let future = Date.now.addingTimeInterval(7200)
+            let root: [String: Any] = [
+                "app": Soda.name,
+                "version": BackupFile.currentVersion,
+                "todos": [[
+                    "title": "将来提醒",
+                    "detail": "",
+                    "done": false,
+                    "due": "",
+                    "reminder": BackupFile.isoString(from: future),
+                    "completedAt": "",
+                    "createdAt": BackupFile.isoString(from: at(500))
+                ]]
+            ]
+            let snapshot = try BackupFile.snapshot(from: jsonData(root))
+
+            let authStub = StubReminderBackend(
+                pending: ["todo-stale", "morning-brief-9"],
+                status: .authorized
+            )
+            let (_, context) = makeStore()
+            try BackupFile.apply(snapshot, context: context, reminderBackend: authStub)
+            let restoredTodo = (try? context.fetch(FetchDescriptor<TodoItem>()))?.first
+            let expectedID = restoredTodo.map { Reminders.identifier(for: $0) } ?? ""
+            let added = await waitUntil { authStub.snapshot().added.contains(expectedID) }
+            let sa = authStub.snapshot()
+            let authOK = added
+                && Set(sa.removed).contains("todo-stale")
+                && !sa.pending.contains("todo-stale")
+                && sa.pending.contains(expectedID)
+                && sa.pending.contains("morning-brief-9")
+
+            let deniedStub = StubReminderBackend(pending: ["todo-stale-2"], status: .denied)
+            Reminders.rescheduleAll(restoredTodo.map { [$0] } ?? [], backend: deniedStub)
+            await pause(80)
+            let sd = deniedStub.snapshot()
+            let deniedOK = Set(sd.removed).contains("todo-stale-2")
+                && sd.added.isEmpty
+                && sd.pending.isEmpty
+
+            results.append(
+                Result(
+                    name: "恢复重排提醒(隔离 · 授权/拒绝)",
+                    passed: authOK && deniedOK,
+                    detail: "授权撤旧排新=\(authOK) 拒绝只撤不排=\(deniedOK)"
+                )
+            )
+        } catch {
+            results.append(Result(name: "恢复重排提醒(隔离 · 授权/拒绝)", passed: false, detail: "\(error)"))
+        }
+
+        return results
     }
 }

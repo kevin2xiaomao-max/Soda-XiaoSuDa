@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import UIKit
 import UserNotifications
 
 // MARK: - 周条带用的日期算术（周一起始）
@@ -282,6 +283,36 @@ enum RecurringRunner {
 
 // MARK: - 本地提醒（待办）
 
+/// 提醒后端：默认走系统 `UNUserNotificationCenter`；自检时注入隔离桩，不碰真实通知中心。
+protocol ReminderBackend: Sendable {
+    func pendingIdentifiers(_ completion: @escaping ([String]) -> Void)
+    func removePending(identifiers: [String])
+    func authorizationStatus() async -> UNAuthorizationStatus
+    func add(_ request: UNNotificationRequest) async
+}
+
+struct SystemReminderBackend: ReminderBackend, @unchecked Sendable {
+    private let center = UNUserNotificationCenter.current()
+
+    func pendingIdentifiers(_ completion: @escaping ([String]) -> Void) {
+        center.getPendingNotificationRequests { requests in
+            completion(requests.map(\.identifier))
+        }
+    }
+
+    func removePending(identifiers: [String]) {
+        center.removePendingNotificationRequests(withIdentifiers: identifiers)
+    }
+
+    func authorizationStatus() async -> UNAuthorizationStatus {
+        await center.notificationSettings().authorizationStatus
+    }
+
+    func add(_ request: UNNotificationRequest) async {
+        try? await center.add(request)
+    }
+}
+
 enum Reminders {
     /// 系统通知权限被拒的标记：待办行据此把「已设提醒」改成「提醒没打开」
     static let deniedKey = "reminders.permissionDenied"
@@ -330,25 +361,27 @@ enum Reminders {
     /// 顺序不能反：restore 出来的待办可能和旧的撞 id，不先扫一遍就会把刚排上的那条也取消掉。
     /// 这里**不弹系统权限询问**：恢复不是「用户刚设了个提醒」的时机；
     /// 没问过就先不排（行上的铃铛在下次点保存时再问一次），已允许就全部重排。
-    static func rescheduleAll(_ todos: [TodoItem]) {
+    static func rescheduleAll(
+        _ todos: [TodoItem],
+        backend: ReminderBackend = SystemReminderBackend()
+    ) {
         let upcoming = todos
             .filter { !$0.isDone }
             .compactMap { todo -> UNNotificationRequest? in request(for: todo) }
 
-        let center = UNUserNotificationCenter.current()
-        center.getPendingNotificationRequests { requests in
-            let stale = requests.map(\.identifier).filter { $0.hasPrefix(prefix) }
+        backend.pendingIdentifiers { identifiers in
+            let stale = identifiers.filter { $0.hasPrefix(prefix) }
             if !stale.isEmpty {
-                center.removePendingNotificationRequests(withIdentifiers: stale)
+                backend.removePending(identifiers: stale)
             }
             guard !upcoming.isEmpty else { return }
 
             Task {
-                let status = await center.notificationSettings().authorizationStatus
+                let status = await backend.authorizationStatus()
                 switch status {
                 case .authorized, .provisional, .ephemeral:
                     for request in upcoming {
-                        try? await center.add(request)
+                        await backend.add(request)
                     }
                 case .denied, .notDetermined:
                     // 没允许就不排：挂上去也不会响，还会把「提醒没打开」这句话变成谎
@@ -418,6 +451,27 @@ enum Backup {
     private static func quote(_ value: String) -> String {
         guard value.contains(",") || value.contains("\"") || value.contains("\n") else { return value }
         return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+    }
+
+    // MARK: 导出预览的「复制」「存成文件」（预览页与自检共用同一条路径）
+
+    /// 复制当前文本到剪贴板（隐藏时传进来的已是遮罩文本）
+    @MainActor
+    static func copyToPasteboard(_ text: String) {
+        UIPasteboard.general.string = text
+    }
+
+    /// 把当前文本写到临时目录的固定路径（CSV 带 BOM，Excel 打开中文不乱码）。
+    /// 同一路径原子覆盖写：隐藏开关切换后重写就是同一份遮罩文本，不会留下旧明文文件。
+    static func writePreviewFile(text: String, named name: String) -> URL? {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        let body = name.hasSuffix(".csv") ? "\u{FEFF}" + text : text
+        do {
+            try body.write(to: url, atomically: true, encoding: .utf8)
+            return url
+        } catch {
+            return nil
+        }
     }
 
     /// JSON 全量备份。拼不出合法 JSON 就返回 nil：

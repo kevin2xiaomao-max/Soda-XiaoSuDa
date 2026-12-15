@@ -122,7 +122,7 @@ struct ProfileView: View {
                     Button("全部清空", role: .destructive) { clearAll() }
                     Button("算了", role: .cancel) {}
                 } message: {
-                    Text("客户、账目、待办、备忘、周期规则、配送单和临期货都会被删掉，没法恢复；待办提醒也会一并撤掉。AI 服务的 Key 配置会保留，不用重新填。")
+                    Text("客户、账目、待办、备忘、周期规则、配送单和临期货这七类数据都会被删掉，没法恢复；待办提醒也会一并撤掉。AI 服务的 Key 配置、主题与外观、隐私显示这些设置会保留，不用重新设置。")
                 }
                 .confirmationDialog(
                     "载入示例数据？",
@@ -984,6 +984,9 @@ struct ExportPreviewView: View {
 
     @State private var copied = false
     @State private var fileURL: URL?
+    /// 文件名只在这一次预览里定一次：隐藏开关切换导致 body 重算时，文件名不变，
+    /// 同一路径被遮罩文本覆盖写（.atomic），旧明文文件不会留在临时目录里。
+    @State private var stableFileName: String?
 
     var body: some View {
         NavigationStack {
@@ -1021,10 +1024,12 @@ struct ExportPreviewView: View {
             }
             .tint(.primary)
             // 文件落到临时目录（CSV 带 BOM，Excel 打开中文不乱码）。
-            // 跟着 text 重写：隐藏金额开关变化时，预览 / 复制 / 行文件三处同为遮罩后的内容，不绕过。
+            // 跟着 text 重写：隐藏金额开关变化时，预览 / 复制 / 存文件三处同为遮罩后的内容，不绕过。
             .task(id: text) {
                 guard let fileName else { return }
-                fileURL = writeFile(named: fileName)
+                let name = stableFileName ?? fileName
+                if stableFileName == nil { stableFileName = name }
+                fileURL = writeFile(named: name)
             }
             .toolbar {
                 if !asPage {
@@ -1050,7 +1055,7 @@ struct ExportPreviewView: View {
 
     /// 复制全文；按钮在两秒后回到「复制」，不然一直停在「已复制」，像卡住了
     private func copyText() {
-        UIPasteboard.general.string = text
+        Backup.copyToPasteboard(text)
         Haptics.success()
         copied = true
         Task { @MainActor in
@@ -1060,14 +1065,8 @@ struct ExportPreviewView: View {
     }
 
     private func writeFile(named name: String) -> URL? {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
-        let body = name.hasSuffix(".csv") ? "\u{FEFF}" + text : text
-        do {
-            try body.write(to: url, atomically: true, encoding: .utf8)
-            return url
-        } catch {
-            Haptics.error()
-            return nil
-        }
+        let url = Backup.writePreviewFile(text: text, named: name)
+        if url == nil { Haptics.error() }
+        return url
     }
 }

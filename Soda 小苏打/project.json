@@ -62,7 +62,8 @@
     "P4-2-DATA-REPORT.md",
     "P4-3-DATA-REPORT.md",
     "P4-4-DATA-REPORT.md",
-    "P4-DELIVERY-REPORT.md"
+    "P4-DELIVERY-REPORT.md",
+    "P4-FINAL-SUPPLEMENT-REPORT.md"
   ],
   "build" : {
     "customFlags" : [
