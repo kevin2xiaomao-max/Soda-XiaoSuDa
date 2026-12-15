@@ -53,6 +53,8 @@ struct ModuleSearchField: View {
                 .autocorrectionDisabled()
                 .submitLabel(.search)
                 .focused($focused)
+                // 只给输入框本身加标签：整块容器加会把「清空搜索」等子元素也覆盖掉
+                .accessibilityLabel(label)
 
             if !query.isEmpty {
                 Button {
@@ -76,7 +78,6 @@ struct ModuleSearchField: View {
         .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
-        .accessibilityLabel(label)
     }
 }
 

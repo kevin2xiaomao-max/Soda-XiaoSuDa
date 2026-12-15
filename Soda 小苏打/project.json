@@ -52,7 +52,8 @@
     "V5-SeedSafety-REPORT.md",
     "P1-Privacy-REPORT.md",
     "P2-AI-Privacy-REPORT.md",
-    "P1-P2-SUPPLEMENT-REPORT.md"
+    "P1-P2-SUPPLEMENT-REPORT.md",
+    "P1-P2-SUPPLEMENT2-REPORT.md"
   ],
   "build" : {
     "customFlags" : [

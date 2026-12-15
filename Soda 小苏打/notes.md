@@ -8,30 +8,25 @@ SwiftUI+SwiftData 经营助手，全中文，语音输入。@main ShopkeeperApp�
 Paper 浅#F7F7F1/深#061A13 只读；ThemePalette 浅bg #FFFFFF/深#0B0F0E、surface #FFFFFF/#161B19；Radius 12/24/32。底栏＝唯一原生 TabView。材质 液态/毛玻璃/纯白实色；外观 系统/浅/深。`.themeSurface`：liquid→keyCard liquid、normalCard frosted、floatingCapsule liquid、listRow solid；frosted→除listRow全frosted；solid→全solid；降透明度→全solid。冻结骨架：整窗卡375×812、侧栏78%、scale0.92、重叠10；Spring 0.42/0.86。侧栏底=PageBackgroundFill不套玻璃；玻璃仅4浮动胶囊。侧栏AI助手→AIView；Key 在 AIKeychain 只显后4位。
 
 ## 已验收
-V1 Today / V2 经营 / V3 待办 / V4 日历（assets/*-REPORT.md）。
-V5 四模块 + 客户搜索汇总口径 + 演示数据重写：`V5-Customers-REPORT.md`；示例数据载入安全：`V5-SeedSafety-REPORT.md`。
-P1 全局金额隐藏 / P2 AI 配置隐私：`P1-Privacy-REPORT.md`、`P2-AI-Privacy-REPORT.md`。
-P1+P2 补测轮：`P1-P2-SUPPLEMENT-REPORT.md`（今天/工作台/客户簿 隐藏+恢复、分享卡隐藏态预览、AI 服务页 Key/余额/连接三态；NOT RUN 清单见该文件）。
+V1 Today / V2 经营 / V3 待办 / V4 日历；V5 四模块+客户搜索+演示数据重写；P1 全局金额隐藏 / P2 AI 配置隐私（报告见 assets：*-REPORT.md）。
+P1/P2 补测第2轮（P1-P2-SUPPLEMENT2-REPORT.md）：分享卡「今日待办」「下货提醒」隐藏态、晨报横幅遮罩上屏、恢复显示均 PASS。
+复审修复：ModuleSearchField `.accessibilityLabel(label)` 从容器移到 TextField 本身；实测输入框「搜索备忘」+ 清空按钮「清空搜索」各自独立。
 
-## 隐私层现状（P1/P2）
-- 唯一开关：`AmountPrivacyStore`（@Observable 单例，UserDefaults 键 `amountHidden`）＋ `Privacy.money/text/scrub/isHidden/setHidden/binding`；body 读 `Privacy.*` 即自动刷新。
-- `PrivacyAmountText` / `AmountText` / `PrivacyEyeButton` 读这一份；`ShareStudio` 三卡走 `Privacy.money`，`onChange(Privacy.isHidden)` 重出图，预览/导出/分享同一 UIImage。
-- 补测轮最小修复：`AIView.morningBanner(seed)` → `Text(Privacy.text(text))`；`VoiceText.clean` 把 `Privacy.mask` 念「已隐藏」，`VoiceReader.speak` 先 `Privacy.text` 再洗句。
-- 故意不遮：AmountPad 键盘/编辑框、语音转写原文与解析行、工具页自算工具、AIBusiness 发给 AI 的 prompt。
-- P2：Key 只显后 4 位（`AIKeychain.last4`，SecureField）；余额折叠「已隐藏 · 点开查看」；未配 Key 时测试连接显示「连接失败 / 还没填 API Key。」（不伪造）。
+## 隐私层现状
+唯一开关 AmountPrivacyStore（UserDefaults `amountHidden`）+ Privacy.money/text/scrub/isHidden/setHidden/binding。PrivacyAmountText/AmountText/PrivacyEyeButton 读同一份；ShareStudio 三卡走 Privacy.money，onChange(Privacy.isHidden) 重出图。AIView.morningBanner 走 Privacy.text；VoiceText.clean 把 •••• 念「已隐藏」，VoiceReader.speak 先 Privacy.text。故意不遮：AmountPad、语音转写原文与解析行、工具页自算工具、发给 AI 的 prompt。P2：Key 只显后4位、余额折叠、未配 Key 测试连接失败不伪造。
+仍 NOT RUN：朗读实际发声、分享面板终态、AI 已连接/余额/402、经营 tab 截图、深色/液态/纯白实色+降低透明度复测、源码包 SHA-256。
 
-## 当前实现（示例数据 · 追加制）
-`SampleSeed.append(into:) -> Outcome`；唯一 wipe 在 ProfileView.clearAll；重复守卫（42800 或演示客户名 ≥2）；失败 undo → save → rollback。`ProfileView.seedSample()`：added/alreadyThere→seeded=true；failed 不动标记；有数据先弹 confirmationDialog。
-
-## 演示数据（未改字段）
-待收 ¥57,755.30、逾期 4 笔；8 客户；账 15（今日支 3,343.50）；待办 8；配送 6；备忘 6；规则 1；月预算 ¥5,000（已用 ¥9,589.50，超 ¥4,589.50）。
+## 示例数据
+SampleSeed.append(into:)->Outcome；唯一 wipe 在 ProfileView.clearAll；重复守卫；失败 undo→save→rollback。seedSample()：added/alreadyThere→seeded=true；failed 不动标记；有数据先 confirmationDialog。演示：待收 ¥57,755.30、逾期 4 笔；8 客户；账 15（今日支 3,343.50）；待办 8；配送 6；备忘 6；规则 1；月预算 ¥5,000（已用 ¥9,589.50）。
 
 ## 工具坑（run）
-5 次/请求用满即拒；必须先 build；每 run ≤8 步、≤3 图；tap 必须带 id。底栏 tab 不在元素表（用侧栏/工作台验证）。
-侧栏 id：AI助手[3] 工作台[4] 阅读[5] 功能介绍[6] 备忘[7] 客户簿[8] 外卖[9] 小工具[10] 晨报[11] 设置[12]。
-小工具合页：计算器[4] 找零[5] 收款码[6] 单位[7] 大写[8] 汇率[9] 对账[11] 分享卡片[12]（分享卡片可 tap，已验证）。
-设置页：AI 服务[2] 隐藏收款金额[3] 隐私显示[4]；AI 服务页滚一屏后：余额[12] 测试连接[13]。
-关闭类按钮（关闭客户簿等）run 里点不动（no effect）；run 末尾自动截图有时停在启动页，以 step 截图/元素表为准。
+5 次/请求用满即拒；先 build；每 run ≤8 步、≤3 图、每请求 ≤12 图；**tap 的 label 必须与元素表完全一致**（短标签点到同名 Header 报 no effect）；**scroll 后等 600–700ms 再 tap**（设置页滚后「主题与外观、浅色」=[4]）。
+今天页：打开侧边栏[1]；眼睛[23] 标签「显示收款金额/隐藏收款金额」；今日晨报[39] 在 y≈946，先 scroll down 再点；back 关 AI sheet。
+备忘页：搜索框[3]「搜索备忘」；有字时清空按钮[4]「清空搜索」。
+侧栏：AI助手[3] 工作台[4] 阅读[5] 功能介绍[6] 备忘[7] 客户簿[8] 外卖[9] 小工具[10] 晨报[11] 设置[12]。
+小工具：对账[11] 分享卡片[12]（label「分享卡片，三张图，发群发朋友圈」）；分享页分段[2]今日经营/[3]今日待办/[4]下货提醒。
+设置：[2]AI服务 [3]隐藏收款金额 [4]隐私显示；AI服务页滚后 余额[12] 测试连接[13]。外观页：[2]跟随系统/[3]浅色/[4]深色、[8]液态/[9]毛玻璃、滚后[10]纯白实色。
+关闭类按钮 run 点不动；末尾自动截图有时停启动页，以 step 截图/元素表为准。
 
 ## 当前数据
-演示数据已载入（seeded=true）；**金额隐藏当前为关**；浅色＋毛玻璃；AI 未填 Key。
+演示数据已载入（seeded=true）；**金额隐藏=关**；浅色＋毛玻璃；AI 未填 Key。
