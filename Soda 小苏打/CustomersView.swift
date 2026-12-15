@@ -14,6 +14,8 @@ struct CustomersView: View {
     private var customers: [Customer]
 
     @State private var showingAdd = false
+    /// V5-B：本页搜索（店名、地址、结算约定、电话）
+    @State private var query = ""
     @State private var pendingDelete: Customer?
     @State private var confirmingDelete = false
 
@@ -27,60 +29,112 @@ struct CustomersView: View {
         }
     }
 
+    private var keyword: String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// 本页结果：口径和侧边栏的全局搜索一致（名字、结算约定、电话、地址）
+    private var found: [Customer] {
+        guard !keyword.isEmpty else { return customers }
+        return customers.filter { customer in
+            [customer.name, customer.term, customer.phone ?? "", customer.addressLine ?? ""]
+                .contains { $0.localizedCaseInsensitiveContains(keyword) }
+        }
+    }
+
+    /// 还欠着：逾期最久的在前，其次欠得多的在前（同额按建档先后）
+    private var owing: [Customer] {
+        found.filter { $0.debt > 0 }.sorted { lhs, rhs in
+            let l = lhs.worstOverdueDays ?? -1
+            let r = rhs.worstOverdueDays ?? -1
+            if l != r { return l > r }
+            if lhs.debt != rhs.debt { return lhs.debt > rhs.debt }
+            if lhs.createdAt != rhs.createdAt { return lhs.createdAt < rhs.createdAt }
+            return lhs.name < rhs.name
+        }
+    }
+
+    /// 已结清：最近有往来的在前
+    private var settled: [Customer] {
+        found.filter { $0.debt <= 0 }.sorted { lhs, rhs in
+            let l = lhs.lastActivity ?? lhs.createdAt
+            let r = rhs.lastActivity ?? rhs.createdAt
+            if l != r { return l > r }
+            if lhs.createdAt != rhs.createdAt { return lhs.createdAt < rhs.createdAt }
+            return lhs.name < rhs.name
+        }
+    }
+
     var body: some View {
         List {
-                if customers.isEmpty {
-                    // 一户都没记：一张空状态卡（图标 + 一句话 + 一个动作），和今天页同一个语气
-                    Section {
-                        EmptyStateView(
-                            icon: "person.2",
-                            title: "客户簿还空着",
-                            message: "把常来的几位记下来，对账时不用翻聊天记录。"
-                        ) {
-                            Button("记下第一位客户") { showingAdd = true }
-                                .buttonStyle(InkSolidButtonStyle())
+            // 搜索入口统一：列表头一格，筛本页这一份数据
+            ModuleSearchField(prompt: "搜店名、地址、电话", query: $query, label: "搜索客户")
+
+            if customers.isEmpty {
+                // 一户都没记：一张空状态卡（图标 + 一句话 + 一个动作），和今天页同一个语气
+                Section {
+                    EmptyStateView(
+                        icon: "person.2",
+                        title: "客户簿还空着",
+                        message: "把常来的几位记下来，对账时不用翻聊天记录。"
+                    ) {
+                        Button("记下第一位客户") { showingAdd = true }
+                            .buttonStyle(InkSolidButtonStyle())
+                    }
+                    .cardRow()
+                }
+            } else if found.isEmpty {
+                Section {
+                    ModuleSearchEmptyCard(
+                        keyword: keyword,
+                        hint: "换个词试试：店名、地址、结算约定、电话都能搜。"
+                    ) {
+                        query = ""
+                    }
+                }
+            } else {
+                Section {
+                    LabeledContent("待收合计") {
+                        AmountText(value: totalDebt)
+                    }
+                    .cardRow(top: true, bottom: overdueCount == 0)
+                    if overdueCount > 0 {
+                        LabeledContent("逾期") {
+                            Text("\(overdueCount) 笔")
+                                .monospacedDigit()
                         }
-                        .cardRow()
+                        .cardRow(bottom: true)
                     }
                 }
 
-                if !customers.isEmpty {
+                if !owing.isEmpty {
                     Section {
-                        LabeledContent("待收合计") {
-                            AmountText(value: totalDebt)
-                        }
-                        .cardRow(top: true, bottom: overdueCount == 0)
-                        if overdueCount > 0 {
-                            LabeledContent("逾期") {
-                                Text("\(overdueCount) 笔")
-                                    .monospacedDigit()
-                            }
-                            .cardRow(bottom: true)
-                        }
-                    }
-
-                    Section {
-                        ForEach(Array(customers.enumerated()), id: \.element.id) { index, customer in
-                            NavigationLink {
-                                CustomerDetailView(customer: customer)
-                            } label: {
-                                customerRow(customer)
-                            }
-                            .cardRow(top: index == 0, bottom: index == customers.count - 1)
-                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                Button("删除户头", systemImage: "trash", role: .destructive) {
-                                    // 先问一句：删户头不删账，账会转成散客
-                                    pendingDelete = customer
-                                    confirmingDelete = true
-                                }
-                            }
-                        }
+                        rows(owing)
                     } header: {
-                        // 和全 App 其他分组同一套分组标题（系统分组标题在玻璃卡上字重不对）
-                        Text("常来常往").pinnedHeader()
+                        ModuleGroupHeader(
+                            title: "还欠着",
+                            count: owing.count,
+                            unit: "位",
+                            tone: overdueCount > 0 ? .warning : .neutral,
+                            emphasized: true
+                        )
                     }
+                }
+
+                if !settled.isEmpty {
+                    Section {
+                        rows(settled)
+                    } header: {
+                        ModuleGroupHeader(title: "已结清", count: settled.count, unit: "位")
+                    }
+                }
+
+                Section {
+                    Text(overviewNote)
+                        .sectionNote()
                 }
             }
+        }
             .listStyle(.inset)
             .listSectionSpacing(Radius.gap)
             .paperBackground()
@@ -122,6 +176,39 @@ struct CustomersView: View {
             } message: { customer in
                 Text(deleteMessage(for: customer))
             }
+    }
+
+    // MARK: V5-B 分组的行
+
+    /// 一组的行：点进详情（资料与关联往来都在那一页），左滑删户头（删户头不删账，先问一句）
+    @ViewBuilder
+    private func rows(_ items: [Customer]) -> some View {
+        ForEach(Array(items.enumerated()), id: \.element.id) { index, customer in
+            NavigationLink {
+                CustomerDetailView(customer: customer)
+            } label: {
+                customerRow(customer)
+            }
+            .cardRow(top: index == 0, bottom: index == items.count - 1)
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                Button("删除户头", systemImage: "trash", role: .destructive) {
+                    // 先问一句：删户头不删账，账会转成散客
+                    pendingDelete = customer
+                    confirmingDelete = true
+                }
+            }
+        }
+    }
+
+    /// 卡片下面一句脚注（和备忘、配送列表同一个脚注样式）
+    private var overviewNote: String {
+        if !keyword.isEmpty {
+            return "在本页 \(customers.count) 位客户里筛出 \(found.count) 位。"
+        }
+        var parts = ["共 \(customers.count) 位"]
+        if overdueCount > 0 { parts.append("逾期 \(overdueCount) 笔") }
+        parts.append("点一行看往来，左滑删户头")
+        return parts.joined(separator: " · ")
     }
 
     /// 删客户只删户头：名下的账全都保留，只是不再挂在谁名下
@@ -248,8 +335,8 @@ struct CustomerDetailView: View {
                             }
                     }
                 } header: {
-                    // 和其他分组同一套分组标题（系统分组标题在玻璃卡上字重对不上）
-                    Text("往来").pinnedHeader()
+                    // V5-B：和其它列表同一套分组标题（标题 + 件数胶囊），仍留锚点给「看账目」滚动
+                    ModuleGroupHeader(title: "往来", count: sortedEntries.count, unit: "笔", emphasized: true)
                         .id("ledger")
                 }
 

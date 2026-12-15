@@ -172,7 +172,8 @@
     "SettingsStyle.swift",
     "ThemeTokens.swift",
     "ThemeAccent.swift",
-    "AIFeedback.swift"
+    "AIFeedback.swift",
+    "ModuleLists.swift"
   ],
   "formatVersion" : 2,
   "icon" : {

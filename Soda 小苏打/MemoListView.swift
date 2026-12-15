@@ -15,10 +15,12 @@ struct MemoListView: View {
     @State private var showingAdd = false
     @State private var showingVoice = false
     @State private var showingCreate = false
+    /// V5-A：本页搜索（筛标题和内容；全局搜索仍在侧边栏那一处）
+    @State private var query = ""
     /// 删掉的备忘：4.5 秒内抽得回来
     @State private var undo: UndoBanner?
 
-    /// 置顶的在前，其余按最近修改排。搜索只在侧边栏的全局搜索里做，这页不再留第二个搜索框
+    /// 置顶的在前，其余按最近修改排
     private var orderedMemos: [Memo] {
         memos.sorted { lhs, rhs in
             if lhs.isPinned != rhs.isPinned { return lhs.isPinned }
@@ -26,33 +28,76 @@ struct MemoListView: View {
         }
     }
 
+    private var keyword: String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// 本页结果：置顶的仍在前，组内顺序不变
+    private var found: [Memo] {
+        guard !keyword.isEmpty else { return orderedMemos }
+        return orderedMemos.filter { memo in
+            [memo.title, memo.content].contains { $0.localizedCaseInsensitiveContains(keyword) }
+        }
+    }
+
+    private var pinned: [Memo] { found.filter(\.isPinned) }
+    private var others: [Memo] { found.filter { !$0.isPinned } }
+
     var body: some View {
         List {
-                ForEach(Array(orderedMemos.enumerated()), id: \.element.id) { index, memo in
-                    NavigationLink {
-                        MemoEditorView(memo: memo)
-                    } label: {
-                        MemoRowView(memo: memo)
+            // 搜索入口统一：列表头一格，筛本页这一份数据
+            ModuleSearchField(prompt: "搜标题或内容", query: $query, label: "搜索备忘")
+
+            if memos.isEmpty {
+                // 空状态统一走 EmptyStateView，放在一张实色卡里（和客户簿、配送列表同一套）
+                Section {
+                    EmptyStateView(
+                        icon: "note.text",
+                        title: "还没有记下什么",
+                        message: "老周爱走微信、冰柜保修电话、下批货的价——先写在这里，别靠记性。"
+                    ) {
+                        Button("写第一条") { showingAdd = true }
+                            .buttonStyle(InkSolidButtonStyle())
                     }
-                    .cardRow(top: index == 0, bottom: index == orderedMemos.count - 1)
-                    .swipeActions(edge: .leading) {
-                        Button(
-                            memo.isPinned ? "取消置顶" : "置顶",
-                            systemImage: memo.isPinned ? "pin.slash" : "pin"
-                        ) {
-                            Haptics.tap()
-                            memo.isPinned.toggle()
-                            SaveHelper.save(context, "置顶备忘")
-                        }
-                        .tint(Brand.color)
-                    }
-                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                        Button("删除", systemImage: "trash", role: .destructive) {
-                            delete(memo)
-                        }
+                    .cardRow()
+                }
+            } else if found.isEmpty {
+                Section {
+                    ModuleSearchEmptyCard(
+                        keyword: keyword,
+                        hint: "换个词试试：标题和内容都会搜。"
+                    ) {
+                        query = ""
                     }
                 }
+            } else {
+                if !pinned.isEmpty {
+                    Section {
+                        rows(pinned)
+                    } header: {
+                        ModuleGroupHeader(title: "置顶", count: pinned.count, unit: "条")
+                    }
+                }
+
+                if !others.isEmpty {
+                    Section {
+                        rows(others)
+                    } header: {
+                        ModuleGroupHeader(
+                            title: "全部备忘",
+                            count: others.count,
+                            unit: "条",
+                            emphasized: true
+                        )
+                    }
+                }
+
+                Section {
+                    Text(overviewNote)
+                        .sectionNote()
+                }
             }
+        }
             .listStyle(.inset)
             .listSectionSpacing(Radius.gap)
             .paperBackground()
@@ -66,19 +111,6 @@ struct MemoListView: View {
                     showingCreate = true
                 }
                 PageCloseButton(label: "关闭备忘") { dismiss() }
-            }
-            .overlay {
-                if memos.isEmpty {
-                    // 空状态统一走 EmptyStateView（图标能呼吸，和今天/待办/经营同一套字号）
-                    EmptyStateView(
-                        icon: "note.text",
-                        title: "还没有记下什么",
-                        message: "老周爱走微信、冰柜保修电话、下批货的价——先写在这里，别靠记性。"
-                    ) {
-                        Button("写第一条") { showingAdd = true }
-                            .buttonStyle(InkSolidButtonStyle())
-                    }
-                }
             }
             .toolbar {
                 if !asPage {
@@ -113,6 +145,48 @@ struct MemoListView: View {
                     add(text)
                 }
             }
+    }
+
+    // MARK: V5-A 分组行
+
+    /// 一组的行：第一行圆上角、最后一行圆下角；左滑置顶，右滑删（4.5 秒撤销），点开就改
+    @ViewBuilder
+    private func rows(_ items: [Memo]) -> some View {
+        ForEach(Array(items.enumerated()), id: \.element.id) { index, memo in
+            NavigationLink {
+                MemoEditorView(memo: memo)
+            } label: {
+                MemoRowView(memo: memo)
+            }
+            .cardRow(top: index == 0, bottom: index == items.count - 1)
+            .swipeActions(edge: .leading) {
+                Button(
+                    memo.isPinned ? "取消置顶" : "置顶",
+                    systemImage: memo.isPinned ? "pin.slash" : "pin"
+                ) {
+                    Haptics.tap()
+                    memo.isPinned.toggle()
+                    SaveHelper.save(context, "置顶备忘")
+                }
+                .tint(Brand.color)
+            }
+            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                Button("删除", systemImage: "trash", role: .destructive) {
+                    delete(memo)
+                }
+            }
+        }
+    }
+
+    /// 卡片下面一句脚注：和待办页、配送列表同一个脚注样式
+    private var overviewNote: String {
+        if !keyword.isEmpty {
+            return "在本页 \(memos.count) 条备忘里筛出 \(found.count) 条。"
+        }
+        var parts = ["共 \(memos.count) 条"]
+        if !pinned.isEmpty { parts.append("置顶 \(pinned.count) 条") }
+        parts.append("左滑置顶，右滑删除")
+        return parts.joined(separator: " · ")
     }
 
     private func add(_ text: String) {
@@ -158,6 +232,7 @@ struct MemoPageView: View {
 
 // MARK: - 一行备忘
 
+/// 三级层次：标题（粗黑，两行）→ 摘要（次要墨，两行）→ 时间（再轻一档，等宽数字）
 struct MemoRowView: View {
     let memo: Memo
 
@@ -190,6 +265,7 @@ struct MemoRowView: View {
                 .foregroundStyle(Ink.tertiary)
         }
         .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
     }
 }
 

@@ -226,71 +226,126 @@ struct DeliveryListView: View {
     @State private var undo: UndoBanner?
     /// 已送达默认只摆最近 30 单，剩下的点一行展开（以前是硬截断，第 31 单起看不到）
     @State private var showAllFinished = false
+    /// V5-C：本页搜索（客人、地址、电话、货品、反馈）
+    @State private var query = ""
+
+    private var keyword: String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// 本页结果：口径和侧边栏的全局搜索一致（客人、地址、电话、货品、反馈）
+    private var found: [Delivery] {
+        guard !keyword.isEmpty else { return deliveries }
+        return deliveries.filter { delivery in
+            [
+                delivery.guestName,
+                delivery.address,
+                delivery.phone,
+                delivery.items,
+                delivery.feedback
+            ].contains { $0.localizedCaseInsensitiveContains(keyword) }
+        }
+    }
 
     /// 待送：说好先到的排在前面，没写时间的按下单时间
     private var pending: [Delivery] {
-        deliveries
+        found
             .filter { !$0.isDone }
             .sorted { ($0.expectedAt ?? $0.orderedAt) < ($1.expectedAt ?? $1.orderedAt) }
     }
 
     /// 已送达：最近送的在前
     private var finished: [Delivery] {
-        deliveries
+        found
             .filter { $0.isDone }
             .sorted { ($0.deliveredAt ?? .distantPast) > ($1.deliveredAt ?? .distantPast) }
+    }
+
+    /// 待送里有没有已经过了说好时间的（分组标题用橙胶囊提醒，和行内胶囊同一个语气）
+    private var hasLate: Bool {
+        pending.contains { $0.lateMinutes != nil }
     }
 
     var body: some View {
         NavigationStack {
             List {
-                if !pending.isEmpty {
+                // 搜索入口统一：列表头一格，筛本页这一份数据
+                ModuleSearchField(prompt: "搜客人、地址、电话", query: $query, label: "搜索配送")
+
+                if deliveries.isEmpty {
+                    // 空状态统一走 EmptyStateView，放在一张实色卡里（和备忘、客户簿同一套）
                     Section {
-                        ForEach(Array(pending.enumerated()), id: \.element.id) { index, delivery in
-                            row(delivery)
-                                .cardRow(top: index == 0, bottom: index == pending.count - 1)
-                        }
-                    } header: {
-                        groupHeader("待送", count: pending.count)
+                        empty
                     }
-                }
+                } else if found.isEmpty {
+                    Section {
+                        ModuleSearchEmptyCard(
+                            keyword: keyword,
+                            hint: "换个词试试：客人、地址、电话、货品、反馈都能搜。"
+                        ) {
+                            query = ""
+                        }
+                    }
+                } else {
+                    if !pending.isEmpty {
+                        Section {
+                            ForEach(Array(pending.enumerated()), id: \.element.id) { index, delivery in
+                                row(delivery)
+                                    .cardRow(top: index == 0, bottom: index == pending.count - 1)
+                            }
+                        } header: {
+                            ModuleGroupHeader(
+                                title: "待送",
+                                count: pending.count,
+                                unit: "单",
+                                tone: hasLate ? .warning : .neutral,
+                                emphasized: true
+                            )
+                        }
+                    }
 
-                if !finished.isEmpty {
-                    let shown = showAllFinished ? finished : Array(finished.prefix(30))
+                    if !finished.isEmpty {
+                        let shown = showAllFinished ? finished : Array(finished.prefix(30))
+
+                        Section {
+                            ForEach(Array(shown.enumerated()), id: \.element.id) { index, delivery in
+                                row(delivery)
+                                    .cardRow(
+                                        top: index == 0,
+                                        bottom: index == shown.count - 1 && finished.count == shown.count
+                                    )
+                            }
+
+                            if finished.count > shown.count {
+                                Button {
+                                    Haptics.tap()
+                                    withAnimation(Motion.rows(true)) { showAllFinished = true }
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Text("还有 \(finished.count - shown.count) 单 · 全部展开")
+                                        Image(systemName: "chevron.down")
+                                            .font(.caption2.weight(.semibold))
+                                        Spacer(minLength: 0)
+                                    }
+                                    .font(.subheadline)
+                                    .foregroundStyle(Ink.secondary)
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .cardRow(bottom: true)
+                            }
+
+                            Text("点一行能补反馈；反馈会留在这一单里。")
+                                .sectionNote()
+                        } header: {
+                            ModuleGroupHeader(title: "已送达", count: finished.count, unit: "单")
+                        }
+                    }
 
                     Section {
-                        ForEach(Array(shown.enumerated()), id: \.element.id) { index, delivery in
-                            row(delivery)
-                                .cardRow(
-                                    top: index == 0,
-                                    bottom: index == shown.count - 1 && finished.count == shown.count
-                                )
-                        }
-
-                        if finished.count > shown.count {
-                            Button {
-                                Haptics.tap()
-                                withAnimation(Motion.rows(true)) { showAllFinished = true }
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Text("还有 \(finished.count - shown.count) 单 · 全部展开")
-                                    Image(systemName: "chevron.down")
-                                        .font(.caption2.weight(.semibold))
-                                    Spacer(minLength: 0)
-                                }
-                                .font(.subheadline)
-                                .foregroundStyle(Ink.secondary)
-                                .frame(minHeight: 44)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .cardRow(bottom: true)
-                        }
-
-                        Text("点一行能补反馈；反馈会留在这一单里。")
+                        Text(overviewNote)
                             .sectionNote()
-                    } header: {
-                        groupHeader("已送达", count: finished.count)
                     }
                 }
             }
@@ -304,9 +359,6 @@ struct DeliveryListView: View {
             .pageChrome("配送", enabled: asPage) {
                 PageActionButton(icon: "plus", label: "新增配送") { adding = true }
                 PageCloseButton(label: "关闭配送列表") { dismiss() }
-            }
-            .overlay {
-                if deliveries.isEmpty { empty }
             }
             .toolbar {
                 if !isSheet && !asPage {
@@ -341,18 +393,15 @@ struct DeliveryListView: View {
         }
     }
 
-    /// 分组标题：标题 + 右侧计数胶囊（「待送」[2 单]），和今天页页眉同一套字号
-    private func groupHeader(_ title: String, count: Int) -> some View {
-        HStack(spacing: 6) {
-            Text(title)
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(Ink.secondary)
-
-            StatusPill(text: "\(count) 单", tone: .neutral, small: true)
-
-            Spacer(minLength: 0)
+    /// 卡片下面一句脚注（和备忘、客户簿同一个脚注样式）
+    private var overviewNote: String {
+        if !keyword.isEmpty {
+            return "在本页 \(deliveries.count) 单里筛出 \(found.count) 单。"
         }
-        .accessibilityElement(children: .combine)
+        var parts = ["共 \(deliveries.count) 单"]
+        if !pending.isEmpty { parts.append("待送 \(pending.count) 单") }
+        parts.append("右滑可以送或删")
+        return parts.joined(separator: " · ")
     }
 
     private func row(_ delivery: Delivery) -> some View {
@@ -383,6 +432,7 @@ struct DeliveryListView: View {
             Button("记一单") { adding = true }
                 .buttonStyle(InkSolidButtonStyle())
         }
+        .cardRow()
     }
 
     private func markDelivered(_ delivery: Delivery) {

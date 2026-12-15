@@ -84,6 +84,33 @@ enum SmallTool: String, Identifiable, Hashable {
 
     /// 合集里的顺序，也就是格子的顺序
     static let listed: [SmallTool] = [.calculator, .change, .paycode, .reconcile, .share, .expiry, .weather, .festival, .countdown, .lunar, .units, .moneyText, .currency, .qr, .clock, .noise, .color, .feel]
+
+    /// V5-D：这一格属于哪一组（合集页按组分格子，顺序还是上面那个顺序）
+    var group: ToolGroup {
+        switch self {
+        case .calculator, .change, .paycode, .moneyText, .currency, .units: .money
+        case .reconcile, .share, .expiry: .ledger
+        case .weather, .festival, .countdown, .lunar: .days
+        case .qr, .clock, .noise, .color, .feel: .screen
+        case .car: .car
+        }
+    }
+
+    /// 某一组里摆成格子的那几件（车况只留一张整行卡，不在格子里）
+    static func tiles(in group: ToolGroup) -> [SmallTool] {
+        listed.filter { $0.group == group }
+    }
+}
+
+/// 小工具合集的分组：全部入口一个不少，只是按用途分开
+enum ToolGroup: String, CaseIterable, Identifiable {
+    case money = "算钱收钱"
+    case ledger = "账目与提醒"
+    case days = "日子与天气"
+    case screen = "屏幕与手感"
+    case car = "车况"
+
+    var id: String { rawValue }
 }
 
 // MARK: - 合集页
@@ -120,64 +147,9 @@ struct ToolsHubView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 4)
 
-                // 车况的格子搬到工作台了：这里只留一个跳转入口，点开还是同一页详情
-                Button {
-                    Haptics.tap()
-                    open = .car
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "car.fill")
-                            .font(.system(size: 17, weight: .medium))
-                            .foregroundStyle(Brand.color)
-                            .frame(width: 38, height: 38)
-                            .background(Brand.color.opacity(0.14), in: Circle())
-                            .environment(\.locale, Locale(identifier: "en_US"))
-                            .accessibilityHidden(true)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("车况")
-                                .font(.headline)
-                                .foregroundStyle(.primary)
-
-                            Text("电量、续航、锁、胎压（只读）· 工作台也有这一格")
-                                .font(.caption)
-                                .foregroundStyle(Ink.secondary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                        }
-
-                        Spacer(minLength: 8)
-
-                        Image(systemName: "chevron.right")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(Ink.tertiary)
-                            .accessibilityHidden(true)
-                    }
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .glassCard(.light, radius: Radius.card)
-                    .contentShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-                }
-                .buttonStyle(.pressScale)
-                .accessibilityLabel("车况，点开看电量、续航、锁和胎压")
-
-                LazyVGrid(
-                    columns: [
-                        GridItem(.flexible(), spacing: Radius.gap),
-                        GridItem(.flexible(), spacing: Radius.gap)
-                    ],
-                    spacing: Radius.gap
-                ) {
-                    ForEach(SmallTool.listed) { tool in
-                        Button {
-                            Haptics.tap()
-                            open = tool
-                        } label: {
-                            ToolTile(tool: tool)
-                        }
-                        .buttonStyle(.pressScale)
-                        .accessibilityLabel("\(tool.title)，\(tool.note)")
-                    }
+                // V5-D：按用途分组，每组一个小标题 + 件数胶囊；全部入口一个不少
+                ForEach(ToolGroup.allCases) { group in
+                    groupBlock(group)
                 }
 
                 Text("这些工具都在本机跑，账本不上传；天气要联网，只发坐标、不发账。")
@@ -192,6 +164,101 @@ struct ToolsHubView: View {
         .pageBackground()
         .scrollEdgeEffectStyle(.hard, for: .top)
         .pageChrome("小工具", enabled: asPage, closeLabel: "关闭小工具") { dismiss() }
+    }
+
+    // MARK: V5-D 一组格子
+
+    /// 一组：小标题（+ 件数胶囊）下面接两列格子；车况组只摆那张整行入口卡
+    @ViewBuilder
+    private func groupBlock(_ group: ToolGroup) -> some View {
+        let tiles = SmallTool.tiles(in: group)
+
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text(group.rawValue)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Ink.secondary)
+
+                StatusPill(
+                    text: "\(group == .car ? 1 : tiles.count) 个",
+                    tone: .neutral,
+                    small: true
+                )
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 4)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+
+            if group == .car {
+                carEntry
+            }
+
+            if !tiles.isEmpty {
+                LazyVGrid(
+                    columns: [
+                        GridItem(.flexible(), spacing: Radius.gap),
+                        GridItem(.flexible(), spacing: Radius.gap)
+                    ],
+                    spacing: Radius.gap
+                ) {
+                    ForEach(tiles) { tool in
+                        Button {
+                            Haptics.tap()
+                            open = tool
+                        } label: {
+                            ToolTile(tool: tool)
+                        }
+                        .buttonStyle(.pressScale)
+                        .accessibilityLabel("\(tool.title)，\(tool.note)")
+                    }
+                }
+            }
+        }
+    }
+
+    /// 车况的格子搬到工作台了：这里只留一个跳转入口，点开还是同一页详情
+    private var carEntry: some View {
+        Button {
+            Haptics.tap()
+            open = .car
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "car.fill")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(Brand.color)
+                    .frame(width: 38, height: 38)
+                    .background(Brand.color.opacity(0.14), in: Circle())
+                    .environment(\.locale, Locale(identifier: "en_US"))
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("车况")
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+
+                    Text("电量、续航、锁、胎压（只读）· 工作台也有这一格")
+                        .font(.caption)
+                        .foregroundStyle(Ink.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+
+                Spacer(minLength: 8)
+
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Ink.tertiary)
+                    .accessibilityHidden(true)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassCard(.light, radius: Radius.card)
+            .contentShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        }
+        .buttonStyle(.pressScale)
+        .accessibilityLabel("车况，点开看电量、续航、锁和胎压")
     }
 
     @ViewBuilder
