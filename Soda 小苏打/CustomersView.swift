@@ -19,12 +19,14 @@ struct CustomersView: View {
     @State private var pendingDelete: Customer?
     @State private var confirmingDelete = false
 
+    // V5 修正：汇总口径跟着搜索走。搜了就只算筛出来的 found，
+    // 没搜（found == customers）就是全体；欠款算法本身一字未改。
     private var totalDebt: Double {
-        customers.reduce(0) { $0 + $1.debt }
+        found.reduce(0) { $0 + $1.debt }
     }
 
     private var overdueCount: Int {
-        customers.reduce(0) { partial, customer in
+        found.reduce(0) { partial, customer in
             partial + customer.outstanding.filter { $0.overdueDays != nil }.count
         }
     }
@@ -68,7 +70,7 @@ struct CustomersView: View {
     var body: some View {
         List {
             // 搜索入口统一：列表头一格，筛本页这一份数据
-            ModuleSearchField(prompt: "搜店名、地址、电话", query: $query, label: "搜索客户")
+            ModuleSearchField(prompt: "搜店名、地址、结算约定、电话", query: $query, label: "搜索客户")
 
             if customers.isEmpty {
                 // 一户都没记：一张空状态卡（图标 + 一句话 + 一个动作），和今天页同一个语气
