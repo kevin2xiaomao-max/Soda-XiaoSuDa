@@ -291,6 +291,8 @@ struct MemoEditorView: View {
         }
         .navigationTitle("备忘")
         .navigationBarTitleDisplayMode(.inline)
+        // 从备忘页 / 全局搜索推入：和客户详情同款，显式把导航栏返回按钮要回来
+        .toolbar(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {

@@ -233,7 +233,10 @@ struct WorkbenchView: View {
             case .reading:
                 ReadingView(asPage: true)
             case .customers:
-                CustomersView(asPage: true)
+                // 和侧栏的客户簿同一套：包一层导航栈，点客户行才能推入详情并返回
+                NavigationStack {
+                    CustomersView(asPage: true)
+                }
             case .car:
                 CarPage { route = nil }
             case .weather:

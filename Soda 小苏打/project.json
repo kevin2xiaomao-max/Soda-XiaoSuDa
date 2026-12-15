@@ -54,7 +54,8 @@
     "P2-AI-Privacy-REPORT.md",
     "P1-P2-SUPPLEMENT-REPORT.md",
     "P1-P2-SUPPLEMENT2-REPORT.md",
-    "P3-NAV-ENTRY-AUDIT-REPORT.md"
+    "P3-NAV-ENTRY-AUDIT-REPORT.md",
+    "P3-1-NAV-REPORT.md"
   ],
   "build" : {
     "customFlags" : [
