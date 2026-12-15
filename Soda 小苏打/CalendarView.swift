@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-/// 日历与日程：周条带 + 当天日程（与待办共用数据）
+/// 日历与日程（V4）：**月历是首屏第一焦点**，选中那一天的事项沉在月历下面（与待办共用一份数据）
 struct CalendarView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -50,13 +50,14 @@ struct CalendarView: View {
     var body: some View {
         NavigationStack {
             List {
+                // V4：月历（含农历 / 节气 / 节日 / 待办标记 / 今天与选中）坐在最上面，
+                // 选中日的事项一律排在它下面，首屏第一眼是月份本身
                 Section {
-                    // 这页叫「日历」，就得有一张真正的月历：只看一条周条时，翻月只能一周一周点
                     MonthGrid(selected: $selected, isMarked: marked)
-                        .padding(.vertical, 4)
+                        .padding(.vertical, 2)
                         .cardRow()
                 }
-                .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
+                .listRowInsets(EdgeInsets(top: 4, leading: 32, bottom: 4, trailing: 32))
 
                 if todos.isEmpty {
                     emptySection
@@ -69,7 +70,7 @@ struct CalendarView: View {
             .listSectionSpacing(Radius.gap)
             .paperBackground()
             .undoInset($undo)
-            // 顶部：大标题和动作胶囊同一行，下面直接接周条
+            // 顶部：大标题和动作胶囊同一行，下面直接接月历
             .safeAreaInset(edge: .top, spacing: 0) {
                 PageHeader(title: "日历") {
                     SidebarMenuButton()
@@ -108,25 +109,14 @@ struct CalendarView: View {
 
     // MARK: 内容分区
 
-    /// 一件日程都没有：整页一张空状态卡（图标 + 一句话 + 一个动作），不留空白页。
-    /// 页眉仍写着选中的那一天——「加一件」会直接排进那天，得让人看得见目标日
+    /// 一件日程都没有：月历下面只留「日历还空着」一句和一颗按钮，不铺大图标、不再叠脚注
     @ViewBuilder
     private var emptySection: some View {
         Section {
-            EmptyStateView(
-                icon: "calendar",
+            emptyCard(
                 title: "日历还空着",
                 message: "加一件要做的事，日子就有安排了；没空打字就说一句。"
-            ) {
-                Button("加一件") { showingAdd = true }
-                    .buttonStyle(InkSolidButtonStyle())
-            }
-            .cardRow()
-
-            Text("\(Business.monthTitle(selected))：这个月还没有别的日程。加进来的事会排在上面这一天。")
-                .sectionNote()
-        } header: {
-            Text(selected.fullDayText + " · " + summaryText).pinnedHeader()
+            )
         }
     }
 
@@ -134,15 +124,10 @@ struct CalendarView: View {
     private var daySection: some View {
         Section {
             if dayItems.isEmpty {
-                EmptyStateView(
-                    icon: "calendar",
+                emptyCard(
                     title: "这天没有安排",
-                    message: "加一件日程，会和待办一起出现在「今天」。"
-                ) {
-                    Button("加一件") { showingAdd = true }
-                        .buttonStyle(InkSolidButtonStyle())
-                }
-                .cardRow()
+                    message: "加一件，会和待办一起出现在「今天」。"
+                )
             } else {
                 ForEach(Array(dayItems.enumerated()), id: \.element.id) { index, todo in
                     row(todo)
@@ -150,24 +135,52 @@ struct CalendarView: View {
                 }
             }
         } header: {
-            // 只留「哪天 + 几件」：和待办页同一份数据这件事不需要每屏解释一遍
-            Text(selected.fullDayText + " · " + summaryText).pinnedHeader()
+            // 哪天 + 农历（节气另起一段）+ 几件：和待办页同一份数据这件事不需要每屏再解释
+            Text(selectedHeaderText).pinnedHeader()
         }
     }
 
+    /// 空状态（V4 简洁版）：一句标题、一句说明、一颗「加一件」，没有大图标和 30pt 的上下留白
+    private func emptyCard(title: String, message: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .font(.headline)
+
+            Text(message)
+                .font(.subheadline)
+                .foregroundStyle(Ink.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Button("加一件") { showingAdd = true }
+                .buttonStyle(InkSolidButtonStyle())
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 6)
+        .cardRow()
+    }
+
+    /// 这个月别的日子都没安排：一行脚注就够，不再多占一张卡
     private var monthEmptySection: some View {
         Section {
             Text("这个月还没有别的日程。")
-                .font(.subheadline)
-                .foregroundStyle(Ink.secondary)
-                .cardRow()
-        } header: {
-            Text(Business.monthTitle(selected)).pinnedHeader()
+                .sectionNote()
         }
     }
 
+    /// 选中日标题：12月15日 · 周二 · 冬月初七 · 2 件
+    private var selectedHeaderText: String {
+        [selected.fullDayText, selectedLunarText, summaryText].joined(separator: " · ")
+    }
+
+    /// 选中日的农历：节气（冬至这类）跟在农历后面，和月历格子里的小字同一套算法
+    private var selectedLunarText: String {
+        let info = Almanac.lunarInfo(of: selected)
+        if let term = info.term { return info.shortText + "·" + term }
+        return info.shortText
+    }
+
     private var summaryText: String {
-        if dayItems.isEmpty { return "空" }
+        if dayItems.isEmpty { return "没有安排" }
         if doneCount == 0 { return "\(dayItems.count) 件" }
         return "\(dayItems.count) 件 · 已做 \(doneCount)"
     }
@@ -227,20 +240,34 @@ struct CalendarView: View {
     }
 }
 
-// MARK: - 月历
+// MARK: - 月历（V4）
 
-/// 一格一天的真月历：上一月 / 下一月、回到今天、有安排的日子带小点、今天一个绿点。
-/// 点一天就看那天的安排（下面那一段）。以前这页只有一条周条，翻月份只能一周一周点。
+/// 一格下部的小字：农历日（初七）/ 农历初一写月名（冬月）/ 节气（冬至）/ 节日（春节、中秋、国庆）。
+/// `accent` 为真表示节气或节日，用品牌绿和普通农历日区分开。
+private struct DayLabel: Equatable {
+    var text: String
+    var accent: Bool
+}
+
+/// 一格一天的真月历（V4 首屏第一焦点）：
+/// - 每格两行：公历日号 + 农历小字（节气 / 节日用品牌绿），下面一颗小点＝这天有安排；
+/// - **今天**＝品牌绿描边圈 + 品牌绿粗体日号；**选中**＝墨色实底白字块；
+///   今天正好也被选中时，绿圈挪到墨块外面一圈——两个标记同时成立，一眼分得清；
+/// - 上一月 / 下一月、回到今天、点一天看那天的事项，都和以前一样。
 struct MonthGrid: View {
     @Binding var selected: Date
     var isMarked: (Date) -> Bool = { _ in false }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var anchor: Date = Calendar.current.startOfDay(for: .now)
+    /// 这个月每一格的小字：按月算一次存下来，不在每次重绘时重算 42 天的农历 / 节气
+    @State private var labels: [Date: DayLabel] = [:]
 
     private let calendar = Calendar.current
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 7)
     private let letters = ["一", "二", "三", "四", "五", "六", "日"]
+    /// 一格的高度：两行字 + 一颗小点，44pt 正好是能点准的最小高度
+    private let cellHeight: CGFloat = 44
 
     private var anchorIsCurrentMonth: Bool {
         calendar.isDate(anchor, equalTo: .now, toGranularity: .month)
@@ -249,9 +276,9 @@ struct MonthGrid: View {
     private var isTodaySelected: Bool { calendar.isDateInToday(selected) }
 
     /// 整月格子（周一起始，首尾补齐空格，月历不会歪）
-    private var cells: [Date?] {
-        guard let interval = calendar.dateInterval(of: .month, for: anchor) else { return [] }
-        let count = calendar.range(of: .day, in: .month, for: anchor)?.count ?? 30
+    private func monthDays(for month: Date) -> [Date?] {
+        guard let interval = calendar.dateInterval(of: .month, for: month) else { return [] }
+        let count = calendar.range(of: .day, in: .month, for: month)?.count ?? 30
         let leading = (calendar.component(.weekday, from: interval.start) + 5) % 7
         var result: [Date?] = Array(repeating: nil, count: leading)
         for offset in 0..<count {
@@ -260,6 +287,8 @@ struct MonthGrid: View {
         while result.count % 7 != 0 { result.append(nil) }
         return result
     }
+
+    private var cells: [Date?] { monthDays(for: anchor) }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -275,17 +304,23 @@ struct MonthGrid: View {
             }
             .accessibilityHidden(true)
 
-            LazyVGrid(columns: columns, spacing: 4) {
+            LazyVGrid(columns: columns, spacing: 2) {
                 ForEach(Array(cells.enumerated()), id: \.offset) { _, day in
                     if let day {
                         dayCell(day)
                     } else {
-                        Color.clear.frame(height: 38)
+                        Color.clear.frame(height: cellHeight)
                     }
                 }
             }
         }
-        .onAppear { anchor = monthStart(selected) }
+        .onAppear {
+            anchor = monthStart(selected)
+            refreshLabels(for: anchor)
+        }
+        .onChange(of: anchor) { _, month in
+            refreshLabels(for: month)
+        }
         .onChange(of: selected) { _, day in
             let target = monthStart(day)
             if !calendar.isDate(target, equalTo: anchor, toGranularity: .month) {
@@ -354,47 +389,69 @@ struct MonthGrid: View {
         let isSelected = calendar.isDate(day, inSameDayAs: selected)
         let isToday = calendar.isDateInToday(day)
         let marked = isMarked(day)
+        let tiny = labels[calendar.startOfDay(for: day)]
 
-        let dot: Color? = {
-            if isToday { return isSelected ? Color(.systemBackground) : Brand.color }
-            if marked { return isSelected ? Color(.systemBackground) : Ink.tertiary }
-            return nil
-        }()
+        // 今天：品牌绿粗体日号；选中：墨块反白字。两者同时成立时字仍反白，绿圈挪到块外
+        let numberInk: Color = isSelected
+            ? Color(.systemBackground)
+            : (isToday ? Brand.color : Color.primary)
+        let subInk: Color = isSelected
+            ? Color(.systemBackground).opacity(0.85)
+            : ((tiny?.accent ?? false) ? Brand.color : Ink.tertiary)
+        let dotInk: Color = isSelected ? Color(.systemBackground) : Ink.secondary
 
         return Button {
             selected = calendar.startOfDay(for: day)
         } label: {
-            VStack(spacing: 3) {
+            VStack(spacing: 1) {
                 Text("\(calendar.component(.day, from: day))")
-                    .font(.caption.monospacedDigit())
-                    .fontWeight(isToday ? .semibold : .regular)
-                    .foregroundStyle(
-                        isSelected ? Color(.systemBackground) : (isToday ? Color.primary : Ink.secondary)
-                    )
+                    .font(.system(size: 15, weight: isToday ? .bold : .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(numberInk)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
 
+                Text(tiny?.text ?? " ")
+                    .font(.system(size: 9, weight: (tiny?.accent ?? false) ? .semibold : .regular))
+                    .foregroundStyle(subInk)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.55)
+                    .frame(height: 11)
+
                 Circle()
-                    .fill(dot ?? .clear)
+                    .fill(marked ? dotInk : .clear)
                     .frame(width: 4, height: 4)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 38)
+            .frame(height: cellHeight)
             .background {
                 if isSelected {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    RoundedRectangle(cornerRadius: Radius.base, style: .continuous)
                         .fill(Color.primary)
+                }
+            }
+            .overlay {
+                // 今天的绿圈：没选中贴着格子内缘，选中了（墨块）挪到块外一圈，
+                // 这样「今天」和「选中」同时成立时分得清是哪两个标记
+                if isToday {
+                    RoundedRectangle(cornerRadius: Radius.base + (isSelected ? 2.5 : 0), style: .continuous)
+                        .strokeBorder(Brand.color, lineWidth: 1.5)
+                        .padding(isSelected ? -2.5 : 0)
                 }
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.pressScale)
-        .accessibilityLabel(label(day, isSelected: isSelected, isToday: isToday, marked: marked))
+        .accessibilityLabel(accessibilityText(day, isSelected: isSelected, isToday: isToday, marked: marked))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 
-    private func label(_ day: Date, isSelected: Bool, isToday: Bool, marked: Bool) -> String {
+    private func accessibilityText(_ day: Date, isSelected: Bool, isToday: Bool, marked: Bool) -> String {
         var parts = [day.shortDay, "周" + WeekMath.weekdayLetter(day)]
+        if let lunar = labels[calendar.startOfDay(for: day)], !lunar.text.isEmpty {
+            // 节气 / 节日直接念名字，普通农历日念「农历初七」
+            parts.append(lunar.accent ? lunar.text : "农历" + lunar.text)
+        }
         if isToday { parts.append("今天") }
         if marked { parts.append("有安排") }
         if isSelected { parts.append("已选中") }
@@ -412,5 +469,35 @@ struct MonthGrid: View {
 
     private func monthStart(_ date: Date) -> Date {
         calendar.dateInterval(of: .month, for: date)?.start ?? calendar.startOfDay(for: date)
+    }
+
+    // MARK: 每格的小字（农历 / 节气 / 节日）——算法全在 LunarCalendar.swift，这里只取现成的
+
+    private func refreshLabels(for month: Date) {
+        var result: [Date: DayLabel] = [:]
+        for case let day? in monthDays(for: month) {
+            result[calendar.startOfDay(for: day)] = lunarLabel(for: day)
+        }
+        labels = result
+    }
+
+    /// 一格的小字：节气 > 节日 > 农历初一写月名 > 农历日名
+    private func lunarLabel(for day: Date) -> DayLabel {
+        if let term = Almanac.termName(on: day) { return DayLabel(text: term, accent: true) }
+        if let festival = festivalName(on: day) { return DayLabel(text: festival, accent: true) }
+        let info = Almanac.lunarInfo(of: day)
+        if info.dayText == "初一" { return DayLabel(text: info.monthText, accent: false) }
+        return DayLabel(text: info.dayText, accent: false)
+    }
+
+    /// 节日和「节日倒计时」同一套口径：春节（正月初一）、中秋（八月十五）按农历，国庆按公历 10 月 1 日。
+    /// 取值全部来自 Almanac 算好的农历月日，不在这里另算历法。
+    private func festivalName(on day: Date) -> String? {
+        let comps = calendar.dateComponents([.month, .day], from: day)
+        if comps.month == 10, comps.day == 1 { return "国庆" }
+        let info = Almanac.lunarInfo(of: day)
+        if info.monthText == "正月", info.dayText == "初一" { return "春节" }
+        if info.monthText == "八月", info.dayText == "十五" { return "中秋" }
+        return nil
     }
 }

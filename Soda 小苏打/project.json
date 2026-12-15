@@ -46,7 +46,8 @@
     "Business-V2-REPORT.md",
     "Business-V2-FINISH-REPORT.md",
     "Todo-V3-AUDIT.md",
-    "Todo-V3-REPORT.md"
+    "Todo-V3-REPORT.md",
+    "Calendar-V4-REPORT.md"
   ],
   "build" : {
     "customFlags" : [
