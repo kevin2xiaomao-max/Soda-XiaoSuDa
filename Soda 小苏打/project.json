@@ -48,7 +48,8 @@
     "Todo-V3-AUDIT.md",
     "Todo-V3-REPORT.md",
     "Calendar-V4-REPORT.md",
-    "V5-Customers-REPORT.md"
+    "V5-Customers-REPORT.md",
+    "V5-SeedSafety-REPORT.md"
   ],
   "build" : {
     "customFlags" : [

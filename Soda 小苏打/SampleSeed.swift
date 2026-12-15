@@ -7,9 +7,19 @@ import SwiftData
 /// 8 件待办、6 单外卖、6 条备忘、1 条周期规则。
 ///
 /// 全部是虚构的演示数据，只走 `ModelContext` 插入 + `SaveHelper.save`，不改任何业务规则。
-/// 载入前由设置页先把当前账本清空（`BackupFile.wipe`，和「清空全部数据」同一条事务路径），
-/// 所以重复载入得到的是同一份内容，不会越点越多。
+/// **只追加、不清空**：现有的客户、账目、待办、备忘、配送单、周期规则一条都不动。
+/// 演示已经在库里就一条也不写（不会越点越多）；写盘失败只撤掉这一批新增。
 enum SampleSeed {
+    /// 追加载入的结果
+    enum Outcome {
+        /// 已把演示追加进账本
+        case added
+        /// 演示已经在库里了，什么都没写
+        case alreadyThere
+        /// 写盘失败，只撤掉了本次新增（原有数据未动）
+        case failed
+    }
+
     /// 这批演示里的户头名：设置页判断「演示还在不在库里」用它，
     /// 不只看 `seeded` 标记——标记还在、数据却没了的时候按钮要能再点。
     static let customerNames: Set<String> = [
@@ -26,9 +36,41 @@ enum SampleSeed {
     /// 载入前的数量说明：确认文案与设置页脚注共用，不各写一份
     static let counts = "8 位客户、15 笔账、8 件待办、6 单外卖、6 条备忘和 1 条周期规则"
 
-    /// 写进上下文并落盘。失败回滚，不留半套演示；成功返回 true。
+    /// 把演示**追加**进上下文并落盘：不清空、不覆盖任何现有数据。
+    /// 演示已经在库里就什么都不写；写盘失败只撤掉这一批新增。
     @MainActor
-    static func write(into context: ModelContext) -> Bool {
+    static func append(into context: ModelContext) -> Outcome {
+        // 重复载入保护（内容层面）：账本里已经有这份演示的痕迹，就一条都不再写。
+        // 看两处：演示的客户名（8 位里出现 2 位以上肯定是演示）、演示里那笔特征账目。
+        let existingCustomers = (try? context.fetch(FetchDescriptor<Customer>())) ?? []
+        let existingEntries = (try? context.fetch(FetchDescriptor<LedgerEntry>())) ?? []
+        let presentNames = Set(existingCustomers.map(\.name))
+        let demoEntryThere = existingEntries.contains {
+            $0.note == "三月整月批发货款" && abs($0.amount - 42800) < 0.005
+        }
+        if demoEntryThere || presentNames.intersection(customerNames).count >= 2 {
+            return .alreadyThere
+        }
+
+        // 用户自己已经建过同名客户：直接挂到那一位身上，不新建第二份、也不改它的资料
+        let byName = Dictionary(
+            existingCustomers.map { ($0.name, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+
+        // 这一批新增的撤退名单：写盘失败只按它撤，用户原有的数据一条碰不到
+        var undo: [() -> Void] = []
+        func track<T: PersistentModel>(_ model: T) {
+            context.insert(model)
+            undo.append { context.delete(model) }
+        }
+        func demoCustomer(_ name: String, _ term: String, phone: String? = nil) -> Customer {
+            if let there = byName[name] { return there }
+            let customer = Customer(name: name, term: term, phone: phone)
+            track(customer)
+            return customer
+        }
+
         let calendar = Calendar.current
         func daysAgo(_ days: Int) -> Date {
             calendar.date(byAdding: .day, value: -days, to: .now) ?? .now
@@ -45,15 +87,14 @@ enum SampleSeed {
 
         // 8 位客户：结算约定各不相同（半月结 / 月结 / 现结 / 周结 / 季结 / 未约定），
         // 逾期、未到期、已结清都占齐。待收合计 57,755.30，逾期 4 笔。
-        let aunt = Customer(name: "奉贤区南桥镇老街四十七号 王家阿婆小卖部", term: "半月结", phone: "13800001234")
-        let zhou = Customer(name: "大连市甘井子区华北路 1288 号 老周烟酒糖茶批发部（二店）", term: "月结", phone: "13900005678")
-        let garden = Customer(name: "锦绣花园便利店", term: "现结", phone: "13700009012")
-        let noodle = Customer(name: "刘记面馆", term: "")
-        let zhang = Customer(name: "张阿姨豆制品摊", term: "周结", phone: "13600002211")
-        let school = Customer(name: "南桥中学食堂", term: "月结", phone: "13500003322")
-        let happy = Customer(name: "幸福里超市", term: "季结")
-        let chen = Customer(name: "老街口 小陈水果摊", term: "")
-        [aunt, zhou, garden, noodle, zhang, school, happy, chen].forEach(context.insert)
+        let aunt = demoCustomer("奉贤区南桥镇老街四十七号 王家阿婆小卖部", "半月结", phone: "13800001234")
+        let zhou = demoCustomer("大连市甘井子区华北路 1288 号 老周烟酒糖茶批发部（二店）", "月结", phone: "13900005678")
+        let garden = demoCustomer("锦绣花园便利店", "现结", phone: "13700009012")
+        let noodle = demoCustomer("刘记面馆", "")
+        let zhang = demoCustomer("张阿姨豆制品摊", "周结", phone: "13600002211")
+        let school = demoCustomer("南桥中学食堂", "月结", phone: "13500003322")
+        let happy = demoCustomer("幸福里超市", "季结")
+        let chen = demoCustomer("老街口 小陈水果摊", "")
 
         // 15 笔账：前 8 笔每位客户一笔（5 笔未收逾期 / 2 笔未收未到期 / 2 笔已结清，
         // 其中刘记、南桥中学未到期），第 9–15 笔是散客收入与各项支出。
@@ -102,7 +143,7 @@ enum SampleSeed {
                         note: "送货运费", date: daysAgo(2),
                         channel: "现金", nature: "成本")
         ]
-        sampleEntries.forEach(context.insert)
+        sampleEntries.forEach(track)
 
         // 8 件待办：逾期 2、今天 1、明天 1、以后 1、无日期 2、已完成 1
         let sampleTodos: [TodoItem] = [
@@ -120,7 +161,7 @@ enum SampleSeed {
             TodoItem(title: "把冰柜保修电话记到备忘", isDone: true,
                      dueDate: daysAgo(1), completedAt: daysAgo(1))
         ]
-        sampleTodos.forEach(context.insert)
+        sampleTodos.forEach(track)
 
         // 6 条备忘：2 条置顶、4 条普通
         let sampleMemos: [Memo] = [
@@ -143,9 +184,9 @@ enum SampleSeed {
                  content: "检查一下周期规则有没有生成当月那笔。",
                  createdAt: daysAgo(6))
         ]
-        sampleMemos.forEach(context.insert)
+        sampleMemos.forEach(track)
 
-        context.insert(RecurringRule(
+        track(RecurringRule(
             title: "门店房租",
             amount: 2800,
             isExpense: true,
@@ -214,13 +255,19 @@ enum SampleSeed {
                 expectedAt: minutesAgo(20)
             )
         ]
-        sampleDeliveries.forEach(context.insert)
+        sampleDeliveries.forEach(track)
 
         guard SaveHelper.save(context, "示例数据") else {
-            // 没写进去就把刚插进去的撤掉，不留半套示例
-            context.rollback()
-            return false
+            // 写盘失败：只撤掉这一批刚插进去的，原有数据一条不动
+            undo.forEach { $0() }
+            do {
+                try context.save()
+            } catch {
+                // 连撤销都写不进去：把还没落盘的改动丢掉，账本回到上次成功保存的样子
+                context.rollback()
+            }
+            return .failed
         }
-        return true
+        return .added
     }
 }

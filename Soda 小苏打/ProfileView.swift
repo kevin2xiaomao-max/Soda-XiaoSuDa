@@ -38,6 +38,10 @@ struct ProfileView: View {
     @Query private var rules: [RecurringRule]
     /// 只看客户还在不在库里：示例数据「是否已载入」的判定要用（见 sampleLoaded）
     @Query private var customers: [Customer]
+    /// 下面四个只用来判「账本里有没有东西」：有东西时载入示例先问一句
+    @Query private var todos: [TodoItem]
+    @Query private var memos: [Memo]
+    @Query private var deliveries: [Delivery]
 
     @AppStorage(MorningBrief.enabledKey) private var briefOn = false
     /// 每日提醒的时间：只存时分两个整数（默认 8:00）
@@ -61,6 +65,8 @@ struct ProfileView: View {
     @AppStorage("aiProvider") private var aiProviderRaw = AIProvider.deepseek.rawValue
 
     @State private var confirmingClear = false
+    /// 账本里已经有东西时，载入示例先问一句（追加不清空，但会往人家的账本里加货）
+    @State private var confirmingSeed = false
     @State private var briefDenied = false
     /// 数据管理：CSV 预览 / 备份恢复（都是原来的整屏页）
     @State private var showingCSV = false
@@ -117,6 +123,16 @@ struct ProfileView: View {
                     Button("算了", role: .cancel) {}
                 } message: {
                     Text("客户、账目、待办、备忘、周期规则、配送单和临期货都会被删掉，没法恢复。")
+                }
+                .confirmationDialog(
+                    "载入示例数据？",
+                    isPresented: $confirmingSeed,
+                    titleVisibility: .visible
+                ) {
+                    Button("追加载入") { seedSample() }
+                    Button("算了", role: .cancel) {}
+                } message: {
+                    Text("载入的是演示用的虚拟数据，只会「追加」，不会清掉现有账本：新增 \(SampleSeed.counts)。你原有的客户、账目、待办、备忘、配送单和周期规则一条不动；已经在库里的演示不会再写第二遍。")
                 }
                 .alert("通知没打开", isPresented: $briefDenied) {
                     Button("去设置") { openSystemSettings() }
@@ -226,11 +242,15 @@ struct ProfileView: View {
                 }
                 .settingsRow()
 
-                // 演示数据：直接载入（不再多一道确认）——载入前先把当前账本清掉，
-                // 所以重置成同一份演示；库里已有演示时这一行是禁用的。
+                // 演示数据：只追加、不清空。账本里已经有东西时先弹一次确认，
+                // 写盘失败只撤这一批新增；演示已在库里时这一行是禁用的（不重复写）。
                 Button {
                     Haptics.tap()
-                    seedSample()
+                    if hasAnyData {
+                        confirmingSeed = true
+                    } else {
+                        seedSample()
+                    }
                 } label: {
                     SettingsRowLabel(
                         icon: "tray.and.arrow.down",
@@ -248,7 +268,7 @@ struct ProfileView: View {
                 }
                 .settingsRow()
 
-                SettingsHint("载入示例数据是演示用的虚拟数据：会先清掉现在这份账本，再写入 \(SampleSeed.counts)。")
+                SettingsHint("载入示例数据是演示用的虚拟数据：只追加、不清空，新增 \(SampleSeed.counts)；原有的客户、账目、待办、备忘、配送单和周期规则一条不动。")
             } header: {
                 Text("数据管理")
             }
@@ -317,6 +337,12 @@ struct ProfileView: View {
     }
 
     // MARK: 动作
+
+    /// 账本里有没有东西：有的话载入示例先问一句（追加不清空，但会往人家的账本里加货）
+    private var hasAnyData: Bool {
+        !customers.isEmpty || !entries.isEmpty || !todos.isEmpty
+            || !memos.isEmpty || !deliveries.isEmpty || !rules.isEmpty
+    }
 
     /// 示例数据是否已经载入：持久标记 + 演示户头确实还在库里，两个都成立才算。
     /// 只看标记的话，清空过、或旧版留下的标记会把这一行锁死（库是空的却点不动）；
@@ -392,22 +418,23 @@ struct ProfileView: View {
 
     // MARK: 示例数据（演示用虚拟数据，见 SampleSeed.swift）
 
-    /// 载入演示数据：先清掉当前账本（和「清空全部数据」同一条事务路径），
-    /// 再整份写入 SampleSeed（8 位客户、15 笔账、8 件待办、6 单外卖、6 条备忘）。
-    /// 重复载入结果一样；清空或写盘失败就停下，不报「已载入」。
+    /// 载入演示数据：**只追加、不清空**（见 SampleSeed.append）。
+    /// 原有数据一条不动；演示已在库里就什么都不写；写盘失败只撤本次新增、不置 seeded。
     private func seedSample() {
         guard !sampleLoaded else { return }
-        do {
-            try BackupFile.wipe(context: context)
-        } catch {
-            SaveHelper.report(what: "清空数据", error: error)
-            return
+        switch SampleSeed.append(into: context) {
+        case .added:
+            // 完整写进去了才置标记
+            seeded = true
+            Haptics.success()
+        case .alreadyThere:
+            // 演示本来就在库里：一条没写，标记也不用改
+            seeded = true
+            Haptics.tap()
+        case .failed:
+            // 失败提示已由 SaveHelper 弹出；只有本次新增被撤掉，标记不动
+            Haptics.error()
         }
-        // 库已经清空：先把标记复位，写成功了再置回 true
-        seeded = false
-        guard SampleSeed.write(into: context) else { return }
-        seeded = true
-        Haptics.success()
     }
 }
 
