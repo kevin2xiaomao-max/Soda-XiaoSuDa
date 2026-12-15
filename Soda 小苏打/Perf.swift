@@ -39,7 +39,7 @@ enum Perf {
         PerfRecorder.shared.marker(id, note)
     }
 
-    /// 玻璃卡进入视图树的计数（只统计 GlassBackdrop 这一路）
+    /// 卡片进入视图树的计数（只统计 glassCard 兼容入口这一路）
     static func noteGlassCard() {
         guard enabled else { return }
         PerfRecorder.shared.noteGlassCard()
@@ -72,8 +72,8 @@ enum PerfExperiment {
         return ProcessInfo.processInfo.arguments.contains("-perf-ab=glass")
     }()
 
-    /// 首页所有玻璃卡（GlassBackdrop）统一切到实色分支：
-    /// 卡片数量、尺寸、布局、数据、内容、创建时机、发牌动画全部不变，只换底的画法。
+    /// 历史 AB 隔离实验开关（首页所有卡片统一切实色）。
+    /// 新材质体系下正式渲染由 `.themeSurface` 解析，此开关不再影响画面，仅保留启动参数与标签。
     static let solidGlass: Bool = abGlass
 
     static var label: String {

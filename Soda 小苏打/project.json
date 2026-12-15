@@ -153,8 +153,6 @@
     "LaunchGate.swift",
     "BriefSync.swift",
     "Perf.swift",
-    "GlassThemeTokens.swift",
-    "GlassThemeCenter.swift",
     "TabCardHost.swift",
     "SettingsStyle.swift",
     "ThemeTokens.swift",

@@ -4,12 +4,17 @@
 
 ## 最新版本
 
-- **2026-12-15 15:31 最新源码包 `46136497`**（114 Swift 文件，sha256 `4613649720b9e6ca…`）
+- **2026-12-15 15:41 最新源码包 `ae241ff3`**（112 Swift 文件，sha256 `ae241ff353b06f8d…`）
+  - T3 主题收口：删 GlassThemeTokens/GlassThemeCenter 两文件与 GlassBackdrop 定义，旧系统 Swift 残留 0；solidPanel 阴影固定 0.18/26/12
+  - 旧键 glassTheme 三键只审计不删除（Final）；visualQuality 保留
+  - 实测：浅色 Frosted 本批截图 PASS、浅色 Liquid 前轮 PASS；浅色 Solid/深色三材质/RT/冷启动新格 NOT RUN（run 配额）
+
+## 历史版本
+
+- 2026-12-15 15:31 最新源码包 `46136497`**（114 Swift 文件，sha256 `4613649720b9e6ca…`）
   - T2 三材质落地：新增 normalCard 档与完整解析矩阵，glassCard/glassControl/cardRow/heroCard/liquidCard/BentoStatCard/IslandToast 全部收口 .themeSurface，页面直连 GlassBackdrop=0
   - Perf 壁纸采样钩子清理（700→592 行）；visualQuality 保留至 Final
   - NOT RUN：浅色 Solid、深色×三材质、冷启动保持、Reduce Transparency、AI/数据冒烟；T3 未做
-
-## 历史版本
 
 - 2026-12-15 15:13 最新源码包 `7930976e`**（114 Swift 文件，sha256 `7930976e70269d15…`）
   - 含 2-C0 侧栏结构、S 设置原生列表、T0 主题令牌、T1 页面背景统一（浅 #FFFFFF / 深 #0B0F0E）、T4 壁纸库与节日主题整体退役（删 6 文件、schemaVersion 1→2 清理旧键）
