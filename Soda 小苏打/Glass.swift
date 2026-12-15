@@ -10,6 +10,15 @@ enum GlassStrength {
     case light
 }
 
+extension GlassStrength {
+    /// T2：旧「强 / 轻玻璃」对应到新的材质角色。
+    /// `.strong`（重点卡片）→ `keyCard`；`.light`（普通卡片）→ `normalCard`。
+    /// 这样旧调用点的语义不变，三材质矩阵却只由 `.themeSurface` 一处解析。
+    var surfaceRole: ThemeSurfaceRole {
+        self == .strong ? .keyCard : .normalCard
+    }
+}
+
 // MARK: - 玻璃底板
 
 /// 一张玻璃卡的底：真正的 `.glassEffect`（折射 + 系统自带镜面）+ 我们补的三样：
@@ -255,18 +264,21 @@ struct GlassCardModifier: ViewModifier {
     var strength: GlassStrength
     var radius: CGFloat
 
+    /// T2：旧 `.glassCard` 不再是第二套材质：它是统一入口 `.themeSurface` 的兼容外壳。
+    /// 真实页面里的调用点全部经由这里走到 `.themeSurface(shape, role:)`，
+    /// 由材质解析矩阵决定液态 / 毛玻璃 / 实色（含降低透明度降级）。
     func body(content: Content) -> some View {
-        content.onAppear { Perf.noteGlassCard() }.background {
-            GlassBackdrop(
-                shape: RoundedRectangle(cornerRadius: radius, style: .continuous),
-                strength: strength
+        content
+            .onAppear { Perf.noteGlassCard() }
+            .themeSurface(
+                RoundedRectangle(cornerRadius: radius, style: .continuous),
+                role: strength.surfaceRole
             )
-        }
     }
 }
 
 extension View {
-    /// 玻璃卡：圆角 20、半透明折射、边缘高光、内侧阴影。
+    /// 卡片表面（兼容入口）：圆角 20、材质由 `.themeSurface` 统一解析（液态 / 毛玻璃 / 实色）。
     /// 玻璃卡里请放实色按钮或纯文字（禁玻璃叠玻璃）。
     func glassCard(_ strength: GlassStrength = .light, radius: CGFloat = Radius.card) -> some View {
         modifier(GlassCardModifier(strength: strength, radius: radius))
@@ -449,101 +461,24 @@ extension ButtonStyle where Self == GlassCapsuleButtonStyle {
 
 // MARK: - 页面底上的玻璃控件
 
-/// 浮在页面底（壁纸）上的玻璃控件：页眉胶囊、侧边栏底排、工具栏圆钮。
-/// 降低透明度时降级成实色 Paper.card + 一圈细描边，和玻璃卡同一个降级口径。
-struct GlassControlBackground<S: Shape>: View {
+/// 浮在页面底上的玻璃控件：页眉胶囊、侧边栏底排、工具栏圆钮。
+/// T2：它也不再是第二套材质：内部直接走 `.themeSurface(role: .floatingCapsule)`，
+/// 由统一入口解析液态 / 毛玻璃 / 实色，降透明度时自动落实色。
+struct GlassControlBackground<S: InsettableShape>: View {
     let shape: S
     var tint: Color? = nil
     var interactive: Bool = true
 
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.visualQuality) private var quality
-    @Environment(\.colorScheme) private var scheme
-    /// Theme Center：off 走系统液态玻璃（不变），atmos 走 T1 描边 / 高光
-    @Environment(\.glassTheme) private var theme
-
-    /// 控件永远是 T1 Subtle：它只“勾出区域”，不承载内容
-    private var spec: GlassSpec {
-        GlassThemeResolver.spec(
-            tier: .subtle,
-            theme: theme,
-            scheme: scheme,
-            quality: quality,
-            reduceTransparency: reduceTransparency
-        )
-    }
-
     var body: some View {
-        // 降低透明度 / 省电档：页眉胶囊、圆钮一律退回实色
-        if spec.solid {
-            solid
-        } else if spec.isAtmos {
-            atmosSurface
-        } else {
-            glassSurface
-        }
-    }
-
-    /// 大气玻璃的控件面（T1）：薄雾填充 + 极窄高光 + 一道细边。
-    /// 染了品牌的胶囊（标记已收、正向动作）仍走系统 tinted 玻璃：
-    /// 那里的白字对比度是现成验过的，不为了统一而把它换成一层淡色（不偷换字色）。
-    private var atmosSurface: some View {
-        let values = spec
-
-        return ZStack {
-            if let tint {
-                Color.clear
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .glassEffect((interactive ? Glass.regular.interactive() : .regular).tint(tint), in: shape)
-            } else {
-                shape.fill(values.fill.opacity(values.fillOpacity))
-
-                shape.fill(
-                    LinearGradient(
-                        colors: [Color.white.opacity(values.topHighlight), Color.white.opacity(0.004)],
-                        startPoint: .topLeading,
-                        endPoint: .center
-                    )
-                )
-                .allowsHitTesting(false)
-            }
-
-            // D2：一圈 0.5pt 边缘高光，控件才有“棱”
-            shape.stroke(Color.white.opacity(values.edgeLeading), lineWidth: values.strokeWidth)
-                .allowsHitTesting(false)
-        }
-    }
-
-    @ViewBuilder
-    private var solid: some View {
-        let fill = tint ?? Paper.card
-        shape.fill(fill)
-            .overlay {
-                shape.stroke(Paper.hairline, lineWidth: 0.75)
-            }
-    }
-
-    private var glassSurface: some View {
         Color.clear
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .glassEffect(glassStyle, in: shape)
-    }
-
-    private var glassStyle: Glass {
-        var style: Glass = .regular
-        if let tint {
-            style = style.tint(tint)
-        }
-        if interactive {
-            style = style.interactive()
-        }
-        return style
+            .themeSurface(shape, role: .floatingCapsule, tint: tint, interactive: interactive)
     }
 }
 
 extension View {
-    /// 给页眉胶囊、圆钮、搜索胶囊加一层玻璃底（降低透明度时自动降级实色）
-    func glassControl<S: Shape>(_ shape: S, tint: Color? = nil, interactive: Bool = true) -> some View {
+    /// 给页眉胶囊、圆钮、搜索胶囊加一层材质底（走统一入口，降透明度时自动降级实色）
+    func glassControl<S: InsettableShape>(_ shape: S, tint: Color? = nil, interactive: Bool = true) -> some View {
         background { GlassControlBackground(shape: shape, tint: tint, interactive: interactive) }
     }
 }

@@ -167,13 +167,12 @@ struct IslandToastOverlay: View {
             withAnimation(Motion.fade) { center.finishCurrent() }
         } label: {
             ZStack {
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(Paper.card)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: radius, style: .continuous)
-                            .strokeBorder(Paper.hairline, lineWidth: 0.5)
-                    }
-                    .shadow(color: .black.opacity(0.16), radius: 12, y: 5)
+                // T2：浮层胶囊走统一材质入口（浮动胶囊档：液态 / 毛玻璃 / 实色）
+                Color.clear
+                    .themeSurface(
+                        RoundedRectangle(cornerRadius: radius, style: .continuous),
+                        role: .floatingCapsule
+                    )
 
                 row(toast, maxWidth: maxWidth)
                     .opacity(content)

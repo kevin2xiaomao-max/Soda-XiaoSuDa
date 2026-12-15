@@ -192,6 +192,9 @@ enum ThemeMaterial: String, CaseIterable, Identifiable, Hashable {
 enum ThemeSurfaceRole: String, Hashable {
     /// 重点卡片（大数字卡、主要承载面）
     case keyCard
+    /// 普通卡片（工作台格子、工具卡、阅读卡……）：T2 新增的第四档。
+    /// 只有它会把液态降成毛玻璃——液态玻璃只留给重点卡片与浮动胶囊。
+    case normalCard
     /// 浮动胶囊 / 页眉 / 圆钮这类游离在页面底上的控件
     case floatingCapsule
     /// 列表行：不套玻璃，一律实色
@@ -206,12 +209,15 @@ enum ThemeSurfaceReason: String, Equatable {
     case reduceTransparency
     /// 列表行不套玻璃：自动落 solid
     case listRow
+    /// 普通卡片不吸液态玻璃：液态选择下降到毛玻璃
+    case normalCard
 
     var note: String {
         switch self {
         case .chosen: "按所选材质"
         case .reduceTransparency: "已开启降低透明度，自动改用实色"
         case .listRow: "列表行不套玻璃，用实色"
+        case .normalCard: "普通卡片不吸液态玻璃，用毛玻璃"
         }
     }
 }
@@ -228,12 +234,26 @@ struct ThemeSurfaceResolution: Equatable {
 
 extension ThemeMaterial {
     /// 唯一解析入口：所选材质 × 使用角色 × 降低透明度 → 实际材质 + 原因。
+    ///
+    /// 完整矩阵（T2 定版）：
+    ///
+    /// | 用户选择 | 重点卡片 | 普通卡片 | 浮动胶囊 | 列表行 |
+    /// | liquid   | liquid   | frosted  | liquid   | solid  |
+    /// | frosted  | frosted  | frosted  | frosted  | solid  |
+    /// | solid    | solid    | solid    | solid    | solid  |
+    /// | 降低透明度（任意选择） | solid | solid | solid | solid |
+    ///
+    /// 已有三档（keyCard / floatingCapsule / listRow）的结果一格未变。
     func resolved(role: ThemeSurfaceRole = .keyCard, reduceTransparency: Bool) -> ThemeSurfaceResolution {
         if reduceTransparency {
             return ThemeSurfaceResolution(requested: self, effective: .solid, reason: .reduceTransparency)
         }
         if role == .listRow {
             return ThemeSurfaceResolution(requested: self, effective: .solid, reason: .listRow)
+        }
+        // 液态只给重点卡片与浮动胶囊：普通卡片这一档自动降到毛玻璃
+        if self == .liquid, role == .normalCard {
+            return ThemeSurfaceResolution(requested: self, effective: .frosted, reason: .normalCard)
         }
         return ThemeSurfaceResolution(requested: self, effective: self, reason: .chosen)
     }
@@ -246,6 +266,10 @@ private struct ThemeSurfaceModifier<S: InsettableShape>: ViewModifier {
     let role: ThemeSurfaceRole
     /// 显式指定材质（样张要同时画三档）；nil = 读环境里的当前材质
     let materialOverride: ThemeMaterial?
+    /// 浮动控件的染色（品牌绿胶囊这类）；卡片不传
+    var tint: Color? = nil
+    /// 浮动控件是否带交互高光（只有液态玻璃用得上）
+    var interactive: Bool = false
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -265,16 +289,20 @@ private struct ThemeSurfaceModifier<S: InsettableShape>: ViewModifier {
     private func surface(palette: ThemePalette, effective: ThemeMaterial) -> some View {
         switch effective {
         case .liquid:
-            // 系统液态玻璃：只允许出现在重点卡片 / 浮动胶囊上（列表行已被解析成 solid）
+            // 系统液态玻璃：只允许出现在重点卡片 / 浮动胶囊上（列表行已被解析成 solid，
+            // 普通卡片已被解析成 frosted）
             Color.clear
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .glassEffect(Glass.regular, in: shape)
+                .glassEffect(liquidGlass, in: shape)
                 .shadow(color: palette.shadow, radius: role == .floatingCapsule ? 10 : 16, y: 2)
 
         case .frosted:
-            // 原生 Material 磨砂 + 一圈细描边
+            // 原生 Material 磨砂 + 一圈细描边（染色控件在磨砂上再垫一层同色 tint）
             shape
                 .fill(.regularMaterial)
+                .overlay {
+                    if let tint { shape.fill(tint) }
+                }
                 .overlay { shape.strokeBorder(palette.stroke.opacity(0.7), lineWidth: 0.75) }
                 .shadow(color: palette.shadow, radius: role == .floatingCapsule ? 10 : 16, y: 2)
 
@@ -282,6 +310,9 @@ private struct ThemeSurfaceModifier<S: InsettableShape>: ViewModifier {
             // 不透明实色：浅色纯白、深色中性近黑；列表行也走这一档（不投阴影）
             shape
                 .fill(palette.surface)
+                .overlay {
+                    if let tint { shape.fill(tint) }
+                }
                 .overlay { shape.strokeBorder(palette.stroke, lineWidth: 0.75) }
                 .shadow(
                     color: role == .listRow ? .clear : palette.shadow,
@@ -290,20 +321,41 @@ private struct ThemeSurfaceModifier<S: InsettableShape>: ViewModifier {
                 )
         }
     }
+
+    /// 液态玻璃的样式：默认就是原来的 `Glass.regular`；
+    /// 只有浮动控件才附加 tint / interactive，卡片一律不带。
+    private var liquidGlass: Glass {
+        var style: Glass = .regular
+        if let tint { style = style.tint(tint) }
+        if interactive { style = style.interactive() }
+        return style
+    }
 }
 
 extension View {
     /// 材质表面修饰器（唯一实现）。
     /// - Parameters:
     ///   - shape: 卡面 / 胶囊形状
-    ///   - role: 重点卡片 / 浮动胶囊 / 列表行；列表行永不套玻璃
+    ///   - role: 重点卡片 / 普通卡片 / 浮动胶囊 / 列表行；列表行永不套玻璃
     ///   - material: 显式材质（样张用）；不传就读环境的 `themeMaterial`
+    ///   - tint: 浮动控件的染色；卡片不传
+    ///   - interactive: 浮动控件是否带交互高光；卡片不传（默认关）
     func themeSurface<S: InsettableShape>(
         _ shape: S,
         role: ThemeSurfaceRole = .keyCard,
-        material: ThemeMaterial? = nil
+        material: ThemeMaterial? = nil,
+        tint: Color? = nil,
+        interactive: Bool = false
     ) -> some View {
-        modifier(ThemeSurfaceModifier(shape: shape, role: role, materialOverride: material))
+        modifier(
+            ThemeSurfaceModifier(
+                shape: shape,
+                role: role,
+                materialOverride: material,
+                tint: tint,
+                interactive: interactive
+            )
+        )
     }
 }
 

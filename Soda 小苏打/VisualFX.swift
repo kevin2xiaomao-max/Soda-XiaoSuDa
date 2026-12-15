@@ -193,10 +193,12 @@ extension View {
     func heroCard(radius: CGFloat = Radius.card) -> some View {
         background {
             ZStack {
-                GlassBackdrop(
-                    shape: RoundedRectangle(cornerRadius: radius, style: .continuous),
-                    strength: .strong
-                )
+                // T2：重点卡片走统一材质入口（液态 / 毛玻璃 / 实色由材质矩阵决定）
+                Color.clear
+                    .themeSurface(
+                        RoundedRectangle(cornerRadius: radius, style: .continuous),
+                        role: .keyCard
+                    )
                 TiltSpecularLayer(radius: radius)
             }
         }
@@ -324,10 +326,12 @@ extension View {
     ) -> some View {
         background {
             ZStack {
-                GlassBackdrop(
-                    shape: RoundedRectangle(cornerRadius: radius, style: .continuous),
-                    strength: strength
-                )
+                // T2：走统一材质入口，角色由旧强度映射（strong → keyCard，light → normalCard）
+                Color.clear
+                    .themeSurface(
+                        RoundedRectangle(cornerRadius: radius, style: .continuous),
+                        role: strength.surfaceRole
+                    )
                 CardLiquidLevel(level: level, warn: warn, radius: radius)
             }
         }

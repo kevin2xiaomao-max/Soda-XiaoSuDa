@@ -12,7 +12,6 @@ enum PerfStage: String, CaseIterable {
     case todayMounted   = "T4 Today 首屏挂载完成"
     case todayTasks     = "T5 Today 页面任务完成"
     case briefSync      = "T6 BriefSync 晚到块创建"
-    case wallpaper      = "T7 壁纸首次加载"
     case sidebar        = "T8 侧边栏首次打开"
 }
 
@@ -22,10 +21,6 @@ enum Perf {
     // ⚠️ 采数期间的临时强制开关。正式状态必须是 nil（走启动参数）。
     static let forcedPerf: Bool? = nil
     static let forcedGlass: Bool? = nil
-    static let forcedWallpaper: Bool? = nil
-    /// Batch 3D：壁纸 `compositingGroup` 条件化隔离实验
-    static let forcedWallNoGroup: Bool? = nil
-
     static let enabled: Bool = forcedPerf ?? ProcessInfo.processInfo.arguments.contains("-perf")
 
     static func start() {
@@ -64,56 +59,6 @@ enum Perf {
         guard enabled else { return }
         PerfRecorder.shared.windowEvent("首次内容出现（SidebarView.onAppear，近似）")
     }
-
-    /// Batch 3D：把本次采样时壁纸的真实条件写进日志。
-    /// 3B 的缺口就是没记录「当时是哪张壁纸、浅色还是深色」，42MB 因此无法归属。
-    /// 只打第一次（页眉带等其它 `WallpaperFill` 调用点会重复进这一层）。
-    // ── Batch 3D-2 实验仪器（只记录，不改渲染）──────────────
-    /// 强制系统明暗：nil＝完全不动（正式态必须 nil）。
-    static var forcedLightScheme: Bool? = nil
-    private static let wallSizeLock = NSLock()
-    private static var wallSizeLine: String?
-    private static var wallSizeMaxMB: Double = 0
-    private static var wallSizeScheduled = false
-
-    /// 壁纸真实渲染尺寸（取运行中见过的最大面积，排除 onAppear 首帧过渡值）。
-    static func noteWallpaperSize(_ size: CGSize, scale: CGFloat) {
-        guard enabled else { return }
-        let w = Int((size.width * scale).rounded())
-        let h = Int((size.height * scale).rounded())
-        guard w > 0, h > 0 else { return }
-        let mb = Double(w * h) * 4 / 1024.0 / 1024.0
-        wallSizeLock.lock()
-        let grew = mb > wallSizeMaxMB
-        if grew {
-            wallSizeMaxMB = mb
-            wallSizeLine = String(
-                format: "%.1f×%.1fpt @%.0fx → %d×%dpx｜1 层 RGBA8≈%.2fMB",
-                size.width, size.height, scale, w, h, mb
-            )
-        }
-        let line = wallSizeLine
-        let needSchedule = !wallSizeScheduled
-        wallSizeScheduled = true
-        wallSizeLock.unlock()
-        if grew, let line { print("[perf][SIZE] \(line)") }
-        if needSchedule {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 11.2) {
-                if let l = wallSizeText { print("[perf][SIZE] (复述) \(l)") }
-            }
-        }
-    }
-
-    static var wallSizeText: String? {
-        wallSizeLock.lock()
-        defer { wallSizeLock.unlock() }
-        return wallSizeLine
-    }
-
-    static func noteWallpaperContext(_ text: String) {
-        guard enabled else { return }
-        PerfRecorder.shared.noteContext(text)
-    }
 }
 
 // MARK: - 实验开关（Batch 3A）
@@ -127,43 +72,12 @@ enum PerfExperiment {
         return ProcessInfo.processInfo.arguments.contains("-perf-ab=glass")
     }()
 
-    /// 只有 `-perf` 与 `-perf-ab=wallpaper` 同时存在，壁纸隔离实验才生效。
-    static let abWallpaper: Bool = {
-        if let forced = Perf.forcedWallpaper { return forced }
-        guard Perf.enabled else { return false }
-        return ProcessInfo.processInfo.arguments.contains("-perf-ab=wallpaper")
-    }()
-
-    /// 只有 `-perf` 与 `-perf-ab=wall-nogroup` 同时存在，壁纸 group 隔离实验才生效。
-    static let abWallNoGroup: Bool = {
-        if let forced = Perf.forcedWallNoGroup { return forced }
-        guard Perf.enabled else { return false }
-        return ProcessInfo.processInfo.arguments.contains("-perf-ab=wall-nogroup")
-    }()
-
     /// 首页所有玻璃卡（GlassBackdrop）统一切到实色分支：
     /// 卡片数量、尺寸、布局、数据、内容、创建时机、发牌动画全部不变，只换底的画法。
     static let solidGlass: Bool = abGlass
 
-    /// 首页壁纸退到轻量 `WallpaperPlateView`（只铺底，不画网格/光晕/照片）。
-    /// 只有 `TodayView` 那一处调用点传 `abIsolate: true` 时才会真的生效，
-    /// 壁纸页试铺、分享卡等其它 `WallpaperFill` 调用点永远走正式壁纸。
-    static let plateOnlyWallpaper: Bool = abWallpaper
-
-    /// Batch 3D：只在「源码上确认没有任何 blendMode」的壁纸分支上跳过 `compositingGroup()`。
-    /// 有 blend 的分支（深色补绿 / 顶部白雾）一律保留 group，不做全局删除。
-    static let wallNoGroup: Bool = abWallNoGroup
-
     static var label: String {
-        let base: String
-        switch (abGlass, abWallpaper) {
-        case (false, false): base = "AB=off 正式玻璃 / 正式壁纸"
-        case (true, false): base = "AB=glass 玻璃切实色 / 正式壁纸"
-        case (false, true): base = "AB=wallpaper 正式玻璃 / 壁纸退 Plate"
-        case (true, true): base = "AB=glass+wallpaper"
-        }
-        guard abWallNoGroup else { return base }
-        return base + "｜AB=wall-nogroup 无混合分支跳过 group"
+        abGlass ? "AB=glass 玻璃切实色" : "AB=off 正式玻璃"
     }
 }
 
@@ -239,8 +153,6 @@ final class PerfRecorder: @unchecked Sendable {
     private var glassCount = 0
     private var ticks = 0
     private var results: [WindowResult] = []
-    /// Batch 3D：采样条件只记第一次，总结里也再打一遍（防日志头被截断）
-    private var contextLine: String?
 
     private var timer: DispatchSourceTimer?
     private var next1HzAbs: UInt64 = 0
@@ -339,19 +251,6 @@ final class PerfRecorder: @unchecked Sendable {
         lock.unlock()
 
         print(Self.markerLine(id: id, note: note, ns: ns, bytes: bytes, base: base))
-    }
-
-    /// Batch 3D：壁纸采样条件（浅/深、壁纸种类、有无 blend、group 是否真的加）
-    func noteContext(_ text: String) {
-        guard enabled else { return }
-
-        lock.lock()
-        if contextLine != nil { lock.unlock(); return }
-        let ns = relativeLocked(DispatchTime.now().uptimeNanoseconds)
-        contextLine = text
-        lock.unlock()
-
-        print("[perf][CTX] \(text)\tt=\(Self.ms(ns))\t\(PerfExperiment.label)")
     }
 
     func noteGlassCard() {
@@ -610,11 +509,6 @@ final class PerfRecorder: @unchecked Sendable {
 
         func at(_ s: PerfStage) -> String { stageAt[s].map(Self.ms) ?? "—" }
         lines.append("[perf] 启动耗时 T0→T2 \(at(.splash)) T0→T3 \(at(.storeReady)) T0→T4 \(at(.todayMounted)) T0→T5 \(at(.todayTasks))")
-        if let contextLine {
-            lines.append("[perf][CTX] 采样条件 \(contextLine)")
-        } else {
-            lines.append("[perf][CTX] 采样条件 n/a（本组壁纸没进 WallpaperSurface？）")
-        }
 
         for r in results {
             lines.append("[perf][\(r.name)] 结论：基准 \(Self.mb(r.base))｜峰值 \(Self.mb(r.peak))@+\(Self.ms(r.peakNS))"

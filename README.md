@@ -4,11 +4,16 @@
 
 ## 最新版本
 
-- **2026-12-15 15:13 最新源码包 `7930976e`**（114 Swift 文件，sha256 `7930976e70269d15…`）
-  - 含 2-C0 侧栏结构、S 设置原生列表、T0 主题令牌、T1 页面背景统一（浅 #FFFFFF / 深 #0B0F0E）、T4 壁纸库与节日主题整体退役（删 6 文件、schemaVersion 1→2 清理旧键）
-  - 待批准：Perf.swift 壁纸采样钩子清理、旧 visualQuality 键清理；2-C0 真机人工项留 Final 回归
+- **2026-12-15 15:31 最新源码包 `46136497`**（114 Swift 文件，sha256 `4613649720b9e6ca…`）
+  - T2 三材质落地：新增 normalCard 档与完整解析矩阵，glassCard/glassControl/cardRow/heroCard/liquidCard/BentoStatCard/IslandToast 全部收口 .themeSurface，页面直连 GlassBackdrop=0
+  - Perf 壁纸采样钩子清理（700→592 行）；visualQuality 保留至 Final
+  - NOT RUN：浅色 Solid、深色×三材质、冷启动保持、Reduce Transparency、AI/数据冒烟；T3 未做
 
 ## 历史版本
+
+- 2026-12-15 15:13 最新源码包 `7930976e`**（114 Swift 文件，sha256 `7930976e70269d15…`）
+  - 含 2-C0 侧栏结构、S 设置原生列表、T0 主题令牌、T1 页面背景统一（浅 #FFFFFF / 深 #0B0F0E）、T4 壁纸库与节日主题整体退役（删 6 文件、schemaVersion 1→2 清理旧键）
+  - 待批准：Perf.swift 壁纸采样钩子清理、旧 visualQuality 键清理；2-C0 真机人工项留 Final 回归
 
 - 2026-12-15 00:34 最新源码包 `c3aaad56`**（117 Swift 文件，sha256 `c3aaad56610e91d6…`）
   - 含第二批整改 2-B：Muse 式侧边栏几何（侧栏 78%、scale 0.92、右侧露出约 92.5pt）、统一时间线驱动卡片与底栏、点卡/左滑关闭、左缘右滑打开

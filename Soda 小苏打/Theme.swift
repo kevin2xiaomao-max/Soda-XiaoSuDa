@@ -556,7 +556,8 @@ struct RoundIconLabel: View {
 private struct CardRowModifier: ViewModifier {
     let top: Bool
     let bottom: Bool
-    var strength: GlassStrength = .light
+    /// T2：列表行走固定实色（role `.listRow`），旧 `strong` 只为保持调用签名
+    var strong: Bool = false
 
     private var shape: UnevenRoundedRectangle {
         UnevenRoundedRectangle(
@@ -573,15 +574,9 @@ private struct CardRowModifier: ViewModifier {
             .listRowInsets(EdgeInsets(top: 10, leading: 32, bottom: 10, trailing: 32))
             .listRowSeparator(.hidden)
             .listRowBackground(
-                // 一层液态玻璃替掉实色白块：折射、边缘高光、内侧阴影都在 GlassBackdrop 里
-                GlassBackdrop(
-                    shape: shape,
-                    strength: strength,
-                    showsTopEdge: top,
-                    showsBottomEdge: bottom,
-                    // 一霍行拼成一张卡：阴影只在最后一行投一次（同屏阴影面 ≤3）
-                    showsShadow: bottom
-                )
+                // T2：列表行不套玻璃——统一入口的 `.listRow` 角色永远实色、不投阴影
+                Color.clear
+                    .themeSurface(shape, role: .listRow)
                     .overlay(alignment: .bottom) {
                         if !bottom {
                             Rectangle()
@@ -598,12 +593,12 @@ private struct CardRowModifier: ViewModifier {
 extension View {
     /// 分组列表里的一行卡片底；单行时 top 与 bottom 都给 true
     func cardRow(top: Bool = false, bottom: Bool = false, strong: Bool = false) -> some View {
-        modifier(CardRowModifier(top: top, bottom: bottom, strength: strong ? .strong : .light))
+        modifier(CardRowModifier(top: top, bottom: bottom, strong: strong))
     }
 
     /// 单独一行自成一张卡
     func cardRow(strong: Bool = false) -> some View {
-        modifier(CardRowModifier(top: true, bottom: true, strength: strong ? .strong : .light))
+        modifier(CardRowModifier(top: true, bottom: true, strong: strong))
     }
 }
 

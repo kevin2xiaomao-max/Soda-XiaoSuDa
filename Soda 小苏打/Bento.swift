@@ -158,12 +158,13 @@ struct BentoStatCard: View {
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background {
-            // 卡底两级：玻璃（省电档自动换实色）+ 可选水位层。水位在文字之下。
+            // 卡底两级：统一材质入口（液态 / 毛玻璃 / 实色）+ 可选水位层。水位在文字之下。
             ZStack {
-                GlassBackdrop(
-                    shape: RoundedRectangle(cornerRadius: Radius.card, style: .continuous),
-                    strength: strength
-                )
+                Color.clear
+                    .themeSurface(
+                        RoundedRectangle(cornerRadius: Radius.card, style: .continuous),
+                        role: strength.surfaceRole
+                    )
 
                 if let level {
                     CardLiquidLevel(level: level, warn: levelWarns)
