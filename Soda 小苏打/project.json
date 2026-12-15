@@ -38,7 +38,8 @@
     "2C1-COMPLETION-REPORT.md",
     "2C1-SPECULAR-SAFEAREA-REPORT.md",
     "2C1-FINAL-ACCEPTANCE-REPORT.md",
-    "A1-SIDEBAR-AI-ENTRY-REPORT.md"
+    "A1-SIDEBAR-AI-ENTRY-REPORT.md",
+    "A2-AI-CENTER-REFACTOR-REPORT.md"
   ],
   "build" : {
     "customFlags" : [

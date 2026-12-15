@@ -62,11 +62,17 @@ struct AIRequest: Identifiable {
 }
 
 /// Soda 小苏打助手：本地规则先认，拿不准的句子再交给设置里配的 AI
+///
+/// A-2 布局重组：三区结构（解析 / 脱敏 / OCR / 语音识别 / 保存链原样未动）
+/// 1. 顶部状态区：服务商 / 模型 / 连接状态（已连接或未填 Key），余额默认隐藏、点开才显；
+/// 2. 中间对话区：你说的 → AI 结果 → 确认卡 → 日常助手 / 问经营，仍在同一个 Form 里滚动；
+/// 3. 底部统一输入栏：文字输入 + 语音（VoiceFill）+ 图片（PhotosPicker → Vision OCR）同一个 dock。
 struct AIView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
 
     @Query(sort: [SortDescriptor(\Customer.createdAt)])
     private var customers: [Customer]
@@ -98,6 +104,8 @@ struct AIView: View {
     /// 这次是本地规则还是 AI 读的（只影响标注与提示，不影响落账）
     @State private var channel: ParseChannel = .idle
     @State private var parsing = false
+    /// 这句话是用户这次让 Soda 读的原文：只用于对话区顶部那条「你说的」气泡
+    @State private var lastAsked = ""
 
     /// 图片：选一张 → 本地 OCR 认出字 → 原文上屏（可对照）→ 再走同一条解析
     /// 改账：一句话定位到某一笔，摆出改前改后，确认才动
@@ -112,17 +120,15 @@ struct AIView: View {
     @State private var ocrNote: String?
     @State private var showFullOCR = true
     @State private var copyNote: String?
-    /// DeepSeek 余额：顶部那一小行就读它
+    /// DeepSeek 余额：状态区默认隐藏，点「查看余额」才露出来
     @State private var wallet = AIWallet.shared
+    @State private var revealBalance = false
+    /// 顶部状态区：服务商 / 模型名 / 有没有 Key（只读配置，不改配置）
+    @State private var aiStatus = AISettingsSnapshot.load()
 
     var body: some View {
         NavigationStack {
             Form {
-                // 顶部一小行：DeepSeek 余额（低于 5 元转橙，低于 1 元弹充值提示）
-                Section {
-                    AIWalletLine()
-                }
-
                 if let seed {
                     Section {
                         Text(seed)
@@ -143,126 +149,28 @@ struct AIView: View {
                     }
                 }
 
-                Section {
-                    TextField(
-                        "说一句话，或把单据内容打进来。例：进货 320，还买了胶带 12",
-                        text: $input,
-                        axis: .vertical
-                    )
-                    .lineLimit(3...6)
-
-                    // 常用说法：点一句就填进输入框（不直接落账，也不用先想怎么说）
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 8) {
-                            // 日常助手的四个入口：点一下就切到对应动作，不直接花钱
-                            ForEach(AssistantModel.Mode.allCases) { option in
-                                Button {
-                                    Haptics.tap()
-                                    withAnimation(Motion.rows(reduceMotion)) {
-                                        assistant.select(option)
-                                    }
-                                } label: {
-                                    AISuggestionChip(
-                                        icon: option.icon,
-                                        text: option.chip,
-                                        tint: Brand.color,
-                                        isSelected: assistant.mode == option
-                                    )
-                                }
-                                .buttonStyle(.pressScale)
-                                .accessibilityLabel("日常助手：\(option.chip)")
-                            }
-
-                            ForEach(suggestions, id: \.self) { line in
-                                Button {
-                                    Haptics.tap()
-                                    input = line
-                                } label: {
-                                    Text(line)
-                                        .font(.footnote)
-                                        .foregroundStyle(Color.primary)
-                                        .lineLimit(1)
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 8)
-                                        .frame(minHeight: 36)
-                                        .background(Color.primary.opacity(0.06), in: Capsule(style: .continuous))
-                                        .overlay {
-                                            Capsule(style: .continuous)
-                                                .strokeBorder(Paper.hairline, lineWidth: 0.75)
-                                        }
-                                        .contentShape(Capsule(style: .continuous))
-                                }
-                                .buttonStyle(.pressScale)
-                                .accessibilityLabel("填一句：\(line)")
-                            }
-                        }
-                        .padding(.vertical, 2)
-                    }
-                    .scrollIndicators(.hidden)
-
-                    HStack(spacing: 12) {
-                        VoiceFill(text: $input, buttonTitle: "语音说")
-                    }
-
-                    // 发图片：只手选照片，不问相册权限
-                    PhotosPicker(selection: $photoItem, matching: .images, photoLibrary: .shared()) {
-                        HStack(spacing: 10) {
-                            Image(systemName: ocrBusy ? "hourglass" : "text.viewfinder")
-                                .font(.system(size: 16))
-                                .foregroundStyle(Brand.color)
+                // 对话区 · 用户输入：这次让 Soda 读的那句话（只在已经读过之后摆出来）
+                if !lastAsked.isEmpty {
+                    Section {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: "text.bubble")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(Ink.secondary)
+                                .padding(.top, 1)
                                 .accessibilityHidden(true)
 
-                            Text(ocrBusy ? "正在认字…" : "发图片（单据、货单、手写的都行）")
+                            Text(lastAsked)
                                 .font(.subheadline)
                                 .foregroundStyle(.primary)
-
-                            Spacer(minLength: 8)
-
-                            if ocrBusy {
-                                ProgressView().controlSize(.small)
-                            } else {
-                                Image(systemName: "chevron.right")
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(Ink.tertiary)
-                            }
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel("你说的：\(lastAsked)")
+                    } header: {
+                        Text("你说的")
                     }
-                    .disabled(ocrBusy)
-                    .accessibilityLabel("选一张单据图片，在本机识字后再记账")
-
-                    if let ocrNote {
-                        Text(ocrNote)
-                            .font(.footnote)
-                            .foregroundStyle(Ink.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-
-                    Button {
-                        parse()
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "sparkles")
-                            Text(parsing ? "正在让 AI 读…" : "看看能记成什么")
-                            if parsing {
-                                Spacer(minLength: 8)
-                                ProgressView().controlSize(.small)
-                            }
-                        }
-                    }
-                    .disabled(trimmedInput.isEmpty || parsing)
-                    .accessibilityLabel("看看能记成什么")
-
-                    Text("规则先认；拿不准的句子（一句多事、分类不明）才发给设置里配的 AI。图片先用 Vision 在本机认得字，只把认出来的文字发出去。两种读法都只是「填好卡」，确认后才落账。")
-                        .formNote()
-                } header: {
-                    Text("告诉 \(Soda.name)")
                 }
-
-                AssistantSection(assistant: assistant)
-
-                BusinessAskSection(entries: allEntries)
 
                 if editBusy {
                     Section {
@@ -296,6 +204,7 @@ struct AIView: View {
                     }
                 }
 
+                // 对话区 · AI 结果：这次是谁读的（本地规则 / AI / 退回规则）
                 if channel != .idle {
                     Section {
                         HStack(alignment: .top, spacing: 10) {
@@ -321,6 +230,8 @@ struct AIView: View {
                             title: "朗读这段说明",
                             style: .row
                         )
+                    } header: {
+                        Text("AI 结果")
                     }
                 }
 
@@ -367,6 +278,7 @@ struct AIView: View {
                     }
                 }
 
+                // 对话区 · 确认卡：确认才写入，取消零写入
                 if !cards.isEmpty {
                     ForEach($cards) { $card in
                         cardSection($card)
@@ -403,11 +315,39 @@ struct AIView: View {
                         )
                     }
                 }
+
+                // 还没读过任何东西时的引导（原来输入区那段说明搬进对话区，三区各自清楚）
+                if !parsedOnce && cards.isEmpty && editProposal == nil && editNote == nil
+                    && !editBusy && ocrText == nil && channel == .idle {
+                    Section {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label("说一句、说一段，或发张单据", systemImage: "sparkles")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+
+                            Text("规则先认；拿不准的句子（一句多事、分类不明）才发给设置里配的 AI。图片先用 Vision 在本机认得字，只把认出来的文字发出去。两种读法都只是「填好卡」，确认后才落账。")
+                                .font(.footnote)
+                                .foregroundStyle(Ink.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(.vertical, 4)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+
+                AssistantSection(assistant: assistant)
+
+                BusinessAskSection(entries: allEntries)
             }
             .navigationTitle("记点什么？")
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
             .paperBackground()
+            // 顶部状态区（紧凑，不随对话滚动）：服务商 / 模型 / 连接状态 + 余额按需展开
+            .safeAreaInset(edge: .top, spacing: 0) { statusBar }
             .undoInset($undo)
+            // 底部统一输入栏：文字 / 语音 / 图片三个入口同一个 dock
+            .safeAreaInset(edge: .bottom, spacing: 0) { inputDock }
             // 卡片的进出都走同一个 spring
             .animation(Motion.slide(reduceMotion), value: cards.count)
             .toolbar {
@@ -415,7 +355,15 @@ struct AIView: View {
                     Button("关闭") { dismiss() }
                 }
             }
-            .onAppear { handleFirstAppear() }
+            .onAppear {
+                aiStatus = AISettingsSnapshot.load()
+                handleFirstAppear()
+            }
+            .onChange(of: scenePhase) { _, phase in
+                // 从设置（A-3 配置页）回来时刷新状态区，只读配置
+                guard phase == .active else { return }
+                aiStatus = AISettingsSnapshot.load()
+            }
             // 切走（关页、又弹了别的页）就停下：读一半跑掉比不读还恼人
             .onDisappear { VoiceReader.shared.stop() }
             .onChange(of: photoItem) { _, item in
@@ -434,6 +382,252 @@ struct AIView: View {
                 Text("DeepSeek 余额 \(wallet.snapshot?.totalText ?? "不足 1 元")。充值地址 platform.deepseek.com（top_up），充完回来点顶部那行余额就会刷新；这个提示每次余额掉到 1 元以下只弹一次。")
             }
         }
+    }
+
+    // MARK: - 顶部状态区（服务商 / 模型 / 连接状态；余额默认隐藏）
+
+    private var statusReady: Bool { aiStatus.missing == nil }
+
+    private var statusTitle: String {
+        let provider = aiStatus.provider.title
+        let model = aiStatus.model.isEmpty ? "未填模型" : aiStatus.model
+        return "\(provider) · \(model)"
+    }
+
+    private var statusLine: String {
+        guard let missing = aiStatus.missing else { return "已连接" }
+        if missing == "没填 API Key" { return "未填 Key · 设置 → AI 接入" }
+        return "\(missing) · 设置 → AI 接入"
+    }
+
+    private var statusBar: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Image(systemName: statusReady ? "sparkles" : "key.slash")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(statusReady ? Brand.color : Ink.secondary)
+                    .frame(width: 30, height: 30)
+                    .background(
+                        (statusReady ? Brand.color : Ink.secondary).opacity(0.10),
+                        in: Circle()
+                    )
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(statusTitle)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(statusReady ? Brand.color : Ink.tertiary)
+                            .frame(width: 6, height: 6)
+                            .accessibilityHidden(true)
+
+                        Text(statusLine)
+                            .font(.caption2)
+                            .foregroundStyle(Ink.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("AI 服务 \(aiStatus.provider.title)，模型 \(aiStatus.model.isEmpty ? "未填" : aiStatus.model)，\(statusLine)")
+
+                Spacer(minLength: 8)
+
+                Button {
+                    Haptics.tap()
+                    withAnimation(Motion.rows(reduceMotion)) { revealBalance.toggle() }
+                    if revealBalance {
+                        Task { await wallet.refresh(force: true) }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: revealBalance ? "eye.slash" : "creditcard")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text(revealBalance ? "收起" : "查看余额")
+                            .font(.caption2.weight(.medium))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(Ink.secondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color.primary.opacity(0.05), in: Capsule(style: .continuous))
+                    .overlay {
+                        Capsule(style: .continuous)
+                            .strokeBorder(Paper.hairline, lineWidth: 0.75)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.pressScale)
+                .accessibilityLabel(revealBalance ? "收起 AI 余额" : "查看 AI 余额")
+            }
+
+            if revealBalance {
+                Rectangle()
+                    .fill(Paper.hairline)
+                    .frame(height: 0.5)
+
+                AIWalletLine()
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        // 状态卡属于普通卡片：液态降毛玻璃、毛玻璃 / 实色各按矩阵走；列表行不套玻璃
+        .themeSurface(RoundedRectangle(cornerRadius: Radius.base, style: .continuous), role: .normalCard)
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
+        .padding(.bottom, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // 状态区底下垫整张页面令牌底，向上盖住导航栏那一段：滚动时正文不会从顶上透出来
+        .background { PageBackgroundFill().ignoresSafeArea(edges: .top) }
+    }
+
+    // MARK: - 底部统一输入栏（文字 + 语音 + 图片）
+
+    private var inputDock: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            // 常用说法 / 日常助手入口：点一句就填进输入框（不直接落账）
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    // 日常助手的四个入口：点一下就切到对应动作，不直接花钱
+                    ForEach(AssistantModel.Mode.allCases) { option in
+                        Button {
+                            Haptics.tap()
+                            withAnimation(Motion.rows(reduceMotion)) {
+                                assistant.select(option)
+                            }
+                        } label: {
+                            AISuggestionChip(
+                                icon: option.icon,
+                                text: option.chip,
+                                tint: Brand.color,
+                                isSelected: assistant.mode == option
+                            )
+                        }
+                        .buttonStyle(.pressScale)
+                        .accessibilityLabel("日常助手：\(option.chip)")
+                    }
+
+                    ForEach(suggestions, id: \.self) { line in
+                        Button {
+                            Haptics.tap()
+                            input = line
+                        } label: {
+                            Text(line)
+                                .font(.footnote)
+                                .foregroundStyle(Color.primary)
+                                .lineLimit(1)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .frame(minHeight: 36)
+                                .background(Color.primary.opacity(0.06), in: Capsule(style: .continuous))
+                                .overlay {
+                                    Capsule(style: .continuous)
+                                        .strokeBorder(Paper.hairline, lineWidth: 0.75)
+                                }
+                                .contentShape(Capsule(style: .continuous))
+                        }
+                        .buttonStyle(.pressScale)
+                        .accessibilityLabel("填一句：\(line)")
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+            .scrollIndicators(.hidden)
+
+            // 文字输入 + 发送解析
+            HStack(alignment: .bottom, spacing: 10) {
+                TextField(
+                    "说一句话，或把单据内容打进来。例：进货 320，还买了胶带 12",
+                    text: $input,
+                    axis: .vertical
+                )
+                .lineLimit(1...4)
+                .font(.body)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(
+                    Color.primary.opacity(0.05),
+                    in: RoundedRectangle(cornerRadius: Radius.base, style: .continuous)
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: Radius.base, style: .continuous)
+                        .strokeBorder(Paper.hairline, lineWidth: 0.75)
+                }
+
+                Button {
+                    parse()
+                } label: {
+                    Group {
+                        if parsing {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 16, weight: .semibold))
+                        }
+                    }
+                }
+                .buttonStyle(.solidCapsule(compact: true))
+                .disabled(trimmedInput.isEmpty || parsing)
+                .opacity(trimmedInput.isEmpty || parsing ? 0.4 : 1)
+                .accessibilityLabel(parsing ? "正在让 AI 读" : "看看能记成什么")
+            }
+
+            // 语音入口 + 图片入口（底层 VoiceFlow / Vision OCR 链原样）
+            HStack(alignment: .top, spacing: 12) {
+                VoiceFill(text: $input, buttonTitle: "语音说")
+
+                Spacer(minLength: 8)
+
+                // 发图片：只手选照片，不问相册权限
+                PhotosPicker(selection: $photoItem, matching: .images, photoLibrary: .shared()) {
+                    HStack(spacing: 6) {
+                        if ocrBusy {
+                            ProgressView().controlSize(.mini)
+                        } else {
+                            Image(systemName: "text.viewfinder")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(Brand.color)
+                        }
+
+                        Text(ocrBusy ? "正在认字…" : "图片")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.primary)
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .background(Color.primary.opacity(0.06), in: Capsule(style: .continuous))
+                    .overlay {
+                        Capsule(style: .continuous)
+                            .strokeBorder(Paper.hairline, lineWidth: 0.75)
+                    }
+                    .contentShape(Capsule(style: .continuous))
+                }
+                .disabled(ocrBusy)
+                .accessibilityLabel("选一张单据图片，在本机识字后再记账")
+            }
+
+            if let ocrNote {
+                Text(ocrNote)
+                    .font(.footnote)
+                    .foregroundStyle(Ink.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(12)
+        // 输入栏是浮在页面底上的控件：液态 / 毛玻璃 / 实色三档按 themeSurface 矩阵走
+        .themeSurface(RoundedRectangle(cornerRadius: Radius.card, style: .continuous), role: .floatingCapsule)
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
+        .padding(.bottom, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background { PageBackgroundFill().ignoresSafeArea(edges: .bottom) }
+        .tint(.primary)
     }
 
     private var trimmedInput: String {
@@ -858,6 +1052,8 @@ struct AIView: View {
         parsedOnce = true
         clearedByUser = false
         copyNote = nil
+        // 只用于对话区顶部「你说的」气泡展示，不参与解析
+        lastAsked = text
 
         // 「刚才那笔改成 86」不是记新账，是改旧账
         if EditDetector.wantsEdit(text) {
@@ -1069,6 +1265,8 @@ struct AIView: View {
 
             ocrText = tidy
             input = tidy
+            // 只用于对话区顶部「你说的」气泡展示，不参与解析
+            lastAsked = tidy
             showFullOCR = false
             parsedOnce = true
             clearedByUser = false
