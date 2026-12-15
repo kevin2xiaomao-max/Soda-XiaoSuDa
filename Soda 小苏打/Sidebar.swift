@@ -393,10 +393,12 @@ struct SidebarView: View {
 
     @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 52
     @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 20
-    /// 面板自己实测的安全区（`SidebarSafeAreaProbe`，不写死）；和传入值取大，旋转 / 首帧都不漏让位
+    /// 面板自己实测的安全区（`SidebarSafeAreaProbe`，只作兑底）
     @State private var measuredInsets = SidebarSafeInsets.zero
-    private var safeTop: CGFloat { max(windowInsets.top, measuredInsets.top) }
-    private var safeBottom: CGFloat { max(windowInsets.bottom, measuredInsets.bottom) }
+    /// 真实安全区以窗口量好的 `windowInsets` 为准（和浮卡上下留边同一个数，两者才能对齐）；
+    /// 没拿到之前先用面板自己实测的值
+    private var safeTop: CGFloat { windowInsets.top > 0 ? windowInsets.top : measuredInsets.top }
+    private var safeBottom: CGFloat { windowInsets.bottom > 0 ? windowInsets.bottom : measuredInsets.bottom }
 
     /// 面板上的字色：全部取主题令牌（浅色深墨字 / 深色白字），不再写旧墨绿
     private var ink: Color { SidebarPalette.ink(scheme) }
@@ -637,10 +639,11 @@ struct SidebarView: View {
             .accessibilityLabel("收起侧边栏")
         }
         .padding(.leading, 24)
-        // 关钮右缘让到 20：浮卡左缘在 width−10，胶囊阴影半径 10，
-        // 20 让关钮连同自身阴影停在浮卡之外，不再和主卡贴在一起 / 重叠
-        .padding(.trailing, 20)
-        // 6 + 真实顶部安全区：标题行和关闭钮都落在状态栏 / 灵动岛之下（不写死 44 / 59）
+        // 右缘让到 30：面板宽 78%，浮卡左缘在 width − 10（282.5），
+        // 关钮右缘 262.5 与浮卡左缘留出 20pt 空隙（连阴影），不再压到主卡上
+        .padding(.trailing, 30)
+        // 6 + 真实顶部安全区：标题行和关闭钮都落在状态栏 / 灵动岛之下；
+        // 浮卡上边用同一个数（`cardTopInset`），两者对齐
         .padding(.top, 6 + safeTop)
         .padding(.bottom, 10)
     }
@@ -715,10 +718,11 @@ struct SidebarView: View {
                 withAnimation(Motion.sidebar(reduceMotion)) { shell?.open(.entry) }
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.leading, 16)
+        // 右缘同样让到 30：三颗胶囊右缘 262.5 与标题行关钮对齐，距浮卡左缘 20pt，完整露在侧栏里
+        .padding(.trailing, 30)
         .padding(.top, 10)
-        // 离底部安全区 18pt（16–20 区间）。面板已整窗对齐，这里读真实底部安全区（本机 30.33），
-        // 设置 / 搜索 / 记一笔三颗胶囊完整落在小白条之上，不再被屏幕下缘裁掉
+        // 离底部安全区 18pt；浮卡下边用同一个数（`cardBottomInset`），底排底与浮卡底对齐
         .padding(.bottom, 18 + safeBottom)
     }
 

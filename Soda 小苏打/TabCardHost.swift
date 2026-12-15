@@ -11,6 +11,8 @@ struct CardMetrics: Equatable {
     var scale: CGFloat = 1
     /// 向右位移（屏幕点）
     var offsetX: CGFloat = 0
+    /// 向下位移（屏幕点）：浮卡终点上下留边与侧栏内容对齐后的垂直中心偏移
+    var offsetY: CGFloat = 0
     /// 屏幕上看到的圆角（点）
     var radius: CGFloat = 0
     var shadowRadius: CGFloat = 0
@@ -19,7 +21,7 @@ struct CardMetrics: Equatable {
 
     /// 关着的时候（恒等变换）：不裁剪、不投影、不位移
     var isIdentity: Bool {
-        abs(scale - 1) < 0.0005 && abs(offsetX) < 0.05
+        abs(scale - 1) < 0.0005 && abs(offsetX) < 0.05 && abs(offsetY) < 0.05
             && radius < 0.01 && shadowOpacity < 0.0005 && shadowRadius < 0.05
     }
 }
@@ -53,8 +55,10 @@ struct MuseCardSurface<Content: View>: View, Animatable {
     var pageTop: CGFloat
     /// 侧栏面板宽度
     var sidebarWidth: CGFloat
-    /// 打开到底时的卡片缩放（整改 2-B 目标 ≈ 0.92）
+    /// 打开到底时的卡片缩放（= (H − 上留边 − 下留边) / H，让浮卡上下边与侧栏内容对齐）
     var endScale: CGFloat
+    /// 打开到底时浮卡相对屏幕中心的垂直偏移（= (上留边 − 下留边) / 2）
+    var endOffsetY: CGFloat
     /// 卡片与侧栏的视觉重叠（≈ 8–12pt）
     var overlap: CGFloat
     let content: Content
@@ -77,6 +81,7 @@ struct MuseCardSurface<Content: View>: View, Animatable {
         return CardMetrics(
             scale: scale,
             offsetX: endOffset * p,
+            offsetY: endOffsetY * p,
             // 屏幕上要长到 Radius.card（24）：裁剪发生在缩放之前，所以先除掉 scale
             radius: Radius.card * p / scale,
             shadowRadius: 22 * p,
@@ -113,8 +118,8 @@ struct MuseCardSurface<Content: View>: View, Animatable {
                 y: m.shadowY
             )
             .scaleEffect(m.scale, anchor: .center)
-            // y: 整窗卡从屏幕 0 开始（卡片布局起点是页面区域顶部 pageTop）；x: 右移
-            .offset(x: m.offsetX, y: -pageTop)
+            // y: 整窗卡从屏幕 0 开始（卡片布局起点是页面区域顶部 pageTop），再按终点偏移下移；x: 右移
+            .offset(x: m.offsetX, y: m.offsetY - pageTop)
     }
 }
 
@@ -175,8 +180,12 @@ final class TabBarCardSync {
         var t = CATransform3DIdentity
         t.m11 = s
         t.m22 = s
-        t.m41 = (1 - s) * (cSuper.x - aSuper.x) + card.offsetX
-        t.m42 = (1 - s) * (cSuper.y - aSuper.y)
+        // 真机实测（iOS 27）：底栏承载层把线性缩放只算一次，但 `m41/m42` 的位移会在缩放后的坐标系里再乘一次 s
+        // （实测有效位置 = s·原点 + s·写入位移）。把期望位移先除掉 s 再写，
+        // 底栏才能和卡片落在同一个屏幕坐标：终点左缘 = 浮卡左缘（sidebarWidth − overlap）。
+        let unscale = s > 0.01 ? 1 / s : 1
+        t.m41 = ((1 - s) * (cSuper.x - aSuper.x) + card.offsetX) * unscale
+        t.m42 = ((1 - s) * (cSuper.y - aSuper.y) + card.offsetY) * unscale
         write(t, to: view.layer)
         // 2-C0：打开态（非恒等变换）时临时关掉**底栏本体**（胶囊 + ＋圆座都装在 UITabBar 里）
         // 的交互。`CALayer.transform` 只作用于渲染、不参与命中测试，底栏旧命中框仍在原处；

@@ -84,16 +84,47 @@ struct ContentView: View {
     @State private var rootOrigin: CGPoint = .zero
 
     /// 第二批 Muse 几何常量（全 App 唯一数值来源，`MuseCardSurface` 也读这几项）：
-    /// 侧栏占屏宽 78%、卡片终点缩放 0.92、卡片与侧栏视觉重叠 10pt。
+    /// 侧栏占屏宽 78%、矩形重叠 10pt。
+    /// 卡片终点缩放不再写死 0.92：由真实窗口高度和侧栏上下让位算出来（`cardEndScale`），
+    /// 这样浮卡上 / 下边恰好和侧栏标题行顶 / 底排底对齐。
     private static let sidebarWidthRatio: CGFloat = 0.78
-    private static let cardEndScale: CGFloat = 0.92
     private static let sidebarOverlap: CGFloat = 10
+    /// 侧栏内容上让位：标题行距顶部安全区 6pt（`SidebarView.header` 同一个数）
+    private static let sidebarHeaderGap: CGFloat = 6
+    /// 侧栏内容下让位：底排距底部安全区 18pt（`SidebarView.bottomBar` 同一个数）
+    private static let sidebarFooterGap: CGFloat = 18
 
-    /// 侧边栏面板宽度：按真实容器宽度取 78%（375 → 292.5）。
-    /// 整改 2-B 起不再写死 228 / 300，也不再沿用固定 234 左缘、固定 196.5 offsetX。
+    /// 真实窗口宽 / 高（UIKit 读的 `UIWindow.bounds`；未读到前用容器值 / 375×812 兑底）
+    private var windowWidth: CGFloat {
+        if windowMetrics.width > 0 { return windowMetrics.width }
+        return shellSize.width > 0 ? shellSize.width : 375
+    }
+    private var windowHeight: CGFloat {
+        if windowMetrics.height > 0 { return windowMetrics.height }
+        return shellSize.height > 0 ? shellSize.height : 812
+    }
+    /// 浮卡终点上留边 = 侧栏标题行顶（6 + 顶部安全区）
+    private var cardTopInset: CGFloat {
+        Self.sidebarHeaderGap + (windowMetrics.top > 0 ? windowMetrics.top : 61)
+    }
+    /// 浮卡终点下留边 = 侧栏底排底（18 + 底部安全区）
+    private var cardBottomInset: CGFloat {
+        Self.sidebarFooterGap + (windowMetrics.bottom > 0 ? windowMetrics.bottom : 30)
+    }
+    /// 浮卡终点高度 / 窗口高：让上下边和侧栏对齐（375×812：67 / 48.33 → 0.858）
+    private var cardEndScale: CGFloat {
+        let h = windowHeight
+        let usable = h - cardTopInset - cardBottomInset
+        return min(max(usable / h, 0.5), 1)
+    }
+    /// 浮卡终点的垂直中心相对屏幕中心的偏移（把「缩放后的中心」搬到上下留边的中点）
+    private var cardEndOffsetY: CGFloat {
+        (cardTopInset + (windowHeight - cardBottomInset)) / 2 - windowHeight / 2
+    }
+
+    /// 侧边栏面板宽度：按真实窗口宽度取 78%（375 → 292.5）。
     private var sidebarWidth: CGFloat {
-        let w = shellSize.width > 0 ? shellSize.width : 393
-        return w * Self.sidebarWidthRatio
+        windowWidth * Self.sidebarWidthRatio
     }
     /// 只有从屏幕最左这一小条起手才算「边缘滑出」：
     /// 周条、趋势图这些横滑区域就算贴着左边，手也不是从边缘起手的，不会误触
@@ -295,12 +326,13 @@ struct ContentView: View {
     private func cardSurface<V: View>(_ page: V, pageSize: CGSize, pageTop: CGFloat) -> some View {
         MuseCardSurface(
             progress: min(max(reveal, 0), 1),
-            width: shellSize.width > 0 ? shellSize.width : 375,
-            height: shellSize.height > 0 ? shellSize.height : pageSize.height + pageTop,
+            width: windowWidth,
+            height: windowHeight,
             pageSize: pageSize,
             pageTop: pageTop,
             sidebarWidth: sidebarWidth,
-            endScale: Self.cardEndScale,
+            endScale: cardEndScale,
+            endOffsetY: cardEndOffsetY,
             overlap: Self.sidebarOverlap,
             content: page
         )
@@ -349,7 +381,7 @@ struct ContentView: View {
     /// 这里反向 offset，并把面板高度锁成真实窗口高度（不跟着根层被撑大），
     /// 面板刚好落在窗口 0…W × 0…H：上边不进状态栏、下边不出屏，开合上下与浮卡对齐。
     private var sidebarStage: some View {
-        let panelHeight = windowMetrics.height > 0 ? windowMetrics.height : 812
+        let panelHeight = windowHeight
         return ZStack(alignment: .topLeading) {
             if sidebarMounted {
                 SidebarView(
@@ -375,7 +407,12 @@ struct ContentView: View {
     /// 菜单面板（0..sidebarWidth）不被它盖住；点这条带 = 收起（`closeSidebar`），
     /// 左滑 = 跟手关闭（`closeDrag`）。用真 Button（无色）保证是可点元素。
     private var cardDismissStrip: some View {
-        ZStack(alignment: .topLeading) {
+        // 只盖「浮卡露出的那一块」：x 从浮卡左缘到屏右，y 从浮卡顶（= 侧栏标题行顶）到浮卡底（= 侧栏底排底）
+        let left = cardLeftX
+        let top = cardTopInset
+        let stripWidth = max(windowWidth - left, 0)
+        let stripHeight = max(windowHeight - cardTopInset - cardBottomInset, 1)
+        return ZStack(alignment: .topLeading) {
             if sidebarMounted {
                 Button(action: closeSidebar) {
                     Color.clear
@@ -384,15 +421,13 @@ struct ContentView: View {
                 .buttonStyle(.plain)
                 .simultaneousGesture(closeDrag)
                 .accessibilityLabel("点浮卡收起侧边栏")
-                .frame(
-                    width: max(shellSize.width - cardLeftX, 0),
-                    height: max(shellSize.height, 0),
-                    alignment: .topLeading
-                )
-                .offset(x: cardLeftX)
+                .accessibilityHint("点一下或向左滑收起侧边栏")
+                .frame(width: stripWidth, height: stripHeight, alignment: .topLeading)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // 把整层搬到窗口坐标 (left, top)：和侧栏层同一个 rootOrigin 校准
+        .offset(x: left - rootOrigin.x, y: top - rootOrigin.y)
         .allowsHitTesting(reveal > 0.001)
         .accessibilityHidden(reveal < 0.999)
         .zIndex(2)
