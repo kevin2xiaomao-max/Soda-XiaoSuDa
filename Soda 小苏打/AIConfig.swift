@@ -1,6 +1,12 @@
 import Foundation
 import Security
 
+// MARK: - Key 变更通知（只用于刷新设置首页那一行「已配置 / 还没填 Key」）
+
+extension Notification.Name {
+    static let aiKeyDidChange = Notification.Name("soda.ai.keyDidChange")
+}
+
 // MARK: - 服务商
 
 /// 只做「配置」：这一版不把请求接进解析流程，解析仍在本地跑。

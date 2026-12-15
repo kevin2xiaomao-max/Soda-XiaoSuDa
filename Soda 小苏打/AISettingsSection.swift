@@ -1,6 +1,12 @@
 import SwiftUI
 
-/// 设置页里的「AI 接入」分组：服务商 / 接口地址 / API Key / 模型名 + 测试连接。
+/// 设置页里的「AI 接入」：原生分组列表，分开摆服务商 / API 端点 / API Key / 模型 / 余额 / 连接测试。
+/// A-3 只整理配置与展示：
+/// - Key 仍只进这台设备的钥匙串，界面上只显示后 4 位；
+/// - 填好 Key 自动拉模型列表可点选，同时永远保留手填模型名（兼容没有 /models 的 BYOK 端点）；
+/// - 余额默认隐藏，用户点了才查、才显示；只有服务商真的支持余额查询才显示数字，否则写「不可查询」，不把未知值当 ¥0；
+/// - 低于 ¥5 橙色提醒、低于 ¥1 提示充值，沿用 AIWalletSnapshot 里已有阈值；
+/// - 连接测试明确写成功或失败原因。
 /// 这一版只存配置，不把请求接进解析流程（确认卡机制原样不动）。
 struct AISettingsSection: View {
     @AppStorage("aiProvider") private var providerRaw = AIProvider.deepseek.rawValue
@@ -21,6 +27,8 @@ struct AISettingsSection: View {
     @State private var manualModel = false
     /// AI 余额默认隐藏，点「查看余额」才拉一次、才显示（金额不摆在设置页上）
     @State private var revealBalance = false
+    /// 余额查询能力只跟当前接口地址走（官方 DeepSeek 才有 /user/balance）
+    @State private var wallet = AIWallet.shared
 
     /// 测试连接的三态：没试过 / 正在连 / 有结论
     enum Probe: Equatable {
@@ -37,6 +45,11 @@ struct AISettingsSection: View {
         AIProvider.allCases.flatMap { [$0.defaultBase, $0.defaultModel] }.filter { !$0.isEmpty }
     }
 
+    /// 当前接口地址是否真的支持余额查询
+    private var balanceSupported: Bool {
+        AIWalletAPI.isDeepSeek(base: baseURL)
+    }
+
     /// 从缓存里读回来的模型名
     private var models: [String] {
         guard let data = modelListJSON.data(using: .utf8),
@@ -48,30 +61,55 @@ struct AISettingsSection: View {
     private var modelsEmptyOrManual: Bool { models.isEmpty || manualModel }
 
     var body: some View {
-        Section {
-            providerRow
-                .settingsRow()
+        Group {
+            Section {
+                providerRow
+                    .settingsRow()
 
-            baseURLRow
-                .settingsRow()
+                SettingsHint(provider.note)
+            } header: {
+                Text("服务商")
+            }
 
-            keyRow
-                .settingsRow()
+            Section {
+                baseURLRow
+                    .settingsRow()
 
-            modelRow
-                .settingsRow()
+                SettingsHint("接口根地址：DeepSeek 填 https://api.deepseek.com；OpenAI 兼容接口一般要带 /v1；自定义网关也可以直接改。")
+            } header: {
+                Text("API 端点")
+            }
 
-            // DeepSeek 余额：默认隐藏，点「查看余额」才开始查、才显示（总 / 赠送 / 充值分开，失败写明原因）
-            balanceRows
+            Section {
+                keyRow
+                    .settingsRow()
 
-            testRow
-                .settingsRow()
+                SettingsHint("Key 只进这台设备的钥匙串（ThisDeviceOnly，不同步 iCloud、不进备份 JSON）；界面上只显示后 4 位。")
+            } header: {
+                Text("API Key")
+            }
 
-            SettingsHint(provider.note)
+            Section {
+                modelRow
+                    .settingsRow()
 
-            SettingsHint("Key 只进这台设备的钥匙串：不在源码里、不进备份 JSON、不同步 iCloud，界面上只显示后 4 位；清空账本也不会删掉它。配好之后：规则拿不准的句子（一句多事、分类不明）才会送去读，回来的金额分类仍要逐张确认。")
-        } header: {
-            Text("AI 接入")
+                SettingsHint("存好 Key 会自动拉一次模型列表，拉到的名字可以直接点选；不支持模型列表的服务商，直接手填模型名就行。")
+            } header: {
+                Text("模型")
+            }
+
+            Section {
+                balanceRows
+            } header: {
+                Text("余额")
+            }
+
+            Section {
+                testRow
+                    .settingsRow()
+            } header: {
+                Text("连接测试")
+            }
         }
         .task {
             // 每次进设置页都从钥匙串读一次（别处也可能清过）
@@ -86,13 +124,18 @@ struct AISettingsSection: View {
         }
     }
 
-    // MARK: 余额（默认隐藏）
+    // MARK: 余额（默认隐藏 · 只显示真正可查的服务商）
 
     @ViewBuilder
     private var balanceRows: some View {
         if revealBalance {
-            AIWalletCard()
-                .settingsRow()
+            if balanceSupported {
+                AIWalletCard()
+                    .settingsRow()
+            } else {
+                unsupportedBalanceRow
+                    .settingsRow()
+            }
 
             Button {
                 Haptics.tap()
@@ -113,12 +156,15 @@ struct AISettingsSection: View {
             Button {
                 Haptics.tap()
                 revealBalance = true
+                if balanceSupported {
+                    Task { await wallet.refresh(force: true) }
+                }
             } label: {
                 HStack(spacing: 10) {
                     Label("AI 余额", systemImage: "creditcard")
                         .foregroundStyle(.primary)
                     Spacer(minLength: 8)
-                    Text("已隐藏 · 点开查看")
+                    Text(balanceSupported ? "已隐藏 · 点开查看" : "不可查询")
                         .font(.subheadline)
                         .foregroundStyle(Ink.secondary)
                     Image(systemName: "chevron.right")
@@ -131,8 +177,24 @@ struct AISettingsSection: View {
             }
             .buttonStyle(.plain)
             .settingsRow()
-            .accessibilityLabel("AI 余额，已隐藏，点开查看")
+            .accessibilityLabel(balanceSupported ? "AI 余额，已隐藏，点开查看" : "AI 余额，不可查询")
         }
+    }
+
+    /// 不支持余额查询的服务商：明说「不可查询」，绝不显示 ¥0 或「—」冒充数字
+    private var unsupportedBalanceRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("不可查询", systemImage: "creditcard")
+                .font(.subheadline)
+                .foregroundStyle(.primary)
+
+            Text("当前服务商不支持余额查询（只有 DeepSeek 官方接口有 /user/balance）。没有余额数据时不会显示成 ¥0。")
+                .font(.footnote)
+                .foregroundStyle(Ink.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: 服务商
@@ -174,7 +236,7 @@ struct AISettingsSection: View {
     }
 
     /// 换服务商时把地址和模型名一起换成它的默认值——但只在用户没自己改过的情况下，
-    /// 手填的地址不会被「切一下就抹掉」。
+    /// 手填的地址不会被「切一下就抹掉」。缓存的模型列表跟着清空，避免串到别家。
     private func choose(_ option: AIProvider) {
         guard option != provider else { return }
 
@@ -191,10 +253,17 @@ struct AISettingsSection: View {
 
         providerRaw = option.rawValue
         probe = .idle
+        modelNote = nil
+        manualModel = false
+        modelListJSON = ""
         Haptics.tap()
+
+        if let savedKey, !savedKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            Task { await loadModels(quiet: true, key: savedKey) }
+        }
     }
 
-    // MARK: 接口地址
+    // MARK: API 端点
 
     private var baseURLRow: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -205,10 +274,13 @@ struct AISettingsSection: View {
                 Spacer(minLength: 8)
 
                 if provider != .custom, baseURL != provider.defaultBase {
-                    Button("用默认") { baseURL = provider.defaultBase }
-                        .font(.footnote)
-                        .foregroundStyle(Ink.secondary)
-                        .accessibilityLabel("接口地址恢复成 \(provider.title) 的默认值")
+                    Button("用默认") {
+                        baseURL = provider.defaultBase
+                        probe = .idle
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(Ink.secondary)
+                    .accessibilityLabel("接口地址恢复成 \(provider.title) 的默认值")
                 }
             }
 
@@ -220,6 +292,9 @@ struct AISettingsSection: View {
                 .foregroundStyle(.primary)
                 .frame(minHeight: 44)
                 .accessibilityLabel("接口地址")
+        }
+        .onChange(of: baseURL) { _, _ in
+            probe = .idle
         }
     }
 
@@ -237,6 +312,7 @@ struct AISettingsSection: View {
                     Text("后 4 位 \(AIKeychain.last4(savedKey))")
                         .font(.system(.subheadline, design: .monospaced))
                         .foregroundStyle(Ink.secondary)
+                        .accessibilityLabel("API Key 已配置，后四位 \(AIKeychain.last4(savedKey))")
 
                     Button("更换") {
                         editingKey = true
@@ -308,11 +384,12 @@ struct AISettingsSection: View {
         keyMessage = "已存进本机钥匙串，备份里不会有它。"
         probe = .idle
         Haptics.success()
+        NotificationCenter.default.post(name: .aiKeyDidChange, object: nil)
 
-        // 填完 Key 就自动拉模型列表：拉到了，模型名就能直接点选
+        // 填完 Key 就自动拉模型列表：拉到了，模型名就能直接点选；拉不到就手填
         Task { await loadModels(quiet: false, key: trimmed) }
         // 顺手查一次余额（Key 换了，余额也就换了）
-        Task { await AIWallet.shared.refresh(force: true) }
+        Task { await wallet.refresh(force: true) }
     }
 
     /// 拉模型列表。quiet = 后台拉，失败不吭声（进设置页时用）
@@ -337,15 +414,21 @@ struct AISettingsSection: View {
                 modelListJSON = text
             }
             manualModel = false
-            modelNote = "拉到 \(result.models.count) 个模型名，点「\(model)」换。"
-            // 当前填的名字不在列表里、又不是手输的：自动换到第一个
             let name = model.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !result.models.contains(name) {
-                let preferred = result.models.first { $0.contains("flash") }
-                    ?? result.models.first { $0.contains("chat") }
-                    ?? result.models[0]
-                model = preferred
-                modelNote = "原来的「\(name.isEmpty ? "空" : name)」不在列表里，已换成 \(preferred)。"
+            if name.isEmpty || !result.models.contains(name) {
+                if name.isEmpty || allPresets.contains(name) {
+                    // 空 / 还是服务商默认值：自动换到列表里最像的一个
+                    let preferred = result.models.first { $0.contains("flash") }
+                        ?? result.models.first { $0.contains("chat") }
+                        ?? result.models[0]
+                    model = preferred
+                    modelNote = "原来的「\(name.isEmpty ? "空" : name)」不在列表里，已换成 \(preferred)。"
+                } else {
+                    // 用户手填的名字：保留，不悄悄改掉
+                    modelNote = "拉到 \(result.models.count) 个模型；当前「\(name)」不在列表里，保留手填，也可以点选别的。"
+                }
+            } else {
+                modelNote = "拉到 \(result.models.count) 个模型名，点「\(name)」可以换。"
             }
             if !quiet { Haptics.success() }
         } else if !quiet {
@@ -361,15 +444,16 @@ struct AISettingsSection: View {
         keyMessage = "已清除。"
         probe = .idle
         Haptics.warning()
-        Task { await AIWallet.shared.refresh(force: true) }
+        NotificationCenter.default.post(name: .aiKeyDidChange, object: nil)
+        Task { await wallet.refresh(force: true) }
     }
 
-    // MARK: 模型名
+    // MARK: 模型
 
     private var modelRow: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 10) {
-                Text("模型名")
+                Label("模型", systemImage: "cpu")
                     .foregroundStyle(.primary)
 
                 Spacer(minLength: 8)
@@ -394,6 +478,7 @@ struct AISettingsSection: View {
                         .accessibilityLabel("模型名恢复成 \(provider.defaultModel)")
                 }
             }
+            .frame(minHeight: 44)
 
             if modelsEmptyOrManual {
                 TextField(provider.defaultModel.isEmpty ? "例如 deepseek-flash" : provider.defaultModel, text: $model)
@@ -442,7 +527,7 @@ struct AISettingsSection: View {
                     .contentShape(Rectangle())
                 }
                 .accessibilityLabel("模型名，当前 \(model.isEmpty ? "未选" : model)")
-                .accessibilityHint("点开列出拉回来的模型名")
+                .accessibilityHint("点开列出拉回来的模型名，也可以切回手动输入")
             }
 
             if let modelNote {
@@ -457,7 +542,7 @@ struct AISettingsSection: View {
     // MARK: 测试连接
 
     private var testRow: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             Button {
                 Task { await runTest() }
             } label: {
@@ -487,18 +572,11 @@ struct AISettingsSection: View {
             .accessibilityHint("用填好的地址和 Key 连一次服务商，验证配置")
 
             if case let .done(ok, text) = probe {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(ok ? Brand.color : Warning.color)
-                        .accessibilityHidden(true)
-
-                    Text(text)
-                        .font(.footnote)
-                        .foregroundStyle(Ink.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .accessibilityElement(children: .combine)
+                AIInlineNotice(
+                    kind: ok ? .success : AINoticeKind.classify(text),
+                    message: ok ? "连接成功" : "连接失败",
+                    detail: text
+                )
             }
         }
     }

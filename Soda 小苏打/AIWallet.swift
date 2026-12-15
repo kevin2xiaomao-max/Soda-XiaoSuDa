@@ -387,10 +387,13 @@ struct AIWalletCard: View {
                 .accessibilityLabel("刷新 DeepSeek 余额")
             }
 
-            HStack(alignment: .top, spacing: 0) {
-                stat("总余额", wallet.snapshot?.totalText ?? "—", highlight: wallet.snapshot?.isLow ?? false)
-                stat("赠送", wallet.snapshot?.grantedText ?? "—", highlight: false)
-                stat("充值", wallet.snapshot?.toppedUpText ?? "—", highlight: false)
+            // 只有真的拿到快照才摆数字：没查到、不支持查询都不画「—」或 ¥0 冒充余额
+            if let snapshot = wallet.snapshot {
+                HStack(alignment: .top, spacing: 0) {
+                    stat("总余额", snapshot.totalText, highlight: snapshot.isLow)
+                    stat("赠送", snapshot.grantedText, highlight: false)
+                    stat("充值", snapshot.toppedUpText, highlight: false)
+                }
             }
 
             Text(detail)
@@ -429,7 +432,8 @@ struct AIWalletCard: View {
             Text(value)
                 .font(.subheadline.weight(.semibold))
                 .monospacedDigit()
-                .foregroundStyle(highlight ? Warning.ink : Color.primary)
+                // 低于 ¥5 用 T0 的橙色警告色（浅深各一档，不改旧 Warning 朱砂红）
+                .foregroundStyle(highlight ? ThemeSemantic.warning : Color.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
@@ -442,22 +446,25 @@ struct AIWalletCard: View {
         if let snapshot = wallet.snapshot {
             var parts: [String] = [snapshot.updatedText]
             if snapshot.isEmpty {
-                parts.append("不足 1 元，AI 调用随时会被挡；低于 5 元会转橙提醒")
+                parts.append("不足 1 元，请尽快充值（低于 1 元提示充值）")
             } else if snapshot.isLow {
-                parts.append("低于 5 元，记得充值；低于 1 元会弹一次提示")
+                parts.append("低于 5 元，记得充值")
             }
             if !snapshot.available {
                 parts.append("这个 Key 现在不能调用")
             }
             return parts.joined(separator: " · ")
         }
-        if let unsupported = wallet.unsupported { return unsupported }
+        if wallet.loading { return "正在查余额…" }
         if let failure = wallet.failure { return "没读到：\(failure)" }
+        if let unsupported = wallet.unsupported { return unsupported }
         return "正在查余额…"
     }
 
     private var detailTint: Color {
-        if wallet.snapshot?.isLow == true || wallet.failure != nil { return Warning.ink }
+        // 低于 ¥5 转橙；拉失败用现有警告红；其余中性
+        if wallet.snapshot?.isLow == true { return ThemeSemantic.warning }
+        if wallet.failure != nil { return Warning.ink }
         return Ink.tertiary
     }
 }

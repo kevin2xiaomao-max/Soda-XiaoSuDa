@@ -61,6 +61,15 @@ struct AIRequest: Identifiable {
     var preset: [AICard] = []
 }
 
+/// 上一轮动作：轻量提醒上的「重试」按它再跑一遍（页面层记录，不碰解析链）
+private enum AITurn {
+    case parse(String)
+    case edit(String)
+    case assistant
+    case businessAsk(String)
+    case businessAnalysis
+}
+
 /// Soda 小苏打助手：本地规则先认，拿不准的句子再交给设置里配的 AI
 ///
 /// A-2 结构化重构（第二版）：
@@ -148,6 +157,15 @@ struct AIView: View {
     /// DeepSeek 余额：只在设置入口里看；这里仅保留现有的低余额充值提示
     @State private var wallet = AIWallet.shared
 
+    /// A-4 统一状态反馈：处理中任务句柄、轻量提醒、上一轮动作（重试用）
+    @State private var notice: AINotice?
+    @State private var parseTask: Task<Void, Never>?
+    @State private var editTask: Task<Void, Never>?
+    @State private var replyTask: Task<Void, Never>?
+    @State private var ocrTask: Task<Void, Never>?
+    @State private var generation = 0
+    @State private var lastTurn: AITurn?
+
     var body: some View {
         ScrollView {
             conversation
@@ -187,7 +205,8 @@ struct AIView: View {
         }
         .onChange(of: photoItem) { _, item in
             guard let item else { return }
-            Task { await runOCR(item) }
+            ocrTask?.cancel()
+            ocrTask = Task { await runOCR(item) }
         }
         .onChange(of: dictation.transcript) { _, newValue in
             guard !newValue.isEmpty else { return }
@@ -195,15 +214,6 @@ struct AIView: View {
         }
         // 打开这页就刷一次余额；AI 调用后各服务会再刷一次（低余额提示逻辑原样）
         .task { await wallet.refresh() }
-        .alert("AI 余额不足 1 元", isPresented: topUpPrompt) {
-            Button("去充值") {
-                Haptics.tap()
-                openURL(AIWalletAPI.topUpURL)
-            }
-            Button("先不用", role: .cancel) {}
-        } message: {
-            Text("DeepSeek 余额 \(wallet.snapshot?.totalText ?? "不足 1 元")。充值地址 platform.deepseek.com（top_up），充完回来点设置里的余额就会刷新；这个提示每次余额掉到 1 元以下只弹一次。")
-        }
     }
 
     // MARK: - 顶部：标题 / 副标题 / 设置入口 / 轻量状态行
@@ -318,8 +328,17 @@ struct AIView: View {
                 userBubble(lastAsked)
             }
 
+            // 余额不足 1 元：沿用 AIWallet 的一次性提示规则，改用轻量提醒，不拦弹窗
+            if wallet.topUpPrompt {
+                topUpNotice
+            }
+
+            if let notice {
+                noticeView(notice)
+            }
+
             if let busy = busyLabel {
-                processingRow(busy)
+                AIProcessingRow(text: busy) { cancelCurrent() }
             }
 
             if let editProposal {
@@ -386,6 +405,8 @@ struct AIView: View {
             && !parsing
             && !editBusy
             && !ocrBusy
+            && notice == nil
+            && !wallet.topUpPrompt
     }
 
     private var welcome: some View {
@@ -545,21 +566,125 @@ struct AIView: View {
         return nil
     }
 
-    private func processingRow(_ text: String) -> some View {
-        HStack(spacing: 10) {
-            ProgressView()
-                .controlSize(.small)
-                .frame(width: 26, height: 26)
+    // MARK: - A-4 统一状态反馈（轻量提醒 / 取消 / 重试）
 
-            Text(text)
-                .font(.footnote)
-                .foregroundStyle(Ink.secondary)
+    private var topUpNotice: some View {
+        AIInlineNotice(
+            kind: .balance,
+            message: "AI 余额不足 1 元，AI 调用随时会被挡。",
+            detail: "DeepSeek 余额 \(wallet.snapshot?.totalText ?? "不足 1 元")。低于 5 元橙色提醒，低于 1 元提示充值；每次跌破 1 元只提醒一次。",
+            primaryTitle: "去充值",
+            primaryAction: {
+                Haptics.tap()
+                wallet.topUpPrompt = false
+                openURL(AIWalletAPI.topUpURL)
+            },
+            secondaryTitle: "先不用",
+            secondaryAction: { wallet.topUpPrompt = false }
+        )
+    }
 
-            Spacer(minLength: 0)
+    private func noticeView(_ item: AINotice) -> some View {
+        AIInlineNotice(
+            kind: item.kind,
+            message: item.message,
+            detail: item.detail,
+            primaryTitle: noticeActionTitle(item.primary),
+            primaryAction: item.primary.map { action in { handle(notice: action) } },
+            secondaryTitle: noticeActionTitle(item.secondary),
+            secondaryAction: item.secondary.map { action in { handle(notice: action) } }
+        )
+    }
+
+    private func noticeActionTitle(_ action: AINotice.Action?) -> String? {
+        switch action {
+        case .retry: "重试"
+        case .settings: "去设置"
+        case .topUp: "去充值"
+        case .pickPhoto: "重选图片"
+        case .dismiss: "知道了"
+        case nil: nil
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(text)
-        .accessibilityAddTraits(.updatesFrequently)
+    }
+
+    private func handle(notice action: AINotice.Action) {
+        Haptics.tap()
+        switch action {
+        case .dismiss:
+            notice = nil
+        case .settings:
+            notice = nil
+            showSettings = true
+        case .topUp:
+            notice = nil
+            if AIWalletAPI.isDeepSeek(base: AISettingsSnapshot.load().base) {
+                openURL(AIWalletAPI.topUpURL)
+            } else {
+                showSettings = true
+            }
+        case .pickPhoto:
+            notice = nil
+            showPhotoPicker = true
+        case .retry:
+            notice = nil
+            retryLastTurn()
+        }
+    }
+
+    private func retryLastTurn() {
+        guard let lastTurn else { return }
+        switch lastTurn {
+        case .parse(let text):
+            generation += 1
+            parseTask?.cancel()
+            parseTask = Task { await runParse(text) }
+        case .edit(let text):
+            generation += 1
+            editTask?.cancel()
+            editTask = Task { await runEdit(text) }
+        case .assistant:
+            assistant.run()
+        case .businessAsk(let question):
+            askBusiness(question)
+        case .businessAnalysis:
+            startBusinessAnalysis(said: "分析经营情况")
+        }
+    }
+
+    /// 取消当前处理：只作废页面层的异步结果（generation 加一），不碰任何解析 / OCR / 存储链；
+    /// 取消后零写入，上一轮的确认卡原样保留。
+    private func cancelCurrent() {
+        Haptics.tap()
+        let wasAssistant = assistant.running
+        generation += 1
+        parseTask?.cancel(); parseTask = nil
+        editTask?.cancel(); editTask = nil
+        replyTask?.cancel(); replyTask = nil
+        ocrTask?.cancel(); ocrTask = nil
+        if wasAssistant { assistant.cancel() }
+        parsing = false
+        editBusy = false
+        replyBusy = false
+        ocrBusy = false
+        if !wasAssistant {
+            notice = AINotice(
+                kind: .info,
+                message: "已取消这次处理，没有写入任何内容。",
+                secondary: .dismiss
+            )
+        }
+    }
+
+    /// 失败类提醒统一补一句怎么办（只读，不改链）
+    private func resolutionNote(_ kind: AINoticeKind) -> String? {
+        switch kind {
+        case .config: "到 AI 设置里填好服务商、API Key 和模型再来。"
+        case .balance: "余额不够了，充值后再试。"
+        case .network: "检查网络后再试一次。"
+        case .ocr: "换一张更清楚的图片再试。"
+        case .failed: "这次没拿到结果，可以重试或检查 AI 设置。"
+        case .info, .success: nil
+        }
     }
 
     private func aiAvatar(_ icon: String, tint: Color) -> some View {
@@ -693,28 +818,30 @@ struct AIView: View {
     @ViewBuilder
     private var assistantReply: some View {
         if let failure = assistant.failure {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Warning.color)
-                    .frame(width: 26, height: 26)
-                    .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(failure)
-                        .font(.subheadline)
-                        .foregroundStyle(Warning.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    let resolved = assistant.resolvedMode(for: assistant.text)
-                    if resolved == .search || resolved == .translate {
-                        Text("这次没有结果，也没拿 AI 的记忆凑一个答案。")
-                            .font(.caption)
-                            .foregroundStyle(Ink.tertiary)
+            let kind = AINoticeKind.classify(failure)
+            let resolved = assistant.resolvedMode(for: assistant.text)
+            let extra: String? = (resolved == .search || resolved == .translate)
+                ? "这次没有结果，也没拿 AI 的记忆凑一个答案。"
+                : nil
+            AIInlineNotice(
+                kind: kind,
+                message: failure,
+                detail: [resolutionNote(kind), extra].compactMap { $0 }.joined(separator: " "),
+                primaryTitle: kind == .config ? "去设置" : "重试",
+                primaryAction: {
+                    Haptics.tap()
+                    if kind == .config {
+                        showSettings = true
+                    } else {
+                        assistant.run()
                     }
+                },
+                secondaryTitle: kind == .config ? nil : "去设置",
+                secondaryAction: kind == .config ? nil : {
+                    Haptics.tap()
+                    showSettings = true
                 }
-            }
-            .accessibilityElement(children: .combine)
+            )
         }
 
         if let preview = assistant.preview {
@@ -875,30 +1002,23 @@ struct AIView: View {
     // MARK: 改账确认卡（AIEdit）
 
     private func editNoteBlock(_ note: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "questionmark.circle")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Ink.secondary)
-                .frame(width: 26, height: 26)
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text(note)
-                    .font(.subheadline)
-                    .foregroundStyle(Ink.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                Button("还是记成一笔新的") {
-                    let text = lastAsked
-                    editNote = nil
-                    guard !text.isEmpty else { return }
-                    Task { await runParse(text) }
-                }
-                .font(.subheadline)
-                .foregroundStyle(Brand.color)
-                .frame(minHeight: 36)
-            }
-        }
+        AIInlineNotice(
+            kind: .info,
+            message: note,
+            primaryTitle: lastAsked.isEmpty ? nil : "还是记成一笔新的",
+            primaryAction: lastAsked.isEmpty ? nil : {
+                Haptics.tap()
+                let text = lastAsked
+                editNote = nil
+                guard !text.isEmpty else { return }
+                lastTurn = .parse(text)
+                generation += 1
+                parseTask?.cancel()
+                parseTask = Task { await runParse(text) }
+            },
+            secondaryTitle: "知道了",
+            secondaryAction: { editNote = nil }
+        )
     }
 
     /// 改前 → 改后 的确认卡（内容与原来逐字一致，只换成对话卡容器）
@@ -1001,8 +1121,7 @@ struct AIView: View {
             )
         }
         .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .themeSurface(RoundedRectangle(cornerRadius: Radius.card, style: .continuous), role: .listRow)
+        .aiConfirmCardSurface()
     }
 
     // MARK: 确认卡（记账 / 待办）——确认才写入，取消零写入
@@ -1139,9 +1258,8 @@ struct AIView: View {
                 .padding(.top, 4)
                 .padding(.bottom, 12)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        // 确认卡是可编辑的数据卡：走列表行那一档实色，卡里的输入控件不叠玻璃
-        .themeSurface(RoundedRectangle(cornerRadius: Radius.card, style: .continuous), role: .listRow)
+        // 确认卡统一容器：普通卡片档（液态降毛玻璃 / 毛玻璃 / 实色），浅深都跟令牌走
+        .aiConfirmCardSurface()
     }
 
     private func confirmationHeader(_ card: AICard) -> String {
@@ -1163,14 +1281,6 @@ struct AIView: View {
 
     private var canSend: Bool {
         !trimmedInput.isEmpty && !isBusy
-    }
-
-    /// 充值提示的开关：余额跌破 1 元时由 AIWallet 打开
-    private var topUpPrompt: Binding<Bool> {
-        Binding(
-            get: { wallet.topUpPrompt },
-            set: { wallet.topUpPrompt = $0 }
-        )
     }
 
     private var inputDock: some View {
@@ -1463,6 +1573,8 @@ struct AIView: View {
         ocrText = nil
         ocrNote = nil
         showFullOCR = true
+        notice = nil
+        generation += 1
         clearAssistantOutput()
     }
 
@@ -1552,6 +1664,8 @@ struct AIView: View {
     }
 
     private func runAssistant(_ mode: AssistantModel.Mode, text: String) {
+        lastTurn = .assistant
+        notice = nil
         assistant.select(mode)
         switch mode {
         case .weather:
@@ -1614,27 +1728,47 @@ struct AIView: View {
         beginTurn(said)
         replyTitle = "经营分析"
         replyBusy = true
-        Task { await performBusinessAnalysis() }
+        lastTurn = .businessAnalysis
+        replyTask?.cancel()
+        replyTask = Task { await performBusinessAnalysis() }
     }
 
     @MainActor
     private func performBusinessAnalysis() async {
-        defer { replyBusy = false }
+        let gen = generation
+        defer { if gen == generation { replyBusy = false } }
         let digest = BusinessDigest.build(entries: allEntries)
         let config = AISettingsSnapshot.load()
         let insight: BusinessInsight
 
         if config.ready {
-            switch await BusinessAI.analyze(digest: digest, config: config) {
+            let outcome = await BusinessAI.analyze(digest: digest, config: config)
+            guard gen == generation, !Task.isCancelled else { return }
+            switch outcome {
             case .ready(let value):
                 insight = value
             case .failed(let reason):
                 insight = BusinessAI.localInsight(digest: digest, why: reason)
+                let kind = AINoticeKind.classify(reason)
+                notice = AINotice(
+                    kind: kind,
+                    message: "经营分析没用上 AI，已退回本地规则。",
+                    detail: reason,
+                    primary: kind == .config ? .settings : (kind == .balance ? .topUp : .retry),
+                    secondary: kind == .config ? nil : .settings
+                )
             }
         } else {
             insight = BusinessAI.localInsight(digest: digest, why: config.missing ?? "没配 AI")
+            notice = AINotice(
+                kind: .config,
+                message: "还没配好 AI，先用本地规则分析。",
+                detail: config.missing,
+                primary: .settings
+            )
         }
 
+        guard gen == generation, !Task.isCancelled else { return }
         replyTitle = insight.source.title
         replyText = insightText(insight)
         replyNote = insight.source.note
@@ -1654,24 +1788,36 @@ struct AIView: View {
     private func askBusiness(_ question: String) {
         replyTitle = "经营问答"
         replyBusy = true
-        Task { await performBusinessAsk(question) }
+        lastTurn = .businessAsk(question)
+        replyTask?.cancel()
+        replyTask = Task { await performBusinessAsk(question) }
     }
 
     @MainActor
     private func performBusinessAsk(_ question: String) async {
-        defer { replyBusy = false }
+        let gen = generation
+        defer { if gen == generation { replyBusy = false } }
         let digest = BusinessDigest.build(entries: allEntries)
         let config = AISettingsSnapshot.load()
 
         if !config.ready {
+            guard gen == generation, !Task.isCancelled else { return }
             replyTitle = "本地经营问答"
             replyText = BusinessAI.localAnswer(question: question, digest: digest)
             replyNote = "本地规则 · \(config.missing ?? "没配 AI")，没联网。"
+            notice = AINotice(
+                kind: .config,
+                message: "还没配好 AI，先用本地规则回答。",
+                detail: config.missing,
+                primary: .settings
+            )
             Haptics.tap()
             return
         }
 
-        switch await BusinessAI.answer(question: question, digest: digest, config: config) {
+        let outcome = await BusinessAI.answer(question: question, digest: digest, config: config)
+        guard gen == generation, !Task.isCancelled else { return }
+        switch outcome {
         case .success(let answer):
             replyTitle = "经营问答"
             replyText = answer
@@ -1681,6 +1827,14 @@ struct AIView: View {
             replyTitle = "本地经营问答"
             replyText = BusinessAI.localAnswer(question: question, digest: digest)
             replyNote = "本地规则 · AI 这次没用上：\(reason.message)"
+            let kind = AINoticeKind.classify(reason.message)
+            notice = AINotice(
+                kind: kind,
+                message: "AI 这次没用上，先用本地规则回答。",
+                detail: reason.message,
+                primary: kind == .config ? .settings : (kind == .balance ? .topUp : .retry),
+                secondary: kind == .config ? nil : .settings
+            )
             Haptics.warning()
         }
     }
@@ -2033,13 +2187,17 @@ struct AIView: View {
         if EditDetector.wantsEdit(text) {
             withAnimation(Motion.rows(reduceMotion)) { editProposal = nil }
             editNote = nil
-            Task { await runEdit(text) }
+            lastTurn = .edit(text)
+            editTask?.cancel()
+            editTask = Task { await runEdit(text) }
             return
         }
 
         withAnimation(Motion.rows(reduceMotion)) { editProposal = nil }
         editNote = nil
-        Task { await runParse(text) }
+        lastTurn = .parse(text)
+        parseTask?.cancel()
+        parseTask = Task { await runParse(text) }
     }
 
     // MARK: 改账（定位 → 对比 → 确认 → 可撤销）
@@ -2047,8 +2205,9 @@ struct AIView: View {
     /// 先拿本地规则找一份，再（配了 Key 的话）让 AI 核认一次；AI 不行就退本地的
     @MainActor
     private func runEdit(_ text: String) async {
+        let gen = generation
         editBusy = true
-        defer { editBusy = false }
+        defer { if gen == generation { editBusy = false } }
 
         let recent = Array(allEntries.prefix(20))
         let local = EditRules.propose(text: text, entries: recent, customers: customers)
@@ -2057,6 +2216,7 @@ struct AIView: View {
         if config.missing == nil {
             switch await AIEditService.propose(text: text, entries: recent, customers: customers, config: config) {
             case .success(let proposal):
+                guard gen == generation, !Task.isCancelled else { return }
                 withAnimation(Motion.slide(reduceMotion)) {
                     cards.removeAll()
                     editProposal = proposal
@@ -2064,13 +2224,37 @@ struct AIView: View {
                 Haptics.tap()
                 return
             case .failure(let reason):
+                guard gen == generation, !Task.isCancelled else { return }
+                let kind = AINoticeKind.classify(reason.message)
                 if local == nil {
                     editNote = reason.message + "。换个说法：「刚才那笔改成 86」。"
+                    notice = AINotice(
+                        kind: kind,
+                        message: "改账没用上 AI。",
+                        detail: reason.message,
+                        primary: kind == .config ? .settings : .retry,
+                        secondary: kind == .config ? nil : .settings
+                    )
                     return
                 }
+                notice = AINotice(
+                    kind: kind,
+                    message: "AI 这次没用上，先用本地规则找到这一笔。",
+                    detail: reason.message,
+                    primary: kind == .config ? .settings : .retry,
+                    secondary: kind == .config ? nil : .settings
+                )
             }
+        } else {
+            notice = AINotice(
+                kind: .config,
+                message: "还没配好 AI，先用本地规则改账。",
+                detail: config.missing,
+                primary: .settings
+            )
         }
 
+        guard gen == generation, !Task.isCancelled else { return }
         guard let local else {
             editNote = "账本里没找到你说的那一笔。再具体一点：带上日子、客户，或者原来的金额。"
             return
@@ -2125,24 +2309,41 @@ struct AIView: View {
     @MainActor
     private func runOCR(_ item: PhotosPickerItem) async {
         guard !ocrBusy else { return }
+        let gen = generation
         ocrBusy = true
         ocrNote = nil
         copyNote = nil
-        defer { ocrBusy = false }
+        if notice?.kind == .ocr { notice = nil }
+        defer { if gen == generation { ocrBusy = false } }
 
-        guard let data = try? await item.loadTransferable(type: Data.self),
-              let image = UIImage(data: data)
-        else {
-            ocrNote = "这张图读不出来，换一张试试。"
+        let data = try? await item.loadTransferable(type: Data.self)
+        guard gen == generation, !Task.isCancelled else { return }
+        guard let data, let image = UIImage(data: data) else {
+            ocrNote = nil
+            notice = AINotice(
+                kind: .ocr,
+                message: "这张图读不出来。",
+                detail: "换一张清楚一点的图片再试。",
+                primary: .pickPhoto,
+                secondary: .dismiss
+            )
             Haptics.warning()
             return
         }
 
         do {
             let result = try await ImageText.recognize(image: image)
+            guard gen == generation, !Task.isCancelled else { return }
             let tidy = OCRText.tidy(result.joined)
             guard !tidy.isEmpty else {
-                ocrNote = "图里没认出字：太糊、太暗，或者只有画面没有文字。"
+                ocrNote = nil
+                notice = AINotice(
+                    kind: .ocr,
+                    message: "图里没认出字。",
+                    detail: "太糊、太暗，或者只有画面没有文字。",
+                    primary: .pickPhoto,
+                    secondary: .dismiss
+                )
                 Haptics.warning()
                 return
             }
@@ -2153,6 +2354,7 @@ struct AIView: View {
             replyTitle = nil
             replyText = nil
             replyNote = nil
+            notice = nil
             clearAssistantOutput()
 
             ocrText = tidy
@@ -2163,11 +2365,21 @@ struct AIView: View {
             parsedOnce = true
             clearedByUser = false
             ocrNote = "认出 \(result.lines.count) 行，用了 \(result.milliseconds) 毫秒。"
+            lastTurn = .parse(tidy)
             Haptics.success()
 
             await runParse(tidy, fromImage: true)
         } catch {
-            ocrNote = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            guard gen == generation, !Task.isCancelled else { return }
+            let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            ocrNote = nil
+            notice = AINotice(
+                kind: .ocr,
+                message: "OCR 没认出这张图。",
+                detail: message,
+                primary: .pickPhoto,
+                secondary: .dismiss
+            )
             Haptics.warning()
         }
     }
@@ -2197,27 +2409,40 @@ struct AIView: View {
     /// 先算一份本地结果：万一 AI 没配置/超时/听不懂，直接拿它上屏，不用等
     @MainActor
     private func runParse(_ text: String, fromImage: Bool = false) async {
+        let gen = generation
         let localCards = fromImage
             ? imageCards(for: text)
             : AICardFactory.cards(for: text, customers: customers)
 
         // 规则认得准：一个 token 都不花
         guard let gap = AIGate.gap(in: text) else {
+            guard gen == generation else { return }
             channel = .rules
             withAnimation(Motion.slide(reduceMotion)) { cards = localCards }
             return
         }
 
+        guard gen == generation else { return }
         let config = AISettingsSnapshot.load()
         if let missing = config.missing {
             channel = .localFallback(missing)
             withAnimation(Motion.slide(reduceMotion)) { cards = localCards }
+            notice = AINotice(
+                kind: .config,
+                message: "还没配好 AI，先用本地规则解析。",
+                detail: missing,
+                primary: .settings
+            )
             return
         }
 
         parsing = true
         let roster = customers.map(\.name)
         let outcome = await AIEntryService.parse(text: text, roster: roster, gap: gap, config: config)
+        guard gen == generation, !Task.isCancelled else {
+            if gen == generation { parsing = false }
+            return
+        }
         parsing = false
 
         switch outcome {
@@ -2229,6 +2454,14 @@ struct AIView: View {
         case .unusable(let reason):
             channel = .localFallback(reason)
             withAnimation(Motion.slide(reduceMotion)) { cards = localCards }
+            let kind = AINoticeKind.classify(reason)
+            notice = AINotice(
+                kind: kind,
+                message: "AI 这次没用上，已退回本地规则。",
+                detail: reason,
+                primary: kind == .config ? .settings : (kind == .balance ? .topUp : .retry),
+                secondary: kind == .config ? nil : .settings
+            )
         }
     }
 
@@ -2304,8 +2537,7 @@ private struct AISettingsSheet: View {
             List {
                 AISettingsSection()
             }
-            .listStyle(.insetGrouped)
-            .paperBackground()
+            .settingsListChrome()
             .navigationTitle("AI 设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

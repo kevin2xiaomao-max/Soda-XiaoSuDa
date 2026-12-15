@@ -40,7 +40,8 @@
     "2C1-FINAL-ACCEPTANCE-REPORT.md",
     "A1-SIDEBAR-AI-ENTRY-REPORT.md",
     "A2-AI-CENTER-REFACTOR-REPORT.md",
-    "A2-AI-CENTER-V2-REPORT.md"
+    "A2-AI-CENTER-V2-REPORT.md",
+    "A3-A4-REPORT.md"
   ],
   "build" : {
     "customFlags" : [
@@ -164,7 +165,8 @@
     "TabCardHost.swift",
     "SettingsStyle.swift",
     "ThemeTokens.swift",
-    "ThemeAccent.swift"
+    "ThemeAccent.swift",
+    "AIFeedback.swift"
   ],
   "formatVersion" : 2,
   "icon" : {

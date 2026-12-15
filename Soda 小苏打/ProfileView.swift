@@ -138,6 +138,9 @@ struct ProfileView: View {
                 .task {
                     hasAIKey = AIKeychain.read() != nil
                 }
+                .onReceive(NotificationCenter.default.publisher(for: .aiKeyDidChange)) { _ in
+                    hasAIKey = AIKeychain.read() != nil
+                }
         }
     }
 
