@@ -7,12 +7,17 @@ import SwiftUI
 // 里面的一切都用白色透明度分层：不掺金、不掺第二种色相，品牌绿也不进来——
 // 深墨绿底上的绿自己会糊成一片，做完的段用实色白才看得清。
 // 减弱动效：分段不生长，直接到位。
+//
+// V3：待办页把这张卡降为「紧凑辅助」——`compact: true` 时字号、进度条、上下内距都收一档；
+// 数字、分段、那句话、无障碍朗读全部保留，只是不再抢首屏第一眼（第一眼交给「今天」那一组）。
 
 struct TodoProgressCard: View {
     let done: Int
     let total: Int
     /// 「今天」「这天」「全部」：卡片自己说清在数哪一摊
     let scope: String
+    /// V3：紧凑辅助档（默认 false，保持原来的大卡长相）
+    var compact: Bool = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.visualQuality) private var quality
@@ -48,39 +53,22 @@ struct TodoProgressCard: View {
         return "\(scope)还有 \(left) 件开着。"
     }
 
+    /// 进度条粗细：紧凑档 5pt，大卡 8pt
+    private var barHeight: CGFloat { compact ? 5 : 8 }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text("已完成")
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.78))
-
-                Text(total > 0 ? "\(done)/\(total)" : "—")
-                    .font(.system(size: 32, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-
-                Spacer(minLength: 8)
-
-                if total > 0 {
-                    Text("\(percent)%")
-                        .font(.footnote.weight(.medium))
-                        .monospacedDigit()
-                        .foregroundStyle(.white.opacity(0.72))
-                }
-            }
+        VStack(alignment: .leading, spacing: compact ? 7 : 12) {
+            header
 
             segmentsBar
 
             Text(sentence)
-                .font(.caption)
+                .font(compact ? .caption2 : .caption)
                 .foregroundStyle(.white.opacity(0.62))
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 16)
+        .padding(.horizontal, compact ? 16 : 18)
+        .padding(.vertical, compact ? 11 : 16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background { cardBackground }
         .overlay { innerGlow }
@@ -99,27 +87,53 @@ struct TodoProgressCard: View {
         )
     }
 
+    // MARK: 抬头：已完成 done/total + 百分比
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text("已完成")
+                .font(compact ? .caption : .subheadline)
+                .foregroundStyle(.white.opacity(0.78))
+
+            Text(total > 0 ? "\(done)/\(total)" : "—")
+                .font(.system(size: compact ? 20 : 32, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+
+            Spacer(minLength: 8)
+
+            if total > 0 {
+                Text("\(percent)%")
+                    .font(compact ? .caption2.weight(.medium) : .footnote.weight(.medium))
+                    .monospacedDigit()
+                    .foregroundStyle(.white.opacity(0.72))
+            }
+        }
+    }
+
     // MARK: 分段进度条（段=件数，做完的段实色白）
 
     private var segmentsBar: some View {
         Group {
             if segments > 0 {
-                HStack(spacing: 4) {
+                HStack(spacing: compact ? 3 : 4) {
                     ForEach(0..<segments, id: \.self) { index in
                         Capsule(style: .continuous)
                             .fill(index < litSegments ? Color.white : Color.white.opacity(0.20))
-                            .frame(height: 8)
+                            .frame(height: barHeight)
                             .frame(maxWidth: .infinity)
                             .scaleEffect(x: 1, y: grown ? 1 : 0.55, anchor: .center)
                             .opacity(grown ? 1 : 0.35)
                     }
                 }
-                .frame(height: 8)
+                .frame(height: barHeight)
                 .animation(still ? nil : Motion.pill(reduceMotion), value: litSegments)
             } else {
                 Capsule(style: .continuous)
                     .fill(Color.white.opacity(0.18))
-                    .frame(height: 8)
+                    .frame(height: barHeight)
             }
         }
         .accessibilityHidden(true)
@@ -143,7 +157,11 @@ struct TodoProgressCard: View {
             .overlay {
                 shape.strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
             }
-            .shadow(color: .black.opacity(0.20), radius: 14, y: 8)
+            .shadow(
+                color: .black.opacity(compact ? 0.14 : 0.20),
+                radius: compact ? 10 : 14,
+                y: compact ? 6 : 8
+            )
     }
 
     /// 内发光描边：一圈亮白描边，外加一圈糊开的同色光，用卡形自己裁边，
