@@ -43,7 +43,9 @@
     "A2-AI-CENTER-V2-REPORT.md",
     "A3-A4-REPORT.md",
     "Today-V1-REPORT.md",
-    "Business-V2-REPORT.md"
+    "Business-V2-REPORT.md",
+    "Business-V2-FINISH-REPORT.md",
+    "Todo-V3-AUDIT.md"
   ],
   "build" : {
     "customFlags" : [

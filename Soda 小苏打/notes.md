@@ -12,16 +12,19 @@ SwiftUI+SwiftData 经营助手，全中文，语音输入。主屏名 `Soda 小�
 ## V1 Today（已验收）
 两焦点：TodayHeroCard 原样 + TodayAgendaCard 整行卡；周条去玻璃、dayHeight=50/barHeight=20；TodayLayout 12/16/14。报告 assets/Today-V1-REPORT.md。
 
-## V2 经营页面（本次完成，待复审）
-- 四层：① 月份切换（BusinessMonthCard 去玻璃一行）+ BusinessSummaryCard 总览卡（收入大数字/支出/结余，`.glassCard(.strong)`，不再是按钮）；② 核心功能：BusinessTrendEntryCard（独立入口卡，matchedGeometryEffect 打开 IncomeTrendDetail）+ HabitCard（未改）+ BusinessInsightCard（未改）；③ 经营管理：BentoRow{毛利,预算}、经营结果、现金流预测、BusinessInsightHero（从首屏下沉到本层尾）；④ 账务管理：BentoRow{周期记账,对账}、本月明细、客户簿。
-- 新增 BusinessLayout(gap 12/paddingH 16/paddingV 14，同 TodayLayout)、BusinessSectionHeader(纯文字不套玻璃)、BusinessTrendEntryCard，均在 BusinessInfoCards.swift。
-- isBlank 空状态：月份切换 + 空状态卡 + 预算/周期记账 + 客户簿（不加分区标题）。
-- 改动：BusinessView.swift、BusinessSummaryCard.swift、BusinessMonthCard.swift、BusinessInfoCards.swift、assets/Business-V2-REPORT.md。未改：Theme/ThemeTokens/Glass/VisualFX/Sidebar/ContentView、SwiftData/Repository/SaveHelper、AI/OCR/语音、Privacy、Habit.swift、Trend.swift、CashFlow.swift、Bento.swift。
-- 实测 PASS：Build（无 warning）、浅色+毛玻璃首屏截图、上个月切换（2026年11月+回到本月）、收入趋势整屏、AI 经营分析整页、四层齐全、底栏 4tab+新建。NOT RUN：深色/液态/实色截图、侧栏点开、回到本月点按、空状态、面板展开/删除撤销、行数/diff/SHA-256。Swift 文件数 113→113。
-- 趋势入口的「去玻璃纯文字行」方案试做后已回退（运行额度用尽无法截图复核），留待下批。
+## V2 经营页面（待复审）
+- 四层：① 月份切换（BusinessMonthCard 去玻璃一行）+ BusinessSummaryCard 总览卡；② 核心功能：BusinessTrendEntryCard（仍轻玻璃，去玻璃不做）、HabitCard、BusinessInsightCard；③ 经营管理：BentoRow{毛利,预算}、经营结果、现金流预测、BusinessInsightHero（近 7 天洞察卡，已在本层尾部，全页仅 1 张）；④ 账务管理：BentoRow{周期记账,对账}、本月明细、客户簿。
+- 新增 BusinessLayout(gap 12/paddingH 16/paddingV 14)、BusinessSectionHeader、BusinessTrendEntryCard（BusinessInfoCards.swift）。isBlank 空状态照旧。
+- 收尾小改：源码已满足（BusinessView.swift:307 heroBlock 在 manageBlock 尾），本轮无 Swift 改动；报告 assets/Business-V2-FINISH-REPORT.md。基线 7595debd；zip/SHA NOT RUN。
+- 实测 PASS：Build、浅色+毛玻璃首屏、滚动到经营管理尾部（洞察卡在现金流预测后、账务管理前）、趋势入口未去玻璃。NOT RUN：深色/液态/实色、侧栏、交互复测、空状态、源码包导出。
+
+## V3 待办审计（只审计不改码，待复审批准）
+- 报告 assets/Todo-V3-AUDIT.md：TodoListView/TodoProgressCard/TodoEditor 功能与依赖、滑动完成删除撤销、保存流程、今天/明天/以后分组+逾期橙小标签+未完成优先+已完成折叠+添加入口方案、文件范围、回归计划。
+- 结论：V3 预计只改 TodoListView.swift（可内联，不新增文件），复用 StatusPill(small:.warning)、pinnedHeader、Motion、UndoBanner；不动 SwiftData/SaveHelper/TodoEditor/Theme/Sidebar。现状：无右滑完成、清除已完成无撤销、以后混无日期、已完成全量平铺。
+- 本轮 NOT RUN：V3 Build/运行/回归。
 
 ## 当前设置
-设备/App = 浅色（跟随系统）+ 毛玻璃；未改用户外观/材质设置。12-15 账本 2 笔（支 ¥332.34：12.34+320），预算 ¥5,000；金额隐藏开关当前为关。
+设备/App = 浅色 + 毛玻璃；未改用户外观/材质。12-15 账本 2 笔（支 ¥332.34），预算 ¥5,000；金额隐藏关。
 
 ## 工具坑
-每请求 run 上限 5 次，超出直接拒；每次截图前先想清楚。每 run ≤8 步；tap 带 id 且 label 逐字一致；每次重启 App。scroll 需带可滚元素 id，dir: down 往下看内容。tap 后元素 id 会整体位移（点「上个月」后多出「回到本月」，后续 id +1）。经营页浅色树：上个月[3]、下个月[5]、打开收入趋势[12]、打开 AI 经营分析[15]；底栏经营 tab 在 [42] 或 [47]（先看列表）。
+每请求 run 上限 5 次。每 run ≤8 步；tap 带 id 且 label 逐字一致；每次重启 App。scroll 需带滚动内容里的元素 id（页眉 [0] 在 ScrollView 外，滚不动；内容元素 id 可用，如 [16] 经营管理），dir: down。tap 后 id 整体位移。经营页浅色：上个月[3]、下个月[5]、打开收入趋势[12]、打开 AI 经营分析[15]；底栏经营 tab 初始 [42]，经营页内 [47]。run 结束常回到 Today 页。
