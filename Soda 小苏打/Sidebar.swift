@@ -139,28 +139,23 @@ struct SidebarMenuButton: View {
     }
 }
 
-// MARK: - 侧边栏的配色
+// MARK: - 侧边栏的配色（2-C1 最终皮肤）
 
-/// 侧边栏的面子：**平铺的一整块实色**，颜色跟主题走，和首页同一族。
-/// 浅色：暖白面板 + 墨绿深字；深色：深墨绿面板 + 白字。
-/// 不再用系统玻璃（`glassEffect` 取的是窗口外观，深色下会被洗成淡青），也不再投投影。
+/// 侧边栏面子全部走 T0/T1 主题令牌：
+/// - 页底由 `PageBackgroundFill` 铺（浅 #FFFFFF / 深 #0B0F0E）；
+/// - 文字、次级文字、分隔线、选中行描边全部取 `ThemePalette`；
+/// - 品牌绿只留在选中行与「记一笔」主操作这类点缀上，不再写旧墨绿 / 暖灰十六进制。
 private enum SidebarPalette {
-    /// 浅色字：深墨绿；深色字：纯白
-    static func ink(_ dark: Bool) -> Color { dark ? .white : Color(rgb: 0x123A2C) }
-    /// 次级字（分组标题、行尾值）：同一色相退一档
-    static func secondaryInk(_ dark: Bool) -> Color {
-        dark ? Color(white: 1, opacity: 0.72) : Color(rgb: 0x43685A)
-    }
+    static func palette(_ scheme: ColorScheme) -> ThemePalette { .of(scheme) }
 
-    /// 选中行胶囊：浅色是品牌绿 12%，深色是白 14%
-    static func pill(_ dark: Bool) -> Color {
-        dark ? Color(white: 1, opacity: 0.14) : Brand.light.opacity(0.14)
-    }
+    /// 主文字：浅 #0F1412 / 深 #F3F6F4
+    static func ink(_ scheme: ColorScheme) -> Color { palette(scheme).textPrimary }
+
+    /// 次级文字（分组标题、行尾值、搜索胶囊）：浅 #59615C / 深 #A7B0AB
+    static func secondaryInk(_ scheme: ColorScheme) -> Color { palette(scheme).textSecondary }
 
     /// 分隔线
-    static func line(_ dark: Bool) -> Color {
-        dark ? Color(white: 1, opacity: 0.14) : Color(rgb: 0x123A2C).opacity(0.12)
-    }
+    static func line(_ scheme: ColorScheme) -> Color { palette(scheme).separator }
 }
 
 // MARK: - 侧边栏的条目
@@ -250,9 +245,10 @@ private struct RowFramePreference: PreferenceKey {
 
 // MARK: - 侧边栏
 
-/// 宽 300，浅色纯白 / 深色 #0B0B0D，无卡片容器，只有右侧一道轻微投影。
-/// 行高 52、图标 24、文字 17、左距 20；选中行是左右各让 12 的浅灰胶囊；
-/// 分组标题 13 灰字，组间 0.5pt 浅灰分隔线，左右距 20
+/// 2-C1 最终皮肤：页底走令牌（浅 #FFFFFF / 深 #0B0F0E），无卡片容器。
+/// 行高 52、图标 24×24、正文 `.body`（动态字体）；分组标题 `.footnote` 次级色。
+/// 选中行是左右各让 12 的**实色标签**（`.listRow` 永远实色，不套玻璃）+ 品牌绿点缀；
+/// 玻璃只给底部设置/搜索/记一笔胶囊与顶栏关闭圆钮（浮动胶囊，同屏 4 个）。
 struct SidebarView: View {
     let onClose: () -> Void
     /// 面板宽度：默认还是原来的 300；第二批浮层侧边栏按屏幕宽度传进来（窄屏 228）
@@ -292,14 +288,11 @@ struct SidebarView: View {
     @State private var viewportHeight: CGFloat = 0
 
     @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 52
-    @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 24
-    @ScaledMetric(relativeTo: .body) private var textSize: CGFloat = 17
-    @ScaledMetric(relativeTo: .title2) private var headerSize: CGFloat = 22
-    @ScaledMetric(relativeTo: .footnote) private var groupTitleSize: CGFloat = 13
+    @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 20
 
-    /// 面板上的字色：浅色墨绿、深色白（跟主题走，和首页同一族）
-    private var ink: Color { SidebarPalette.ink(scheme == .dark) }
-    private var inkSecondary: Color { SidebarPalette.secondaryInk(scheme == .dark) }
+    /// 面板上的字色：全部取主题令牌（浅色深墨字 / 深色白字），不再写旧墨绿
+    private var ink: Color { SidebarPalette.ink(scheme) }
+    private var inkSecondary: Color { SidebarPalette.secondaryInk(scheme) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -310,9 +303,9 @@ struct SidebarView: View {
                     ForEach(Array(visibleGroups.enumerated()), id: \.element.0) { index, pair in
                         if index > 0 {
                             Rectangle()
-                                .fill(SidebarPalette.line(scheme == .dark))
+                                .fill(SidebarPalette.line(scheme))
                                 .frame(height: 0.5)
-                                .padding(.horizontal, 20)
+                                .padding(.horizontal, 24)
                         }
                         groupBlock(pair.0, pair.1)
                     }
@@ -370,8 +363,8 @@ struct SidebarView: View {
         .onChange(of: shell?.sheet) { _, _ in syncActiveEntry() }
     }
 
-    /// 面板底：**一整块主题 Paper**（浅 #F7F7F1 / 深 #061A13），深浅跟随。
-    /// 第二批 Muse：不再用玻璃、不再用大渐变；展开时露出的区域和面板是同一块纸色，
+    /// 面板底：T1 唯一的令牌页底（浅 #FFFFFF / 深 #0B0F0E），深浅跟随。
+    /// 2-C1：面板本身不套玻璃（列表去玻璃原则），材质只给浮动胶囊 / 重点表面；
     /// 浮卡浮在上面靠柔和阴影分层。
     private var panelBackground: some View {
         PageBackgroundFill()
@@ -471,23 +464,37 @@ struct SidebarView: View {
         return rowFrames[activeEntry]
     }
 
-    /// 全侧边栏只有这一颗胶囊：位置、宽度跟着选中行走，**高度固定为行高**。
+    /// 全侧边栏只有这一颗选中标签：位置、宽度跟着选中行走，**高度固定为行高**。
+    /// 菜单行不套玻璃——这里用 `.listRow` 角色强制实色（液态/毛玻璃/降低透明度下都落 solid），
+    /// 再叠一层很淡的品牌绿同色 tint + 左侧品牌绿短竖条做点缀。
     /// 拖动中不插值，所以它不会拉长、不会变形、也不会从分组标题上滑过去
     @ViewBuilder
     private var pillLayer: some View {
         if let frame = activeFrame {
-            Capsule(style: .continuous)
-                .fill(SidebarPalette.pill(scheme == .dark))
-                // 行自己左右让 12，胶囊也跟着让 12；高度锁死 52（大字号时按行高缩放）
-                .frame(width: max(frame.width - 24, 0), height: rowHeight)
-                .offset(
-                    x: frame.minX + 12,
-                    // 行高可能比 frame 略高：垂直居中后不会碰到上下的分组标题
-                    y: frame.minY + max((frame.height - rowHeight) / 2, 0)
-                )
-                .animation(pillAnimation, value: activeEntry)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+            ZStack(alignment: .leading) {
+                Color.clear
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .themeSurface(
+                        Capsule(style: .continuous),
+                        role: .listRow,
+                        tint: Brand.color.opacity(scheme == .dark ? 0.14 : 0.07)
+                    )
+
+                Capsule(style: .continuous)
+                    .fill(Brand.color)
+                    .frame(width: 3, height: max(14, rowHeight * 0.36))
+                    .padding(.leading, 5)
+            }
+            // 行自己左右让 12，标签也跟着让 12；高度锁死 52（大字号时按行高缩放）
+            .frame(width: max(frame.width - 24, 0), height: rowHeight)
+            .offset(
+                x: frame.minX + 12,
+                // 行高可能比 frame 略高：垂直居中后不会碰到上下的分组标题
+                y: frame.minY + max((frame.height - rowHeight) / 2, 0)
+            )
+            .animation(pillAnimation, value: activeEntry)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
     }
 
@@ -496,26 +503,27 @@ struct SidebarView: View {
     private var header: some View {
         HStack(spacing: 6) {
             Text(Soda.name)
-                .font(.system(size: headerSize, weight: .bold))
+                .font(.title2.weight(.bold))
                 .foregroundStyle(ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
                 .accessibilityAddTraits(.isHeader)
 
             Spacer(minLength: 0)
 
-            // 关了也不会迷路：右上角一颗圆钮
+            // 关了也不会迷路：右上角一颗浮动圆钮（走统一材质入口，随三材质 / 降透明度切换）
             Button(action: onClose) {
                 Image(systemName: "xmark")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(ink)
                     .frame(width: Radius.control, height: Radius.control)
-                    .background(ink.opacity(0.08), in: Circle())
-                    .overlay(Circle().strokeBorder(ink.opacity(0.14), lineWidth: 0.75))
+                    .themeSurface(Circle(), role: .floatingCapsule)
                     .contentShape(Circle())
             }
             .buttonStyle(.pressScale)
             .accessibilityLabel("收起侧边栏")
         }
-        .padding(.leading, 20)
+        .padding(.leading, 24)
         .padding(.trailing, 12)
         .padding(.top, 6)
         .padding(.bottom, 10)
@@ -533,10 +541,12 @@ struct SidebarView: View {
     private func groupBlock(_ group: SidebarGroup, _ items: [SidebarEntry]) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(group.rawValue)
-                .font(.system(size: groupTitleSize))
+                .font(.footnote.weight(.semibold))
+                .tracking(0.4)
                 .foregroundStyle(inkSecondary)
-                .padding(.leading, 20)
-                .padding(.bottom, 4)
+                // 和行内图标左缘对齐（行内 capsule 12 + 内让 12 = 24）
+                .padding(.leading, 24)
+                .padding(.bottom, 6)
                 .accessibilityAddTraits(.isHeader)
 
             ForEach(items) { entry in
@@ -554,7 +564,6 @@ struct SidebarView: View {
             value: speaking ? "正在读" : nil,
             height: rowHeight,
             iconSize: iconSize,
-            textSize: textSize,
             selected: activeEntry == entry,
             ink: ink,
             secondaryInk: inkSecondary
@@ -573,11 +582,12 @@ struct SidebarView: View {
         )
     }
 
-    // MARK: 底部固定一排（液态玻璃）
+    // MARK: 底部固定一排（浮动胶囊：玻璃只给这一排 + 顶栏关闭圆钮）
 
     private var bottomBar: some View {
-        // 侧边栏本身就是一整块系统玻璃：里面的按钮一律**实色中性底**，不再套第二层玻璃
-        // （禁玻璃叠玻璃，底部这两处以前是 glassControl）
+        // 2-C1：菜单行保持实色，玻璃只给底部这三颗浮动胶囊。
+        // 三颗都走 `.themeSurface(role: .floatingCapsule)`：液态→液态、毛玻璃→磨砂、
+        // 纯白实色→实色，Reduce Transparency 自动落实色。
         HStack(spacing: 10) {
             circleButton("gearshape", label: "设置") {
                 withAnimation(Motion.sidebar(reduceMotion)) { shell?.open(.settings) }
@@ -585,7 +595,7 @@ struct SidebarView: View {
 
             searchPill
 
-            circleButton("square.and.pencil", label: "记一笔") {
+            circleButton("square.and.pencil", label: "记一笔", primary: true) {
                 withAnimation(Motion.sidebar(reduceMotion)) { shell?.open(.entry) }
             }
         }
@@ -596,28 +606,25 @@ struct SidebarView: View {
         .padding(.bottom, 18)
     }
 
-    /// 侧边栏里的圆形实色底：墨色 7%–12% + 一圈细描边
-    private var solidControlFill: Color {
-        ink.opacity(scheme == .dark ? 0.12 : 0.07)
-    }
-
-    private var solidControlStroke: Color {
-        ink.opacity(scheme == .dark ? 0.20 : 0.14)
-    }
-
-    /// 44 直径的圆钮（设置、记一笔）：和中间的搜索胶囊同一高度、同一基线
+    /// 44 直径的圆钮（设置、记一笔）：和中间的搜索胶囊同一高度、同一基线。
+    /// 只有「记一笔」是主操作：品牌绿图标 + 很淡的品牌绿玻璃染色；设置保持中性墨色。
     private func circleButton(
         _ icon: String,
         label: String,
+        primary: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: 17, weight: .regular))
-                .foregroundStyle(Brand.color)
+                .font(.body.weight(.medium))
+                .foregroundStyle(primary ? Brand.color : ink)
                 .frame(width: 44, height: 44)
-                .background(solidControlFill, in: Circle())
-                .overlay(Circle().strokeBorder(solidControlStroke, lineWidth: 0.75))
+                .themeSurface(
+                    Circle(),
+                    role: .floatingCapsule,
+                    tint: primary ? Brand.color.opacity(scheme == .dark ? 0.22 : 0.12) : nil,
+                    interactive: true
+                )
                 .contentShape(Circle())
         }
         .buttonStyle(.pressScale)
@@ -632,9 +639,9 @@ struct SidebarView: View {
                 shell?.openSearch()
             }
         } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.footnote.weight(.medium))
                     .foregroundStyle(inkSecondary)
 
                 Text("搜索")
@@ -647,8 +654,11 @@ struct SidebarView: View {
             .padding(.horizontal, 12)
             // 和左右两颗圆钮同高（44）、同一基线，全圆角
             .frame(height: 44)
-            .background(solidControlFill, in: Capsule(style: .continuous))
-            .overlay(Capsule(style: .continuous).strokeBorder(solidControlStroke, lineWidth: 0.75))
+            .themeSurface(
+                Capsule(style: .continuous),
+                role: .floatingCapsule,
+                interactive: true
+            )
             .contentShape(Capsule(style: .continuous))
         }
         .buttonStyle(.pressScale)
@@ -659,17 +669,17 @@ struct SidebarView: View {
 
 // MARK: - 侧边栏的一行
 
-/// 高 52、图标 24、文字 17、左距 20；选中行是左右各让 12 的浅灰胶囊（全圆角）
+/// 高 52、图标 24×24、正文 `.body`（动态字体）；选中行是左右各让 12 的实色标签（全圆角）。
+/// 图标选中时用品牌绿点缀，未选中退到次级墨色；文字始终主文字色。
 struct SidebarRowView: View {
     let title: String
     let icon: String
     var value: String? = nil
     var dot: Color? = nil
     var height: CGFloat = 52
-    var iconSize: CGFloat = 24
-    var textSize: CGFloat = 17
+    var iconSize: CGFloat = 20
     var selected: Bool = false
-    /// 行文字颜色：侧边栏自己给（浅色墨绿 / 深色白），不跟系统 `.primary`
+    /// 行文字颜色：侧边栏自己给（主题令牌），不跟系统 `.primary`
     var ink: Color = .primary
     var secondaryInk: Color = Ink.secondary
     var action: (() -> Void)? = nil
@@ -695,20 +705,20 @@ struct SidebarRowView: View {
     }
 
     private var content: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             Image(systemName: icon)
-                .font(.system(size: iconSize, weight: .regular))
-                // 侧边栏图标统一品牌绿（浅 #146B52 / 深 #2FBF71）：图标是点缀色，文字仍用墨色
-                .foregroundStyle(Brand.color)
-                .frame(width: iconSize, height: iconSize)
+                .font(.system(size: iconSize, weight: selected ? .semibold : .regular))
+                // 品牌绿只给选中行点缀；未选中图标退到次级墨色
+                .foregroundStyle(selected ? Brand.color : secondaryInk)
+                .frame(width: iconSize + 4, height: iconSize + 4)
                 // SF Symbols 会把 textformat.size 本地化成一串汉字，钉成拉丁字形才是那个符号图标
                 .environment(\.locale, Locale(identifier: "en_US"))
 
             Text(title)
-                .font(.system(size: textSize))
+                .font(.body.weight(selected ? .semibold : .regular))
                 .foregroundStyle(ink)
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.75)
                 .layoutPriority(0)
 
             Spacer(minLength: 8)
@@ -716,23 +726,24 @@ struct SidebarRowView: View {
             if let dot {
                 Circle()
                     .fill(dot)
-                    .frame(width: 12, height: 12)
+                    .frame(width: 10, height: 10)
                     .accessibilityHidden(true)
             }
 
             if let value, !value.isEmpty {
                 // 行尾值优先拿足宽度：宁可标题收缩，也不把「跟随系统」截成省略号
                 Text(value)
-                    .font(.system(size: textSize - 2))
+                    .font(.footnote)
+                    .monospacedDigit()
                     .foregroundStyle(secondaryInk)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .minimumScaleFactor(0.75)
                     .layoutPriority(2)
             }
         }
-        // 胶囊让 12，里面再让 8：文字和分组标题都落在左距 20 上
-        .padding(.leading, 8)
-        .padding(.trailing, 10)
+        // 胶囊让 12，里面再让 12：行内图标左缘与分组标题都落在左距 24 上
+        .padding(.leading, 12)
+        .padding(.trailing, 12)
         .frame(minHeight: height)
         .contentShape(Capsule(style: .continuous))
         .padding(.horizontal, 12)

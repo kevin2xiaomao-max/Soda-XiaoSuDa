@@ -32,7 +32,9 @@
     "GLASS-DESIGN.md",
     "BATCH1-TABPLUS-REPORT.md",
     "BATCH2-MUSE-REPORT.md",
-    "BATCH2B-GEOMETRY-REPORT.md"
+    "BATCH2B-GEOMETRY-REPORT.md",
+    "T3-TEST-REPORT.md",
+    "2C1-SIDEBAR-REPORT.md"
   ],
   "build" : {
     "customFlags" : [
