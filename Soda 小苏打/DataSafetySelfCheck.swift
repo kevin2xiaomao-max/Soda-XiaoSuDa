@@ -11,7 +11,8 @@ import UserNotifications
 // - 日期一律按 Date 的 timeIntervalSinceReferenceDate 位模式逐位比较，不做毫秒字符串截断；
 // - 失败分类：BackupFault 属于「注入异常」，其它错误属于「真实持久化失败」，两者分开计数与输出；
 // - 无法模拟的真实持久化失败（磁盘满 / 只读库）标 NOT RUN，不计入 PASS；
-// - 没有任何固定 PASS：每一条都需要真实执行断言；提醒测试用隔离桩后端，不触碰系统通知中心。
+// - 没有任何固定 PASS：每一条都需要真实执行断言；提醒测试用隔离桩后端，不触碰系统通知中心；
+// - CSV 复制测试注入 StubPasteboardBackend：全程不读取、不覆盖、不清空用户真实 UIPasteboard。
 //
 // 覆盖：
 // 1. 旧库客户 UUID 回填 + 注入失败回滚 + 重启不变（新 context 读取）；
@@ -19,7 +20,7 @@ import UserNotifications
 // 3. 恢复五阶段故障注入（清空 / 写客户 / 写账目 / 写其余 / 落盘）→ 原数据逐位不变；
 // 4. v1–v5 兼容、旧同名歧义拒绝、重复客户编号 / 悬空 customerID 报错；
 // 5. 清空事务注入失败原数据不变 + 成功后清空为 0 条；
-// 6. CSV 隐藏金额：预览文本 / 复制内容 / 文件内容 / 预览期间切换隐藏无明文残留；
+// 6. CSV 隐藏金额：预览文本 / 复制内容（Stub 剪贴板）/ 文件内容 / 预览期间切换隐藏无明文残留；
 // 7. 提醒隔离测试：仅撤 todo- 前缀、清空失败不撤提醒、清空成功撤提醒、恢复重排（授权/拒绝）。
 
 @MainActor
@@ -986,6 +987,25 @@ enum DataSafetySelfCheck {
         return (hasBOM, String(decoding: body, as: UTF8.self))
     }
 
+    /// 隔离剪贴板后端：只在本进程内存里存一份文本。
+    /// 自检所有写入 / 读回都在这里完成，用户真实 `UIPasteboard` 零读写。
+    @MainActor
+    private final class StubPasteboardBackend: PasteboardBackend {
+        private(set) var writes: [String] = []
+        private(set) var reads = 0
+        private var stored: String?
+
+        func write(_ text: String) {
+            stored = text
+            writes.append(text)
+        }
+
+        func read() -> String? {
+            reads += 1
+            return stored
+        }
+    }
+
     @MainActor
     private static func csvIsolated() -> [Result] {
         var results: [Result] = []
@@ -1009,19 +1029,22 @@ enum DataSafetySelfCheck {
             )
         )
 
-        // 6b. 复制内容：走预览页同一个复制入口，读回剪贴板逐字核对
-        Backup.copyToPasteboard(visibleCSV)
-        let pastedVisible = UIPasteboard.general.string ?? ""
-        Backup.copyToPasteboard(hiddenCSV)
-        let pastedHidden = UIPasteboard.general.string ?? ""
+        // 6b. 复制内容：走预览页同一个复制入口（注入隔离桩后端），读回逐字核对。
+        // 全程只碰 StubPasteboardBackend 的内存槽，不读写用户真实剪贴板
+        let pasteStub = StubPasteboardBackend()
+        Backup.copyToPasteboard(visibleCSV, backend: pasteStub)
+        let pastedVisible = pasteStub.read() ?? ""
+        Backup.copyToPasteboard(hiddenCSV, backend: pasteStub)
+        let pastedHidden = pasteStub.read() ?? ""
         let visibleCopyOK = pastedVisible == visibleCSV
         let hiddenCopyOK = pastedHidden == hiddenCSV
         let copyNoPlain = !csvForbidden.contains { pastedHidden.contains($0) }
+        let stubWritesOK = pasteStub.writes.count == 2
         results.append(
             Result(
-                name: "CSV 复制内容(隔离剪贴板)",
-                passed: visibleCopyOK && hiddenCopyOK && copyNoPlain,
-                detail: "明文档一致=\(visibleCopyOK) 隐藏档一致=\(hiddenCopyOK) 无明文残留=\(copyNoPlain)"
+                name: "CSV 复制内容(Stub 剪贴板隔离)",
+                passed: visibleCopyOK && hiddenCopyOK && copyNoPlain && stubWritesOK,
+                detail: "明文档一致=\(visibleCopyOK) 隐藏档一致=\(hiddenCopyOK) 无明文残留=\(copyNoPlain) 写入=\(pasteStub.writes.count) 读回=\(pasteStub.reads)"
             )
         )
 
@@ -1043,7 +1066,8 @@ enum DataSafetySelfCheck {
             )
         )
 
-        // 6d. 预览期间切换隐藏：同一路径覆盖写 + 复制当前 text，无旧明文残留
+        // 6d. 预览期间切换隐藏：同一路径覆盖写 + 复制当前 text，无旧明文残留。
+        // 复制同样走隔离桩：预览期间点「复制」也不碰用户真实剪贴板
         let originalHidden = Privacy.isHidden
         defer { Privacy.setHidden(originalHidden) }
         Privacy.setHidden(false)
@@ -1052,7 +1076,10 @@ enum DataSafetySelfCheck {
         let urlVisible = Backup.writePreviewFile(text: visible, named: previewName)
         let textVisible = readFile(urlVisible).text
         let visibleHadPlain = visible.contains("1234.50") && textVisible.contains("1234.50")
-        Backup.copyToPasteboard(visible)
+        let previewStub = StubPasteboardBackend()
+        Backup.copyToPasteboard(visible, backend: previewStub)
+        let pastedAtVisible = previewStub.read() ?? ""
+        let visiblePreviewOK = pastedAtVisible == visible
 
         Privacy.setHidden(true)
         let hidden = Backup.csv(entries: entries)
@@ -1061,14 +1088,15 @@ enum DataSafetySelfCheck {
         let hiddenPreview = readFile(urlHidden)
         let textHidden = hiddenPreview.text
         // 用户此刻在预览页点「复制」：同一个复制入口拿当前 text
-        Backup.copyToPasteboard(hidden)
-        let pasted = UIPasteboard.general.string ?? ""
+        Backup.copyToPasteboard(hidden, backend: previewStub)
+        let pasted = previewStub.read() ?? ""
 
         let samePath = urlVisible != nil && urlVisible?.path == urlHidden?.path
         let fileClean = hiddenPreview.hasBOM
             && textHidden == hidden
             && !csvForbidden.contains { textHidden.contains($0) }
         let pasteClean = pasted == hidden && !csvForbidden.contains { pasted.contains($0) }
+        let stubTouched = previewStub.writes.count == 2 && previewStub.reads == 2
         let tempDir = FileManager.default.temporaryDirectory
         let leftovers = ((try? FileManager.default.contentsOfDirectory(atPath: tempDir.path)) ?? [])
             .filter { $0.hasPrefix("P4-SelfCheck-preview") }
@@ -1078,8 +1106,9 @@ enum DataSafetySelfCheck {
         results.append(
             Result(
                 name: "CSV 预览期间切换隐藏无残留",
-                passed: visibleHadPlain && samePath && fileClean && pasteClean && noExtraFile,
-                detail: "切换前有明文=\(visibleHadPlain) 同路径覆盖=\(samePath) 文件无明文=\(fileClean) 剪贴板无明文=\(pasteClean) 无多余文件=\(noExtraFile)"
+                passed: visibleHadPlain && visiblePreviewOK && samePath && fileClean
+                    && pasteClean && stubTouched && noExtraFile,
+                detail: "切换前有明文=\(visibleHadPlain) 明文档复制=\(visiblePreviewOK) 同路径覆盖=\(samePath) 文件无明文=\(fileClean) 剪贴板(Stub)无明文=\(pasteClean) 无多余文件=\(noExtraFile)"
             )
         )
 

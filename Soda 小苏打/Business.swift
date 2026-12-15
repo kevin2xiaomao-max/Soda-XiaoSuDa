@@ -417,6 +417,28 @@ enum Reminders {
     }
 }
 
+// MARK: - 剪贴板（导出预览复制 / 自检共用）
+
+/// 剪贴板后端：生产实现仍写系统 `UIPasteboard.general`；
+/// 自检注入隔离桩，全程不读取、不覆盖、不清空用户真实剪贴板。
+@MainActor
+protocol PasteboardBackend {
+    func write(_ text: String)
+    func read() -> String?
+}
+
+/// 生产实现：原来的 `UIPasteboard.general`，预览页复制行为不变。
+@MainActor
+struct SystemPasteboardBackend: PasteboardBackend {
+    func write(_ text: String) {
+        UIPasteboard.general.string = text
+    }
+
+    func read() -> String? {
+        UIPasteboard.general.string
+    }
+}
+
 // MARK: - 导出与备份
 
 enum Backup {
@@ -455,10 +477,14 @@ enum Backup {
 
     // MARK: 导出预览的「复制」「存成文件」（预览页与自检共用同一条路径）
 
-    /// 复制当前文本到剪贴板（隐藏时传进来的已是遮罩文本）
+    /// 复制当前文本到剪贴板（隐藏时传进来的已是遮罩文本）。
+    /// 默认走系统剪贴板（生产行为不变）；自检传隔离桩后端，不读写用户真实剪贴板。
     @MainActor
-    static func copyToPasteboard(_ text: String) {
-        UIPasteboard.general.string = text
+    static func copyToPasteboard(
+        _ text: String,
+        backend: PasteboardBackend? = nil
+    ) {
+        (backend ?? SystemPasteboardBackend()).write(text)
     }
 
     /// 把当前文本写到临时目录的固定路径（CSV 带 BOM，Excel 打开中文不乱码）。
