@@ -63,10 +63,12 @@ struct AIRequest: Identifiable {
 
 /// Soda 小苏打助手：本地规则先认，拿不准的句子再交给设置里配的 AI
 ///
-/// A-2 布局重组：三区结构（解析 / 脱敏 / OCR / 语音识别 / 保存链原样未动）
-/// 1. 顶部状态区：服务商 / 模型 / 连接状态（已连接或未填 Key），余额默认隐藏、点开才显；
-/// 2. 中间对话区：你说的 → AI 结果 → 确认卡 → 日常助手 / 问经营，仍在同一个 Form 里滚动；
-/// 3. 底部统一输入栏：文字输入 + 语音（VoiceFill）+ 图片（PhotosPicker → Vision OCR）同一个 dock。
+/// A-2 结构化重构（第二版）：
+/// 1. 顶部：标题「AI 助手」+ 副标题「你的经营小帮手」+ 右上角设置入口；服务商 / 模型 / 连接状态只占轻量一行；
+/// 2. 中间对话区：欢迎与四个快捷建议（仅空白对话时）→ 用户气泡 → 处理状态 → AI 回复 → 确认卡（AIEdit / 记账 / 待办）；
+/// 3. 底部统一输入栏：文字 + 图片（PhotosPicker → Vision OCR）+ 语音（SpeechDictation）+ 发送，一个 dock 收口；
+/// 4. 底层链一律复用：AICard / AICardFactory / AIGate / AIEntryService / AIEdit / ImageText / AssistantModel /
+///    BusinessAI / BusinessDigest / SaveHelper / SwiftData 写入逻辑与确认机制原样未动。
 struct AIView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
@@ -77,14 +79,14 @@ struct AIView: View {
     @Query(sort: [SortDescriptor(\Customer.createdAt)])
     private var customers: [Customer]
 
-    /// 晨报拆解要用到当前未完成的待办和还没收到的钱
+    /// 晨报拆解 / 「整理今天待办」要用到当前未完成的待办和还没收到的钱
     @Query(filter: #Predicate<TodoItem> { $0.isDone == false })
     private var openTodos: [TodoItem]
 
     @Query(filter: #Predicate<LedgerEntry> { $0.isSettled == false && $0.isExpense == false })
     private var openReceivables: [LedgerEntry]
 
-    /// 问经营问题要用到最近 30 天的账（汇总只取算出来的数字，不发原文）
+    /// 问经营问题 / 分析 / 今天收入要用到最近 30 天的账（汇总只取算出来的数字，不发原文）
     @Query(sort: [SortDescriptor(\LedgerEntry.date, order: .reverse)])
     private var allEntries: [LedgerEntry]
 
@@ -94,6 +96,8 @@ struct AIView: View {
     var preset: [AICard] = []
 
     @State private var input: String = ""
+    /// 键盘焦点：发出去就把键盘收起，让对话和确认卡整屏可读
+    @FocusState private var inputFocused: Bool
     /// 日常助手（查一下 / 天气 / 翻译 / 提醒）：和记账解析互不干扰
     @State private var assistant = AssistantModel()
     @State private var cards: [AICard] = []
@@ -104,7 +108,7 @@ struct AIView: View {
     /// 这次是本地规则还是 AI 读的（只影响标注与提示，不影响落账）
     @State private var channel: ParseChannel = .idle
     @State private var parsing = false
-    /// 这句话是用户这次让 Soda 读的原文：只用于对话区顶部那条「你说的」气泡
+    /// 这句话是用户这次让 Soda 读的原文：只用于对话区用户气泡展示
     @State private var lastAsked = ""
 
     /// 图片：选一张 → 本地 OCR 认出字 → 原文上屏（可对照）→ 再走同一条解析
@@ -115,523 +119,1050 @@ struct AIView: View {
     @State private var undo: UndoBanner?
 
     @State private var photoItem: PhotosPickerItem?
+    @State private var showPhotoPicker = false
     @State private var ocrText: String?
     @State private var ocrBusy = false
     @State private var ocrNote: String?
     @State private var showFullOCR = true
     @State private var copyNote: String?
-    /// DeepSeek 余额：状态区默认隐藏，点「查看余额」才露出来
-    @State private var wallet = AIWallet.shared
-    @State private var revealBalance = false
-    /// 顶部状态区：服务商 / 模型名 / 有没有 Key（只读配置，不改配置）
+
+    /// 输入栏左侧的语音按钮：展开时把 MicControl 摆在输入栏上方（复用 SpeechDictation 原链）
+    @State private var dictation = SpeechDictation()
+    @State private var voiceExpanded = false
+    @State private var voiceBase = ""
+
+    /// 顶部状态行只读配置：服务商 / 模型 / 有没有 Key（余额与详细配置都在设置入口里）
     @State private var aiStatus = AISettingsSnapshot.load()
+    @State private var showSettings = false
+    @State private var showReminders = false
+
+    /// 加号里选好的助手模式（查一下 / 翻译 / 提醒）：在输入栏上方挂一颗可取消的小胶囊
+    @State private var armedMode: AssistantModel.Mode?
+
+    /// 文本型回复（今天收入 / 经营问答 / 经营分析 / 今日待办为空）：对话区里的 AI 回复
+    @State private var replyTitle: String?
+    @State private var replyText: String?
+    @State private var replyNote: String?
+    @State private var replyBusy = false
+
+    /// DeepSeek 余额：只在设置入口里看；这里仅保留现有的低余额充值提示
+    @State private var wallet = AIWallet.shared
 
     var body: some View {
-        NavigationStack {
-            Form {
-                if let seed {
-                    Section {
-                        Text(seed)
-                            .font(.subheadline)
-                            .foregroundStyle(Ink.secondary)
-                        if !cards.isEmpty {
-                            Text("下面是按今天的账和待办排出来的顺序，点确认才会写进账本。")
-                                .font(.caption)
-                                .foregroundStyle(Ink.tertiary)
-                        }
-
-                        Text(cards.isEmpty
-                             ? "晨报正文不进输入框（里面有笔数和金额，会被解析成一笔假账）。想记哪一条，在下面重新写一句。"
-                             : "晨报正文不进输入框（里面有笔数和金额，会被解析成一笔假账）。已按急缓拆成 \(cards.count) 件，往下看逐条确认。")
-                            .formNote()
-                    } header: {
-                        Text("晨报")
-                    }
-                }
-
-                // 对话区 · 用户输入：这次让 Soda 读的那句话（只在已经读过之后摆出来）
-                if !lastAsked.isEmpty {
-                    Section {
-                        HStack(alignment: .top, spacing: 8) {
-                            Image(systemName: "text.bubble")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(Ink.secondary)
-                                .padding(.top, 1)
-                                .accessibilityHidden(true)
-
-                            Text(lastAsked)
-                                .font(.subheadline)
-                                .foregroundStyle(.primary)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel("你说的：\(lastAsked)")
-                    } header: {
-                        Text("你说的")
-                    }
-                }
-
-                if editBusy {
-                    Section {
-                        HStack(spacing: 10) {
-                            ProgressView().controlSize(.small)
-                            Text("正在账本里找那一笔…")
-                                .font(.subheadline)
-                                .foregroundStyle(Ink.secondary)
-                        }
-                    }
-                }
-
-                if let editProposal {
-                    editSection(editProposal)
-                }
-
-                if let note = editNote {
-                    Section {
-                        Label(note, systemImage: "questionmark.circle")
-                            .font(.subheadline)
-                            .foregroundStyle(Ink.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-
-                        Button("还是记成一笔新的") {
-                            editNote = nil
-                            Task { await runParse(trimmedInput) }
-                        }
-                        .font(.subheadline)
-                    } header: {
-                        Text("没改成")
-                    }
-                }
-
-                // 对话区 · AI 结果：这次是谁读的（本地规则 / AI / 退回规则）
-                if channel != .idle {
-                    Section {
-                        HStack(alignment: .top, spacing: 10) {
-                            Image(systemName: channel.icon)
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(channel.tint)
-                                .accessibilityHidden(true)
-
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(channel.title)
-                                    .font(.subheadline)
-                                    .foregroundStyle(.primary)
-                                Text(channel.detail)
-                                    .formNote()
-                            }
-                        }
-                        .accessibilityElement(children: .combine)
-
-                        // 这段解释也是「一条回复」：读出来比一行长字好懂
-                        SpeakButton(
-                            text: channel.title + "。" + channel.detail,
-                            id: "ai-channel",
-                            title: "朗读这段说明",
-                            style: .row
-                        )
-                    } header: {
-                        Text("AI 结果")
-                    }
-                }
-
-                if let ocrText, !ocrText.isEmpty {
-                    Section {
-                        Text(ocrText)
-                            .font(.system(.footnote, design: .monospaced))
-                            .foregroundStyle(Ink.secondary)
-                            .textSelection(.enabled)
-                            .lineLimit(showFullOCR ? nil : 3)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-
-                        HStack(spacing: 12) {
-                            Button(showFullOCR ? "收起原文" : "展开原文") {
-                                withAnimation(Motion.rows(reduceMotion)) { showFullOCR.toggle() }
-                            }
-                            .font(.subheadline)
-                            .foregroundStyle(Ink.secondary)
-
-                            Spacer(minLength: 8)
-
-                            Button {
-                                UIPasteboard.general.string = ocrText
-                                copyNote = "原文已复制。"
-                                Haptics.tap()
-                            } label: {
-                                Label("复制原文", systemImage: "doc.on.doc")
-                                    .font(.subheadline)
-                                    .foregroundStyle(Ink.secondary)
-                            }
-                            .accessibilityLabel("复制识别到的原文")
-                        }
-                        .frame(minHeight: 44)
-
-                        if let copyNote {
-                            Text(copyNote)
-                                .formNote()
-                        }
-
-                        Text("这段字是在这台手机上认的（Vision），原图没上传；发给 AI 的也只有这段字。逐条核对卡上的金额再落账。")
-                            .formNote()
-                    } header: {
-                        Text("识别到的原文")
-                    }
-                }
-
-                // 对话区 · 确认卡：确认才写入，取消零写入
-                if !cards.isEmpty {
-                    ForEach($cards) { $card in
-                        cardSection($card)
-                            // 确认卡从底部滑入 + 淡入，不直接出现
-                            .transition(
-                                reduceMotion
-                                    ? .opacity
-                                    : .move(edge: .bottom).combined(with: .opacity)
-                            )
-                    }
-
-                    Section {
-                        Button("全部记进账本") { saveAll() }
-                            .disabled(cards.isEmpty || !invalidCardIDs.isEmpty)
-                        Button("都不要", role: .destructive) {
-                            clearedByUser = true
-                            withAnimation(Motion.slide(reduceMotion)) {
-                                cards.removeAll()
-                            }
-                        }
-
-                        if !invalidCardIDs.isEmpty {
-                            Text("有 \(invalidCardIDs.count) 张卡的金额或已付填得不对，补好才能记账。")
-                                .formNote()
-                        }
-                    }
-                } else if parsedOnce && !clearedByUser {
-                    Section {
-                        // 空状态统一走 EmptyStateView（和今天/待办/经营同一套字号与呼吸图标）
-                        EmptyStateView(
-                            icon: "questionmark.circle",
-                            title: "没拆出可记的内容",
-                            message: "试着带上钱数，例如「进货 320」。"
-                        )
-                    }
-                }
-
-                // 还没读过任何东西时的引导（原来输入区那段说明搬进对话区，三区各自清楚）
-                if !parsedOnce && cards.isEmpty && editProposal == nil && editNote == nil
-                    && !editBusy && ocrText == nil && channel == .idle {
-                    Section {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Label("说一句、说一段，或发张单据", systemImage: "sparkles")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.primary)
-
-                            Text("规则先认；拿不准的句子（一句多事、分类不明）才发给设置里配的 AI。图片先用 Vision 在本机认得字，只把认出来的文字发出去。两种读法都只是「填好卡」，确认后才落账。")
-                                .font(.footnote)
-                                .foregroundStyle(Ink.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .padding(.vertical, 4)
-                        .accessibilityElement(children: .combine)
-                    }
-                }
-
-                AssistantSection(assistant: assistant)
-
-                BusinessAskSection(entries: allEntries)
+        ScrollView {
+            conversation
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .paperBackground()
+        .safeAreaInset(edge: .top, spacing: 0) { header }
+        .undoInset($undo)
+        .safeAreaInset(edge: .bottom, spacing: 0) { inputDock }
+        .animation(Motion.slide(reduceMotion), value: cards.count)
+        .photosPicker(
+            isPresented: $showPhotoPicker,
+            selection: $photoItem,
+            matching: .images,
+            photoLibrary: .shared()
+        )
+        .sheet(isPresented: $showSettings) { AISettingsSheet() }
+        .sheet(isPresented: $showReminders) { AIRemindersSheet(assistant: assistant) }
+        .onAppear {
+            aiStatus = AISettingsSnapshot.load()
+            handleFirstAppear()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            aiStatus = AISettingsSnapshot.load()
+        }
+        .onChange(of: showSettings) { _, open in
+            guard !open else { return }
+            // 从设置回来刷新状态行与余额（只读配置）
+            aiStatus = AISettingsSnapshot.load()
+            Task { await wallet.refresh(force: true) }
+        }
+        // 切走（关页、又弹了别的页）就停下：读一半跑掉比不读还恼人
+        .onDisappear {
+            VoiceReader.shared.stop()
+            dictation.reset()
+        }
+        .onChange(of: photoItem) { _, item in
+            guard let item else { return }
+            Task { await runOCR(item) }
+        }
+        .onChange(of: dictation.transcript) { _, newValue in
+            guard !newValue.isEmpty else { return }
+            input = TextJoin.append(voiceBase, newValue)
+        }
+        // 打开这页就刷一次余额；AI 调用后各服务会再刷一次（低余额提示逻辑原样）
+        .task { await wallet.refresh() }
+        .alert("AI 余额不足 1 元", isPresented: topUpPrompt) {
+            Button("去充值") {
+                Haptics.tap()
+                openURL(AIWalletAPI.topUpURL)
             }
-            .navigationTitle("记点什么？")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.hidden, for: .navigationBar)
-            .paperBackground()
-            // 顶部状态区（紧凑，不随对话滚动）：服务商 / 模型 / 连接状态 + 余额按需展开
-            .safeAreaInset(edge: .top, spacing: 0) { statusBar }
-            .undoInset($undo)
-            // 底部统一输入栏：文字 / 语音 / 图片三个入口同一个 dock
-            .safeAreaInset(edge: .bottom, spacing: 0) { inputDock }
-            // 卡片的进出都走同一个 spring
-            .animation(Motion.slide(reduceMotion), value: cards.count)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { dismiss() }
-                }
-            }
-            .onAppear {
-                aiStatus = AISettingsSnapshot.load()
-                handleFirstAppear()
-            }
-            .onChange(of: scenePhase) { _, phase in
-                // 从设置（A-3 配置页）回来时刷新状态区，只读配置
-                guard phase == .active else { return }
-                aiStatus = AISettingsSnapshot.load()
-            }
-            // 切走（关页、又弹了别的页）就停下：读一半跑掉比不读还恼人
-            .onDisappear { VoiceReader.shared.stop() }
-            .onChange(of: photoItem) { _, item in
-                guard let item else { return }
-                Task { await runOCR(item) }
-            }
-            // 打开这页就刷一次余额；AI 调用后各服务会再刷一次
-            .task { await wallet.refresh() }
-            .alert("AI 余额不足 1 元", isPresented: topUpPrompt) {
-                Button("去充值") {
-                    Haptics.tap()
-                    openURL(AIWalletAPI.topUpURL)
-                }
-                Button("先不用", role: .cancel) {}
-            } message: {
-                Text("DeepSeek 余额 \(wallet.snapshot?.totalText ?? "不足 1 元")。充值地址 platform.deepseek.com（top_up），充完回来点顶部那行余额就会刷新；这个提示每次余额掉到 1 元以下只弹一次。")
-            }
+            Button("先不用", role: .cancel) {}
+        } message: {
+            Text("DeepSeek 余额 \(wallet.snapshot?.totalText ?? "不足 1 元")。充值地址 platform.deepseek.com（top_up），充完回来点设置里的余额就会刷新；这个提示每次余额掉到 1 元以下只弹一次。")
         }
     }
 
-    // MARK: - 顶部状态区（服务商 / 模型 / 连接状态；余额默认隐藏）
+    // MARK: - 顶部：标题 / 副标题 / 设置入口 / 轻量状态行
 
     private var statusReady: Bool { aiStatus.missing == nil }
 
-    private var statusTitle: String {
-        let provider = aiStatus.provider.title
+    private var statusSummary: String {
         let model = aiStatus.model.isEmpty ? "未填模型" : aiStatus.model
-        return "\(provider) · \(model)"
+        let state = aiStatus.missing ?? "已连接"
+        return "\(aiStatus.provider.title) · \(model) · \(state)"
     }
 
-    private var statusLine: String {
-        guard let missing = aiStatus.missing else { return "已连接" }
-        if missing == "没填 API Key" { return "未填 Key · 设置 → AI 接入" }
-        return "\(missing) · 设置 → AI 接入"
-    }
-
-    private var statusBar: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Image(systemName: statusReady ? "sparkles" : "key.slash")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(statusReady ? Brand.color : Ink.secondary)
-                    .frame(width: 30, height: 30)
-                    .background(
-                        (statusReady ? Brand.color : Ink.secondary).opacity(0.10),
-                        in: Circle()
-                    )
-                    .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(statusTitle)
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.primary)
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center, spacing: 4) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("AI 助手")
+                        .font(.title2.weight(.bold))
+                        .foregroundStyle(Color.primary)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.75)
+                        .minimumScaleFactor(0.8)
+                        .accessibilityAddTraits(.isHeader)
 
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(statusReady ? Brand.color : Ink.tertiary)
-                            .frame(width: 6, height: 6)
-                            .accessibilityHidden(true)
-
-                        Text(statusLine)
-                            .font(.caption2)
-                            .foregroundStyle(Ink.secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
+                    Text("你的经营小帮手")
+                        .font(.caption)
+                        .foregroundStyle(Ink.secondary)
+                        .lineLimit(1)
                 }
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("AI 服务 \(aiStatus.provider.title)，模型 \(aiStatus.model.isEmpty ? "未填" : aiStatus.model)，\(statusLine)")
 
                 Spacer(minLength: 8)
 
                 Button {
                     Haptics.tap()
-                    withAnimation(Motion.rows(reduceMotion)) { revealBalance.toggle() }
-                    if revealBalance {
-                        Task { await wallet.refresh(force: true) }
-                    }
+                    dismiss()
                 } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: revealBalance ? "eye.slash" : "creditcard")
-                            .font(.system(size: 11, weight: .semibold))
-                        Text(revealBalance ? "收起" : "查看余额")
-                            .font(.caption2.weight(.medium))
-                            .lineLimit(1)
-                    }
-                    .foregroundStyle(Ink.secondary)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(Color.primary.opacity(0.05), in: Capsule(style: .continuous))
-                    .overlay {
-                        Capsule(style: .continuous)
-                            .strokeBorder(Paper.hairline, lineWidth: 0.75)
-                    }
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
+                    Image(systemName: "xmark")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Ink.secondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.pressScale)
-                .accessibilityLabel(revealBalance ? "收起 AI 余额" : "查看 AI 余额")
+                .accessibilityLabel("关闭")
+
+                Button {
+                    Haptics.tap()
+                    showSettings = true
+                } label: {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(Color.primary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.pressScale)
+                .accessibilityLabel("AI 设置")
+                .accessibilityHint("服务商、模型、API Key、余额都在这里")
             }
 
-            if revealBalance {
-                Rectangle()
-                    .fill(Paper.hairline)
-                    .frame(height: 0.5)
-
-                AIWalletLine()
-            }
+            statusLine
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        // 状态卡属于普通卡片：液态降毛玻璃、毛玻璃 / 实色各按矩阵走；列表行不套玻璃
-        .themeSurface(RoundedRectangle(cornerRadius: Radius.base, style: .continuous), role: .normalCard)
         .padding(.horizontal, 16)
-        .padding(.top, 6)
-        .padding(.bottom, 4)
+        .padding(.top, 2)
+        .padding(.bottom, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        // 状态区底下垫整张页面令牌底，向上盖住导航栏那一段：滚动时正文不会从顶上透出来
+        // 标题带垫整张页面令牌底，向上盖住状态栏那一段：滚动时正文不会从顶上透出来
         .background { PageBackgroundFill().ignoresSafeArea(edges: .top) }
     }
 
-    // MARK: - 底部统一输入栏（文字 + 语音 + 图片）
+    /// 轻量单行：当前服务 · 模型 · 连接状态；未配置 / 异常时给一个「去设置」入口
+    private var statusLine: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(statusReady ? Brand.color : Warning.color)
+                .frame(width: 6, height: 6)
+                .accessibilityHidden(true)
 
-    private var inputDock: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            // 常用说法 / 日常助手入口：点一句就填进输入框（不直接落账）
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    // 日常助手的四个入口：点一下就切到对应动作，不直接花钱
-                    ForEach(AssistantModel.Mode.allCases) { option in
-                        Button {
-                            Haptics.tap()
-                            withAnimation(Motion.rows(reduceMotion)) {
-                                assistant.select(option)
-                            }
-                        } label: {
-                            AISuggestionChip(
-                                icon: option.icon,
-                                text: option.chip,
-                                tint: Brand.color,
-                                isSelected: assistant.mode == option
-                            )
-                        }
-                        .buttonStyle(.pressScale)
-                        .accessibilityLabel("日常助手：\(option.chip)")
-                    }
-
-                    ForEach(suggestions, id: \.self) { line in
-                        Button {
-                            Haptics.tap()
-                            input = line
-                        } label: {
-                            Text(line)
-                                .font(.footnote)
-                                .foregroundStyle(Color.primary)
-                                .lineLimit(1)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .frame(minHeight: 36)
-                                .background(Color.primary.opacity(0.06), in: Capsule(style: .continuous))
-                                .overlay {
-                                    Capsule(style: .continuous)
-                                        .strokeBorder(Paper.hairline, lineWidth: 0.75)
-                                }
-                                .contentShape(Capsule(style: .continuous))
-                        }
-                        .buttonStyle(.pressScale)
-                        .accessibilityLabel("填一句：\(line)")
-                    }
-                }
-                .padding(.vertical, 2)
-            }
-            .scrollIndicators(.hidden)
-
-            // 文字输入 + 发送解析
-            HStack(alignment: .bottom, spacing: 10) {
-                TextField(
-                    "说一句话，或把单据内容打进来。例：进货 320，还买了胶带 12",
-                    text: $input,
-                    axis: .vertical
+            Text(statusSummary)
+                .font(.caption)
+                .foregroundStyle(statusReady ? Ink.secondary : Warning.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .accessibilityLabel(
+                    "AI 服务 \(aiStatus.provider.title)，模型 \(aiStatus.model.isEmpty ? "未填" : aiStatus.model)，\(aiStatus.missing ?? "已连接")"
                 )
-                .lineLimit(1...4)
+
+            Spacer(minLength: 6)
+
+            if !statusReady {
+                Button("去设置") {
+                    Haptics.tap()
+                    showSettings = true
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Brand.color)
+                .frame(minWidth: 44, minHeight: 36)
+                .contentShape(Rectangle())
+                .accessibilityLabel("去设置 AI 接入")
+            }
+        }
+    }
+
+    // MARK: - 对话区
+
+    private var conversation: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let seed {
+                morningBanner(seed)
+            }
+
+            if !lastAsked.isEmpty {
+                userBubble(lastAsked)
+            }
+
+            if let busy = busyLabel {
+                processingRow(busy)
+            }
+
+            if let editProposal {
+                editCard(editProposal)
+            }
+
+            if let editNote {
+                editNoteBlock(editNote)
+            }
+
+            if channel != .idle {
+                channelReply
+            }
+
+            if let ocrText, !ocrText.isEmpty {
+                ocrBlock(ocrText)
+            }
+
+            assistantReply
+
+            if let replyText {
+                replyBlock(title: replyTitle, text: replyText, note: replyNote)
+            }
+
+            if !cards.isEmpty {
+                cardsBlock
+            }
+
+            if showNothingFound {
+                EmptyStateView(
+                    icon: "questionmark.circle",
+                    title: "没拆出可记的内容",
+                    message: "试着带上钱数，例如「进货 320」。"
+                )
+            }
+
+            if conversationEmpty {
+                welcome
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 24)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// 空白对话：欢迎语 + 一句用途提示 + 四个快捷建议（开始对话后自动隐藏）
+    private var conversationEmpty: Bool {
+        guard seed == nil else { return false }
+        return lastAsked.isEmpty
+            && !parsedOnce
+            && cards.isEmpty
+            && editProposal == nil
+            && editNote == nil
+            && ocrText == nil
+            && channel == .idle
+            && replyText == nil
+            && assistant.answer.isEmpty
+            && assistant.failure == nil
+            && assistant.preview == nil
+            && assistant.sources.isEmpty
+            && !assistant.running
+            && !replyBusy
+            && !parsing
+            && !editBusy
+            && !ocrBusy
+    }
+
+    private var welcome: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 26, weight: .semibold))
+                .foregroundStyle(Brand.color)
+                .frame(width: 56, height: 56)
+                .background(Brand.color.opacity(0.10), in: Circle())
+                .accessibilityHidden(true)
+
+            Text("你好，我是 Soda")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(Color.primary)
+                .multilineTextAlignment(.center)
+
+            Text("记账、查收入、整理待办、认小票、看经营，一句话就行。")
+                .font(.footnote)
+                .foregroundStyle(Ink.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+
+            LazyVGrid(
+                columns: [
+                    GridItem(.flexible(), spacing: 10),
+                    GridItem(.flexible(), spacing: 10)
+                ],
+                spacing: 10
+            ) {
+                quickSuggestion(icon: "yensign.circle", title: "查一下今天收入") {
+                    Haptics.tap()
+                    runTodayIncome()
+                }
+                quickSuggestion(icon: "checklist", title: "整理今天待办") {
+                    Haptics.tap()
+                    runTodayTodos(said: "整理今天待办")
+                }
+                quickSuggestion(icon: "text.viewfinder", title: "识别一张小票") {
+                    Haptics.tap()
+                    showPhotoPicker = true
+                }
+                quickSuggestion(icon: "chart.bar.xaxis", title: "分析经营情况") {
+                    Haptics.tap()
+                    startBusinessAnalysis(said: "分析经营情况")
+                }
+            }
+
+            Text("Soda 先把要记的列出来，你点了确认才写进账本。")
+                .font(.caption)
+                .foregroundStyle(Ink.tertiary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.top, 24)
+        .padding(.horizontal, 2)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func quickSuggestion(
+        icon: String,
+        title: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Brand.color)
+                    .frame(width: 20)
+                    .accessibilityHidden(true)
+
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.primary)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            .background(
+                Color.primary.opacity(0.05),
+                in: RoundedRectangle(cornerRadius: Radius.base, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: Radius.base, style: .continuous)
+                    .strokeBorder(Paper.hairline, lineWidth: 0.75)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: Radius.base, style: .continuous))
+        }
+        .buttonStyle(.pressScale)
+        .accessibilityLabel(title)
+    }
+
+    private func morningBanner(_ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("晨报")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(Ink.tertiary)
+
+            Text(text)
+                .font(.subheadline)
+                .foregroundStyle(Color.primary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if !cards.isEmpty {
+                Text("下面是按今天的账和待办排出来的顺序，点确认才会写进账本。")
+                    .font(.footnote)
+                    .foregroundStyle(Ink.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Text(cards.isEmpty
+                 ? "晨报正文不进输入框（里面有笔数和金额，会被解析成一笔假账）。想记哪一条，在下面重新写一句。"
+                 : "晨报正文不进输入框（里面有笔数和金额，会被解析成一笔假账）。已按急缓拆成 \(cards.count) 件，往下看逐条确认。")
+                .font(.footnote)
+                .foregroundStyle(Ink.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func userBubble(_ text: String) -> some View {
+        HStack(alignment: .top) {
+            Spacer(minLength: 48)
+
+            Text(text)
                 .font(.body)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
+                .foregroundStyle(Color.primary)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+                .padding(.horizontal, 13)
+                .padding(.vertical, 9)
                 .background(
-                    Color.primary.opacity(0.05),
+                    Color.primary.opacity(0.06),
                     in: RoundedRectangle(cornerRadius: Radius.base, style: .continuous)
                 )
                 .overlay {
                     RoundedRectangle(cornerRadius: Radius.base, style: .continuous)
                         .strokeBorder(Paper.hairline, lineWidth: 0.75)
                 }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("你说的：\(text)")
+    }
 
-                Button {
-                    parse()
-                } label: {
-                    Group {
-                        if parsing {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            Image(systemName: "sparkles")
-                                .font(.system(size: 16, weight: .semibold))
-                        }
-                    }
-                }
-                .buttonStyle(.solidCapsule(compact: true))
-                .disabled(trimmedInput.isEmpty || parsing)
-                .opacity(trimmedInput.isEmpty || parsing ? 0.4 : 1)
-                .accessibilityLabel(parsing ? "正在让 AI 读" : "看看能记成什么")
+    /// 状态 C：AI 处理中，自然融进对话（一个小转圈 + 一句人话）
+    private var busyLabel: String? {
+        if ocrBusy { return "正在本机识字…" }
+        if editBusy { return "正在账本里找那一笔…" }
+        if parsing { return "正在让 AI 读这句…" }
+        if replyBusy { return "正在想…" }
+        if assistant.running { return assistant.status.isEmpty ? "正在处理…" : assistant.status }
+        return nil
+    }
+
+    private func processingRow(_ text: String) -> some View {
+        HStack(spacing: 10) {
+            ProgressView()
+                .controlSize(.small)
+                .frame(width: 26, height: 26)
+
+            Text(text)
+                .font(.footnote)
+                .foregroundStyle(Ink.secondary)
+
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(text)
+        .accessibilityAddTraits(.updatesFrequently)
+    }
+
+    private func aiAvatar(_ icon: String, tint: Color) -> some View {
+        Image(systemName: icon)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(tint)
+            .frame(width: 26, height: 26)
+            .background(tint.opacity(0.10), in: Circle())
+            .accessibilityHidden(true)
+    }
+
+    /// AI 解析通道说明（本地规则 / AI / 退回规则）
+    private var channelReply: some View {
+        HStack(alignment: .top, spacing: 10) {
+            aiAvatar(channel.icon, tint: channel.tint)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(channel.title)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.primary)
+
+                Text(channel.detail)
+                    .font(.footnote)
+                    .foregroundStyle(Ink.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                SpeakButton(
+                    text: channel.title + "。" + channel.detail,
+                    id: "ai-channel",
+                    title: "朗读这段说明",
+                    style: .row
+                )
+            }
+        }
+    }
+
+    private func ocrBlock(_ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "text.viewfinder")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Ink.secondary)
+                    .accessibilityHidden(true)
+
+                Text("识别到的原文")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Ink.secondary)
             }
 
-            // 语音入口 + 图片入口（底层 VoiceFlow / Vision OCR 链原样）
-            HStack(alignment: .top, spacing: 12) {
-                VoiceFill(text: $input, buttonTitle: "语音说")
+            Text(text)
+                .font(.system(.footnote, design: .monospaced))
+                .foregroundStyle(Ink.secondary)
+                .textSelection(.enabled)
+                .lineLimit(showFullOCR ? nil : 3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            HStack(spacing: 12) {
+                Button(showFullOCR ? "收起原文" : "展开原文") {
+                    withAnimation(Motion.rows(reduceMotion)) { showFullOCR.toggle() }
+                }
+                .font(.subheadline)
+                .foregroundStyle(Ink.secondary)
 
                 Spacer(minLength: 8)
 
-                // 发图片：只手选照片，不问相册权限
-                PhotosPicker(selection: $photoItem, matching: .images, photoLibrary: .shared()) {
-                    HStack(spacing: 6) {
-                        if ocrBusy {
-                            ProgressView().controlSize(.mini)
-                        } else {
-                            Image(systemName: "text.viewfinder")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(Brand.color)
-                        }
-
-                        Text(ocrBusy ? "正在认字…" : "图片")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.primary)
-                    }
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 44)
-                    .background(Color.primary.opacity(0.06), in: Capsule(style: .continuous))
-                    .overlay {
-                        Capsule(style: .continuous)
-                            .strokeBorder(Paper.hairline, lineWidth: 0.75)
-                    }
-                    .contentShape(Capsule(style: .continuous))
+                Button {
+                    UIPasteboard.general.string = text
+                    copyNote = "原文已复制。"
+                    Haptics.tap()
+                } label: {
+                    Label("复制原文", systemImage: "doc.on.doc")
+                        .font(.subheadline)
+                        .foregroundStyle(Ink.secondary)
                 }
-                .disabled(ocrBusy)
-                .accessibilityLabel("选一张单据图片，在本机识字后再记账")
+                .accessibilityLabel("复制识别到的原文")
+            }
+            .frame(minHeight: 44)
+
+            if let copyNote {
+                Text(copyNote)
+                    .font(.footnote)
+                    .foregroundStyle(Ink.secondary)
             }
 
-            if let ocrNote {
-                Text(ocrNote)
+            Text("这段字是在这台手机上认的（Vision），原图没上传；发给 AI 的也只有这段字。逐条核对卡上的金额再落账。")
+                .font(.footnote)
+                .foregroundStyle(Ink.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .themeSurface(RoundedRectangle(cornerRadius: Radius.card, style: .continuous), role: .listRow)
+    }
+
+    private func replyBlock(title: String?, text: String, note: String?) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            aiAvatar("sparkles", tint: Brand.color)
+
+            VStack(alignment: .leading, spacing: 6) {
+                if let title, !title.isEmpty {
+                    Text(title)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Ink.secondary)
+                }
+
+                Text(text)
+                    .font(.body)
+                    .foregroundStyle(Color.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+
+                if let note, !note.isEmpty {
+                    Text(note)
+                        .font(.footnote)
+                        .foregroundStyle(Ink.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                SpeakButton(
+                    text: text + (note.map { "。" + $0 } ?? ""),
+                    id: "ai-reply",
+                    title: "朗读这段回复",
+                    style: .row
+                )
+            }
+        }
+    }
+
+    // MARK: 日常助手（查一下 / 天气 / 翻译改文 / 提醒）——输入统一来自底部输入栏
+
+    @ViewBuilder
+    private var assistantReply: some View {
+        if let failure = assistant.failure {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Warning.color)
+                    .frame(width: 26, height: 26)
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(failure)
+                        .font(.subheadline)
+                        .foregroundStyle(Warning.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    let resolved = assistant.resolvedMode(for: assistant.text)
+                    if resolved == .search || resolved == .translate {
+                        Text("这次没有结果，也没拿 AI 的记忆凑一个答案。")
+                            .font(.caption)
+                            .foregroundStyle(Ink.tertiary)
+                    }
+                }
+            }
+            .accessibilityElement(children: .combine)
+        }
+
+        if let preview = assistant.preview {
+            reminderPreview(preview)
+        }
+
+        if !assistant.answer.isEmpty {
+            assistantAnswerBlock
+        }
+
+        ForEach(assistant.sources) { hit in
+            sourceRow(hit)
+        }
+
+        if let note = assistant.note {
+            Text(note)
+                .font(.footnote)
+                .foregroundStyle(Ink.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+
+        if let reminderNote = assistant.reminderNote {
+            Text(reminderNote)
+                .font(.footnote)
+                .foregroundStyle(Ink.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+
+        if !assistant.sources.isEmpty || !assistant.answer.isEmpty {
+            Button("清掉这次的结果") {
+                withAnimation(Motion.rows(reduceMotion)) {
+                    assistant.answer = ""
+                    assistant.sources = []
+                    assistant.note = nil
+                    assistant.failure = nil
+                    assistant.copied = false
+                }
+            }
+            .font(.footnote)
+            .foregroundStyle(Ink.secondary)
+            .frame(minHeight: 36)
+            .accessibilityLabel("清掉这次的结果")
+        }
+    }
+
+    private var assistantAnswerBlock: some View {
+        HStack(alignment: .top, spacing: 10) {
+            aiAvatar("sparkles", tint: Brand.color)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text(assistant.answer)
+                    .font(.body)
+                    .foregroundStyle(Color.primary)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                HStack(spacing: 16) {
+                    Button {
+                        assistant.copyAnswer()
+                    } label: {
+                        Label(
+                            assistant.copied ? "已复制" : "复制",
+                            systemImage: assistant.copied ? "checkmark" : "doc.on.doc"
+                        )
+                        .font(.footnote)
+                        .foregroundStyle(assistant.copied ? Brand.color : Ink.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .frame(minHeight: 36)
+                    .accessibilityLabel(assistant.copied ? "已复制" : "复制这段回答")
+
+                    Spacer(minLength: 0)
+                }
+
+                SpeakButton(
+                    text: assistant.answer,
+                    id: "assistant-answer",
+                    title: "朗读回答",
+                    style: .row
+                )
+            }
+        }
+    }
+
+    private func reminderPreview(_ preview: ReminderParser.Parsed) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            aiAvatar("bell.badge", tint: Brand.color)
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(preview.title)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Color.primary)
+
+                    Spacer(minLength: 8)
+
+                    Text(preview.timeText)
+                        .font(.footnote)
+                        .monospacedDigit()
+                        .foregroundStyle(Ink.secondary)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("会提醒：\(preview.title)，\(preview.timeText)")
+
+                Button {
+                    Task { await assistant.commitReminder() }
+                } label: {
+                    Label("就这么定", systemImage: "bell.badge")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.solidCapsule)
+                .accessibilityLabel("就这么定这条提醒")
+
+                Text("确认后才排通知；时间认错了就改一句话重说。")
+                    .font(.footnote)
+                    .foregroundStyle(Ink.secondary)
+            }
+        }
+    }
+
+    private func sourceRow(_ hit: WebHit) -> some View {
+        Group {
+            if let url = hit.url {
+                Link(destination: url) {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "link")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Ink.tertiary)
+                            .padding(.top, 2)
+                            .accessibilityHidden(true)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(hit.title)
+                                .font(.footnote)
+                                .foregroundStyle(Ink.link)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                            Text(hit.host)
+                                .font(.caption2)
+                                .foregroundStyle(Ink.tertiary)
+                        }
+
+                        Spacer(minLength: 0)
+                    }
+                    .frame(minHeight: 36)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel("来源：\(hit.title)，\(hit.host)")
+            } else {
+                Text(hit.title)
+                    .font(.footnote)
+                    .foregroundStyle(Ink.secondary)
+            }
+        }
+    }
+
+    // MARK: 改账确认卡（AIEdit）
+
+    private func editNoteBlock(_ note: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "questionmark.circle")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Ink.secondary)
+                .frame(width: 26, height: 26)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text(note)
+                    .font(.subheadline)
+                    .foregroundStyle(Ink.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Button("还是记成一笔新的") {
+                    let text = lastAsked
+                    editNote = nil
+                    guard !text.isEmpty else { return }
+                    Task { await runParse(text) }
+                }
+                .font(.subheadline)
+                .foregroundStyle(Brand.color)
+                .frame(minHeight: 36)
+            }
+        }
+    }
+
+    /// 改前 → 改后 的确认卡（内容与原来逐字一致，只换成对话卡容器）
+    private func editCard(_ proposal: EditProposal) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("确认卡 · 改账")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(Ink.tertiary)
+
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "square.and.pencil")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Brand.color)
+                    .accessibilityHidden(true)
+                Text(proposal.headline)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.primary)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("要改的一笔，" + proposal.headline)
+
+            ForEach(proposal.changed) { change in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(change.label)
+                        .font(.subheadline)
+                        .foregroundStyle(Ink.secondary)
+                        .frame(width: 64, alignment: .leading)
+
+                    Text(change.before)
+                        .font(.subheadline)
+                        .foregroundStyle(Ink.tertiary)
+                        .strikethrough(true, color: Ink.tertiary)
+
+                    Image(systemName: "arrow.right")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(Ink.tertiary)
+                        .accessibilityHidden(true)
+
+                    Text(change.after)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.primary)
+
+                    Spacer(minLength: 0)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("\(change.label)，从 \(change.before) 改成 \(change.after)")
+            }
+
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: proposal.origin.usesAI ? "sparkles" : "text.magnifyingglass")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(proposal.origin.usesAI ? Brand.color : Ink.secondary)
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(proposal.origin.title)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Ink.secondary)
+                    Text(proposal.reason)
+                        .font(.footnote)
+                        .foregroundStyle(Ink.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if proposal.origin.usesAI {
+                        Text(proposal.origin.note)
+                            .font(.footnote)
+                            .foregroundStyle(Ink.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .accessibilityElement(children: .combine)
+
+            Button {
+                applyEdit(proposal)
+            } label: {
+                Label("就改这一笔", systemImage: "checkmark")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.solidCapsule)
+            .disabled(proposal.isNoop)
+            .opacity(proposal.isNoop ? 0.4 : 1)
+
+            Button("不是这笔", role: .cancel) {
+                withAnimation(Motion.slide(reduceMotion)) { editProposal = nil }
+            }
+            .font(.subheadline)
+            .foregroundStyle(Ink.secondary)
+            .frame(minHeight: 36)
+
+            Text("只有点了「就改这一笔」才会写进账本；改完底部有撤销，4 秒内能改回去。日期、客户、对账状态都不动。")
+                .font(.footnote)
+                .foregroundStyle(Ink.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            SpeakButton(
+                text: proposalSpeech(proposal),
+                id: "ai-edit",
+                title: "朗读这次改动",
+                style: .row
+            )
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .themeSurface(RoundedRectangle(cornerRadius: Radius.card, style: .continuous), role: .listRow)
+    }
+
+    // MARK: 确认卡（记账 / 待办）——确认才写入，取消零写入
+
+    @ViewBuilder
+    private var cardsBlock: some View {
+        ForEach($cards) { $card in
+            confirmationCard($card)
+                // 确认卡从底部滑入 + 淡入，不直接出现
+                .transition(
+                    reduceMotion
+                        ? .opacity
+                        : .move(edge: .bottom).combined(with: .opacity)
+                )
+        }
+
+        VStack(spacing: 10) {
+            Button {
+                saveAll()
+            } label: {
+                Text("全部记进账本")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.solidCapsule)
+            .disabled(cards.isEmpty || !invalidCardIDs.isEmpty)
+            .opacity(cards.isEmpty || !invalidCardIDs.isEmpty ? 0.4 : 1)
+
+            if !invalidCardIDs.isEmpty {
+                Text("有 \(invalidCardIDs.count) 张卡的金额或已付填得不对，补好才能记账。")
                     .font(.footnote)
                     .foregroundStyle(Ink.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+
+            Button("都不要", role: .destructive) {
+                clearedByUser = true
+                withAnimation(Motion.slide(reduceMotion)) {
+                    cards.removeAll()
+                }
+            }
+            .font(.subheadline)
+            .frame(minHeight: 36)
         }
-        .padding(12)
-        // 输入栏是浮在页面底上的控件：液态 / 毛玻璃 / 实色三档按 themeSurface 矩阵走
-        .themeSurface(RoundedRectangle(cornerRadius: Radius.card, style: .continuous), role: .floatingCapsule)
-        .padding(.horizontal, 12)
-        .padding(.top, 8)
-        .padding(.bottom, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background { PageBackgroundFill().ignoresSafeArea(edges: .bottom) }
-        .tint(.primary)
+        .padding(.top, 2)
     }
+
+    private var showNothingFound: Bool {
+        parsedOnce
+            && !clearedByUser
+            && cards.isEmpty
+            && channel != .idle
+            && editProposal == nil
+            && editNote == nil
+            && replyText == nil
+            && assistant.answer.isEmpty
+            && assistant.failure == nil
+            && assistant.preview == nil
+            && !assistant.running
+            && !replyBusy
+            && !parsing
+            && !editBusy
+            && ocrBusy == false
+    }
+
+    private func confirmationCard(_ card: Binding<AICard>) -> some View {
+        let value = card.wrappedValue
+
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .center, spacing: 8) {
+                Text(confirmationHeader(value))
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Ink.tertiary)
+
+                Spacer(minLength: 8)
+
+                SpeakButton(
+                    text: cardSpeech(value),
+                    id: "ai-card-\(value.id.uuidString)",
+                    title: "朗读这张卡"
+                )
+
+                Button("不要") {
+                    withAnimation(Motion.rows(reduceMotion)) {
+                        cards.removeAll { $0.id == value.id }
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(Ink.secondary)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
+            .padding(.bottom, 2)
+
+            if value.kind == .entry {
+                // 分段确认卡：金额 / 分类 / 客户 / 已付待收 / 备注，一段一块
+                entrySegments(card)
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    TextField("要做什么", text: card.note, axis: .vertical)
+                        .lineLimit(1...3)
+
+                    if let reason = value.planReason {
+                        Label(reason, systemImage: "arrow.up.arrow.down")
+                            .font(.caption)
+                            .foregroundStyle(Ink.secondary)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 11)
+            }
+
+            if value.origin == .ai {
+                Label("AI 读出来的，逐项核对后再落账", systemImage: "sparkles")
+                    .font(.caption)
+                    .foregroundStyle(Ink.tertiary)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+            }
+
+            Text(value.kind == .entry ? "记成一笔账" : "记成待办")
+                .font(.caption)
+                .foregroundStyle(Ink.secondary)
+                .padding(.horizontal, 16)
+                .padding(.top, 10)
+
+            Text(cardFooter(value))
+                .font(.footnote)
+                .foregroundStyle(Ink.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 16)
+                .padding(.top, 4)
+                .padding(.bottom, 12)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // 确认卡是可编辑的数据卡：走列表行那一档实色，卡里的输入控件不叠玻璃
+        .themeSurface(RoundedRectangle(cornerRadius: Radius.card, style: .continuous), role: .listRow)
+    }
+
+    private func confirmationHeader(_ card: AICard) -> String {
+        if card.kind == .entry {
+            return invalidAmount(card) ? "确认卡 · 账目 · 金额待补" : "确认卡 · 账目"
+        }
+        return "确认卡 · 待办"
+    }
+
+    // MARK: - 底部统一输入栏（加号 / 麦克风 / 图片 · 文字 · 发送）
 
     private var trimmedInput: String {
         input.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var isBusy: Bool {
+        parsing || editBusy || replyBusy || ocrBusy || assistant.running
+    }
+
+    private var canSend: Bool {
+        !trimmedInput.isEmpty && !isBusy
     }
 
     /// 充值提示的开关：余额跌破 1 元时由 AIWallet 打开
@@ -642,12 +1173,516 @@ struct AIView: View {
         )
     }
 
-    /// 输入卡下面那排常用说法：跟着页面用法给（晨报拆解 / 平时记账）
-    private var suggestions: [String] {
-        if mode == .morning {
-            return ["进货 320", "老周还欠 500", "今天收 860 现金", "买了两箱水 96"]
+    private var inputDock: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if voiceExpanded {
+                MicControl(dictation: dictation) {
+                    if dictation.isActive {
+                        dictation.stop()
+                        voiceBase = input
+                    } else {
+                        voiceBase = input
+                        dictation.start()
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+
+            if let armed = armedMode {
+                HStack(spacing: 8) {
+                    armedChip(armed)
+                    Text("这句按「\(armed.title)」处理")
+                        .font(.caption2)
+                        .foregroundStyle(Ink.tertiary)
+                    Spacer(minLength: 0)
+                }
+            }
+
+            if let ocrNote {
+                Text(ocrNote)
+                    .font(.footnote)
+                    .foregroundStyle(Ink.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            HStack(alignment: .bottom, spacing: 2) {
+                plusButton
+                micButton
+                photoButton
+
+                TextField("说一句…", text: $input, axis: .vertical)
+                    .focused($inputFocused)
+                    .lineLimit(1...4)
+                    .font(.body)
+                    .foregroundStyle(Color.primary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(
+                        Color.primary.opacity(0.05),
+                        in: RoundedRectangle(cornerRadius: Radius.base, style: .continuous)
+                    )
+                    .overlay {
+                        RoundedRectangle(cornerRadius: Radius.base, style: .continuous)
+                            .strokeBorder(Paper.hairline, lineWidth: 0.75)
+                    }
+                    .frame(minHeight: 38)
+                    .accessibilityLabel("说点什么")
+
+                sendButton
+            }
         }
-        return ["进货 320", "收 860", "老周欠 500", "打车 18", "胶带 12 和打印纸 40"]
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        // 输入栏是浮在页面底上的控件：走统一材质入口，降透明度时自动落成实色
+        .themeSurface(RoundedRectangle(cornerRadius: Radius.card, style: .continuous), role: .floatingCapsule)
+        .padding(.horizontal, 12)
+        .padding(.top, 6)
+        .padding(.bottom, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background { PageBackgroundFill().ignoresSafeArea(edges: .bottom) }
+        .tint(.primary)
+    }
+
+    private var plusButton: some View {
+        Menu {
+            Button {
+                Haptics.tap()
+                showPhotoPicker = true
+            } label: {
+                Label("识别一张小票", systemImage: "text.viewfinder")
+            }
+
+            Button {
+                Haptics.tap()
+                runTodayTodos(said: "整理今天待办")
+            } label: {
+                Label("整理今天待办", systemImage: "checklist")
+            }
+
+            Button {
+                Haptics.tap()
+                runTodayIncome()
+            } label: {
+                Label("查一下今天收入", systemImage: "yensign.circle")
+            }
+
+            Button {
+                Haptics.tap()
+                startBusinessAnalysis(said: "分析经营情况")
+            } label: {
+                Label("分析经营情况", systemImage: "chart.bar.xaxis")
+            }
+
+            Divider()
+
+            ForEach(AssistantModel.Mode.allCases) { option in
+                Button {
+                    Haptics.tap()
+                    arm(option)
+                } label: {
+                    Label(option.title, systemImage: option.icon)
+                }
+            }
+
+            Divider()
+
+            Button {
+                Haptics.tap()
+                showReminders = true
+            } label: {
+                Label("我的提醒", systemImage: "bell")
+            }
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(Ink.secondary)
+                .frame(width: 40, height: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("更多输入方式")
+        .accessibilityHint("小票、待办、收入、经营分析、查一下、天气、翻译、提醒")
+    }
+
+    private func armedChip(_ mode: AssistantModel.Mode) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: mode.icon)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Brand.color)
+                .accessibilityHidden(true)
+
+            Text(mode.title)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Color.primary)
+
+            Button {
+                armedMode = nil
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(Ink.tertiary)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("取消\(mode.title)")
+        }
+        .padding(.leading, 10)
+        .padding(.trailing, 2)
+        .padding(.vertical, 2)
+        .background(Color.primary.opacity(0.06), in: Capsule(style: .continuous))
+        .overlay {
+            Capsule(style: .continuous)
+                .strokeBorder(Paper.hairline, lineWidth: 0.75)
+        }
+    }
+
+    private var micButton: some View {
+        Button {
+            Haptics.tap()
+            toggleVoice()
+        } label: {
+            Image(systemName: voiceExpanded ? "mic.fill" : "mic")
+                .font(.system(size: 17, weight: .medium))
+                .symbolEffect(.variableColor.iterative, isActive: dictation.isListening)
+                .foregroundStyle(dictation.isActive ? Brand.color : Ink.secondary)
+                .frame(width: 40, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressScale)
+        .accessibilityLabel(voiceExpanded ? "结束语音输入" : "语音输入")
+    }
+
+    private var photoButton: some View {
+        Button {
+            Haptics.tap()
+            showPhotoPicker = true
+        } label: {
+            Group {
+                if ocrBusy {
+                    ProgressView().controlSize(.mini)
+                } else {
+                    Image(systemName: "text.viewfinder")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(Ink.secondary)
+                }
+            }
+            .frame(width: 40, height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressScale)
+        .disabled(ocrBusy)
+        .accessibilityLabel("选一张小票图片，在本机识字后再记账")
+    }
+
+    private var sendButton: some View {
+        Button {
+            sendCurrentInput()
+        } label: {
+            Image(systemName: "arrow.up")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(Color(uiColor: .systemBackground))
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(Color.primary.opacity(canSend ? 1 : 0.25)))
+                .frame(width: 42, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressScale)
+        .disabled(!canSend)
+        .accessibilityLabel("发送")
+    }
+
+    private func toggleVoice() {
+        if voiceExpanded {
+            voiceExpanded = false
+            dictation.reset()
+            voiceBase = ""
+        } else {
+            voiceBase = input
+            voiceExpanded = true
+            dictation.start()
+        }
+    }
+
+    // MARK: - 发送与意图分发（不新增解析规则、不改底层链，只在页面层把入口收成一个）
+
+    private func sendCurrentInput() {
+        let text = trimmedInput
+        guard !text.isEmpty, !isBusy else { return }
+        Haptics.tap()
+        input = ""
+        let armed = armedMode
+        armedMode = nil
+        beginTurn(text)
+
+        if let armed {
+            runAssistant(armed, text: text)
+            return
+        }
+
+        if EditDetector.wantsEdit(text) {
+            parseLedger(text)
+            return
+        }
+
+        if let mode = assistantMode(for: text) {
+            runAssistant(mode, text: text)
+            return
+        }
+
+        if isTodayTodoRequest(text) {
+            runTodayTodos(said: text)
+            return
+        }
+
+        if looksLikeBusinessQuestion(text) {
+            askBusiness(text)
+            return
+        }
+
+        if isSearchRequest(text) {
+            runAssistant(.search, text: searchPayload(text))
+            return
+        }
+
+        parseLedger(text)
+    }
+
+    /// 新的一轮：清掉上一轮的回复展示（确认卡原样保留，绝不静默丢弃未确认内容）
+    private func beginTurn(_ text: String) {
+        inputFocused = false
+        parsedOnce = true
+        clearedByUser = false
+        copyNote = nil
+        lastAsked = text
+        editNote = nil
+        editProposal = nil
+        channel = .idle
+        replyTitle = nil
+        replyText = nil
+        replyNote = nil
+        ocrText = nil
+        ocrNote = nil
+        showFullOCR = true
+        clearAssistantOutput()
+    }
+
+    private func clearAssistantOutput() {
+        assistant.answer = ""
+        assistant.status = ""
+        assistant.failure = nil
+        assistant.note = nil
+        assistant.sources = []
+        assistant.copied = false
+        assistant.preview = nil
+        assistant.reminderNote = nil
+    }
+
+    private func assistantMode(for text: String) -> AssistantModel.Mode? {
+        if text.contains("提醒") || text.contains("叫我") { return .remind }
+        if ["翻译", "译成", "润色", "缩写", "改写"].contains(where: { text.contains($0) }) { return .translate }
+        if ["天气", "下雨", "气温", "几度", "带伞"].contains(where: { text.contains($0) }) { return .weather }
+        return nil
+    }
+
+    private func isTodayTodoRequest(_ text: String) -> Bool {
+        guard text.contains("待办") else { return false }
+        return ["整理", "今天", "有哪些", "还有", "看看", "清单", "安排"].contains(where: { text.contains($0) })
+    }
+
+    private func looksLikeBusinessQuestion(_ text: String) -> Bool {
+        let words = [
+            "收入", "支出", "利润", "成本", "经营", "分析", "建议", "待收",
+            "欠款", "欠", "逾期", "哪家", "赚", "账上", "这个月", "上月", "昨天", "收了"
+        ]
+        guard words.contains(where: { text.contains($0) }) else { return false }
+
+        let hasAmount = VoiceEntryParser.firstAmount(in: text) != nil
+        let explicitQuestion = text.contains("？") || text.contains("?")
+        // 带了金额又不是问句：交给记账解析（「老周欠 500」「今天收 860」）
+        if hasAmount && !explicitQuestion { return false }
+
+        let questionWords = ["多少", "哪", "怎么", "为什么", "如何", "有没有", "是不是", "吗", "呢", "几"]
+        let asks = explicitQuestion || questionWords.contains(where: { text.contains($0) })
+        return asks
+            || text.contains("分析经营")
+            || text.contains("经营情况")
+            || text.contains("今天收入")
+            || text.contains("今天支出")
+            || text.contains("今天收款")
+    }
+
+    private func isSearchRequest(_ text: String) -> Bool {
+        let prefixes = ["查一下", "搜一下", "搜索", "帮我查", "帮我搜", "查查"]
+        if prefixes.contains(where: { text.hasPrefix($0) }) { return true }
+        return text.contains("搜一下")
+    }
+
+    private func searchPayload(_ text: String) -> String {
+        let prefixes = ["帮我查一下", "帮我查", "帮我搜一下", "帮我搜", "搜索", "搜一下", "查一下"]
+        for prefix in prefixes where text.hasPrefix(prefix) {
+            let rest = String(text.dropFirst(prefix.count))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !rest.isEmpty { return rest }
+        }
+        return text
+    }
+
+    private func rewritePayload(_ text: String) -> String {
+        let keywords = [
+            "翻译一下", "翻译成英文", "翻译成中文", "翻译", "译成英文", "译成中文",
+            "润色一下", "润色", "缩写一下", "缩写", "改写一下", "改写"
+        ]
+        for key in keywords where text.hasPrefix(key) {
+            let rest = String(text.dropFirst(key.count))
+                .trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "：:，,")))
+            if !rest.isEmpty { return rest }
+        }
+        return text
+    }
+
+    private func arm(_ option: AssistantModel.Mode) {
+        switch option {
+        case .weather:
+            // 天气不用打字：点一下就查（走「小工具 → 天气」同一份数据）
+            beginTurn("今天天气")
+            runAssistant(.weather, text: "")
+        case .search, .translate, .remind:
+            armedMode = option
+        }
+    }
+
+    private func runAssistant(_ mode: AssistantModel.Mode, text: String) {
+        assistant.select(mode)
+        switch mode {
+        case .weather:
+            assistant.text = ""
+        case .translate:
+            if text.contains("润色") {
+                assistant.rewrite = .polish
+            } else if text.contains("缩写") {
+                assistant.rewrite = .shorten
+            } else {
+                assistant.rewrite = .translate
+            }
+            assistant.text = rewritePayload(text)
+        case .search:
+            assistant.text = searchPayload(text)
+        case .remind:
+            assistant.text = text
+        }
+        assistant.run()
+    }
+
+    // MARK: - 三个快捷动作（复用现有链：BusinessDigest / BusinessAI / morningPlan / 账本统计）
+
+    /// 查一下今天收入：和晨报、今天页同一口径（已收的收款），本地统计不联网
+    private func runTodayIncome() {
+        beginTurn("查一下今天收入")
+
+        let calendar = Calendar.current
+        let today = allEntries.filter { calendar.isDateInToday($0.date) }
+        let settled = today.filter { !$0.isExpense && $0.isSettled }
+        let income = settled.reduce(0) { $0 + $1.amount }
+        let pending = today.filter { !$0.isExpense && !$0.isSettled }.reduce(0) { $0 + $1.amount }
+        let expense = today.filter(\.isExpense).reduce(0) { $0 + $1.amount }
+
+        var line = "今天收款 \(Money.text(income))"
+        if !settled.isEmpty { line += "（\(settled.count) 笔）" }
+        if pending > 0 { line += "，另有待收 \(Money.text(pending))" }
+        line += "；今天支出 \(Money.text(expense))。"
+
+        replyTitle = "今天收入"
+        replyText = line
+        replyNote = "本地按账本统计，不联网，没花 token。"
+    }
+
+    /// 整理今天待办：复用晨报拆解（morningPlan）生成待办确认卡，确认后才写
+    private func runTodayTodos(said: String) {
+        beginTurn(said)
+        let plan = morningPlan()
+        guard !plan.isEmpty else {
+            replyTitle = "今天待办"
+            replyText = "今天没有待办。"
+            replyNote = "本地读取现有待办，不新增、不修改。"
+            return
+        }
+        withAnimation(Motion.slide(reduceMotion)) { cards = plan }
+    }
+
+    /// 分析经营情况：复用 BusinessDigest 脱敏汇总 + BusinessAI.analyze（失败退回本地规则）
+    private func startBusinessAnalysis(said: String) {
+        beginTurn(said)
+        replyTitle = "经营分析"
+        replyBusy = true
+        Task { await performBusinessAnalysis() }
+    }
+
+    @MainActor
+    private func performBusinessAnalysis() async {
+        defer { replyBusy = false }
+        let digest = BusinessDigest.build(entries: allEntries)
+        let config = AISettingsSnapshot.load()
+        let insight: BusinessInsight
+
+        if config.ready {
+            switch await BusinessAI.analyze(digest: digest, config: config) {
+            case .ready(let value):
+                insight = value
+            case .failed(let reason):
+                insight = BusinessAI.localInsight(digest: digest, why: reason)
+            }
+        } else {
+            insight = BusinessAI.localInsight(digest: digest, why: config.missing ?? "没配 AI")
+        }
+
+        replyTitle = insight.source.title
+        replyText = insightText(insight)
+        replyNote = insight.source.note
+        Haptics.tap()
+    }
+
+    private func insightText(_ insight: BusinessInsight) -> String {
+        var lines: [String] = []
+        if !insight.yesterday.isEmpty { lines.append(insight.yesterday) }
+        lines.append(contentsOf: insight.anomalies)
+        lines.append(contentsOf: insight.debts)
+        if !insight.suggestion.isEmpty { lines.append("建议：" + insight.suggestion) }
+        return lines.joined(separator: "\n")
+    }
+
+    /// 问经营的问题：复用 BusinessAI.answer / localAnswer（只发近 30 天脱敏汇总）
+    private func askBusiness(_ question: String) {
+        replyTitle = "经营问答"
+        replyBusy = true
+        Task { await performBusinessAsk(question) }
+    }
+
+    @MainActor
+    private func performBusinessAsk(_ question: String) async {
+        defer { replyBusy = false }
+        let digest = BusinessDigest.build(entries: allEntries)
+        let config = AISettingsSnapshot.load()
+
+        if !config.ready {
+            replyTitle = "本地经营问答"
+            replyText = BusinessAI.localAnswer(question: question, digest: digest)
+            replyNote = "本地规则 · \(config.missing ?? "没配 AI")，没联网。"
+            Haptics.tap()
+            return
+        }
+
+        switch await BusinessAI.answer(question: question, digest: digest, config: config) {
+        case .success(let answer):
+            replyTitle = "经营问答"
+            replyText = answer
+            replyNote = "AI 回答 · \(config.model)。只发出去近 30 天脱敏汇总和这个问题。"
+            Haptics.success()
+        case .failure(let reason):
+            replyTitle = "本地经营问答"
+            replyText = BusinessAI.localAnswer(question: question, digest: digest)
+            replyNote = "本地规则 · AI 这次没用上：\(reason.message)"
+            Haptics.warning()
+        }
     }
 
     // MARK: 首次出现：从晨报拆出今日顺序
@@ -802,63 +1837,6 @@ struct AIView: View {
 
     private var invalidCardIDs: Set<UUID> {
         Set(cards.filter(invalidAmount).map(\.id))
-    }
-
-    // MARK: 确认卡
-
-    private func cardSection(_ card: Binding<AICard>) -> some View {
-        Section {
-            if card.wrappedValue.kind == .entry {
-                // 分段确认卡：金额 / 分类 / 客户 / 已付待收 / 备注，一段一块
-                entrySegments(card)
-                    .listRowInsets(EdgeInsets())
-            } else {
-                TextField("要做什么", text: card.note, axis: .vertical)
-                    .lineLimit(1...3)
-
-                if let reason = card.wrappedValue.planReason {
-                    Label(reason, systemImage: "arrow.up.arrow.down")
-                        .font(.caption)
-                        .foregroundStyle(Ink.secondary)
-                }
-            }
-
-            if card.wrappedValue.origin == .ai {
-                Label("AI 读出来的，逐项核对后再落账", systemImage: "sparkles")
-                    .font(.caption)
-                    .foregroundStyle(Ink.tertiary)
-            }
-
-            HStack {
-                Text(card.wrappedValue.kind == .entry ? "记成一笔账" : "记成待办")
-                    .font(.caption)
-                    .foregroundStyle(Ink.secondary)
-
-                Spacer(minLength: 8)
-
-                // 这一张卡自己就是一个「回复」：点一下当场读出来，再点停
-                SpeakButton(
-                    text: cardSpeech(card.wrappedValue),
-                    id: "ai-card-\(card.wrappedValue.id.uuidString)",
-                    title: "朗读这张卡"
-                )
-
-                Button("不要") {
-                    withAnimation(Motion.rows(reduceMotion)) {
-                        cards.removeAll { $0.id == card.wrappedValue.id }
-                    }
-                }
-                .font(.caption)
-                .foregroundStyle(Ink.secondary)
-            }
-
-            Text(cardFooter(card.wrappedValue))
-                .formNote()
-        } header: {
-            Text(card.wrappedValue.kind == .entry
-                 ? (invalidAmount(card.wrappedValue) ? "确认卡 · 账目 · 金额待补" : "确认卡 · 账目")
-                 : "确认卡 · 待办")
-        }
     }
 
     /// 一张确认卡说给人听的样子：类型 → 金额 → 分类 → 客户 → 已付/待收 → 备注。
@@ -1044,16 +2022,12 @@ struct AIView: View {
             .padding(.leading, 16)
     }
 
-    // MARK: 解析（规则优先，拿不准才问 AI）
+    // MARK: 解析（规则优先，拿不准才问 AI）——原链接回
 
-    private func parse() {
-        let text = trimmedInput
-        guard !text.isEmpty, !parsing, !editBusy else { return }
+    private func parseLedger(_ text: String) {
         parsedOnce = true
         clearedByUser = false
         copyNote = nil
-        // 只用于对话区顶部「你说的」气泡展示，不参与解析
-        lastAsked = text
 
         // 「刚才那笔改成 86」不是记新账，是改旧账
         if EditDetector.wantsEdit(text) {
@@ -1106,96 +2080,6 @@ struct AIView: View {
             editProposal = local
         }
         Haptics.tap()
-    }
-
-    /// 改前 → 改后 的确认卡
-    private func editSection(_ proposal: EditProposal) -> some View {
-        Section {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: "square.and.pencil")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Brand.color)
-                    .accessibilityHidden(true)
-                Text(proposal.headline)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.primary)
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("要改的一笔，" + proposal.headline)
-
-            ForEach(proposal.changed) { change in
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(change.label)
-                        .font(.subheadline)
-                        .foregroundStyle(Ink.secondary)
-                        .frame(width: 64, alignment: .leading)
-
-                    Text(change.before)
-                        .font(.subheadline)
-                        .foregroundStyle(Ink.tertiary)
-                        .strikethrough(true, color: Ink.tertiary)
-
-                    Image(systemName: "arrow.right")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(Ink.tertiary)
-                        .accessibilityHidden(true)
-
-                    Text(change.after)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-
-                    Spacer(minLength: 0)
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("\(change.label)，从 \(change.before) 改成 \(change.after)")
-            }
-
-            HStack(alignment: .top, spacing: 8) {
-                Image(systemName: proposal.origin.usesAI ? "sparkles" : "text.magnifyingglass")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(proposal.origin.usesAI ? Brand.color : Ink.secondary)
-                    .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(proposal.origin.title)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Ink.secondary)
-                    Text(proposal.reason)
-                        .formNote()
-                    if proposal.origin.usesAI {
-                        Text(proposal.origin.note)
-                            .formNote()
-                    }
-                }
-            }
-            .accessibilityElement(children: .combine)
-
-            Button {
-                applyEdit(proposal)
-            } label: {
-                Label("就改这一笔", systemImage: "checkmark")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .font(.subheadline.weight(.semibold))
-            .disabled(proposal.isNoop)
-
-            Button("不是这笔", role: .cancel) {
-                withAnimation(Motion.slide(reduceMotion)) { editProposal = nil }
-            }
-            .font(.subheadline)
-
-            Text("只有点了「就改这一笔」才会写进账本；改完底部有撤销，4 秒内能改回去。日期、客户、对账状态都不动。")
-                .formNote()
-
-            SpeakButton(
-                text: proposalSpeech(proposal),
-                id: "ai-edit",
-                title: "朗读这次改动",
-                style: .row
-            )
-        } header: {
-            Text("确认卡 · 改账")
-        }
     }
 
     /// 改账卡说给人听：要改哪一笔 + 每一项从什么改成什么
@@ -1263,9 +2147,17 @@ struct AIView: View {
                 return
             }
 
+            // 新一轮：清掉上一轮的回复展示（确认卡不静默丢弃）
+            editNote = nil
+            editProposal = nil
+            replyTitle = nil
+            replyText = nil
+            replyNote = nil
+            clearAssistantOutput()
+
             ocrText = tidy
             input = tidy
-            // 只用于对话区顶部「你说的」气泡展示，不参与解析
+            // 只用于对话区用户气泡展示，不参与解析
             lastAsked = tidy
             showFullOCR = false
             parsedOnce = true
@@ -1402,35 +2294,99 @@ struct AIView: View {
     }
 }
 
-/// 输入卡下面那排小胶囊（AI 入口 / 常用说法共用一个外形）
-private struct AISuggestionChip: View {
-    let icon: String?
-    let text: String
-    let tint: Color
-    let isSelected: Bool
+// MARK: - 设置入口（复用现有 AISettingsSection：服务商 / 地址 / Key / 模型 / 余额）
+
+private struct AISettingsSheet: View {
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        HStack(spacing: 5) {
-            if let icon {
-                Image(systemName: icon)
-                    .font(.system(size: 12, weight: .semibold))
-                    .accessibilityHidden(true)
+        NavigationStack {
+            List {
+                AISettingsSection()
             }
+            .listStyle(.insetGrouped)
+            .paperBackground()
+            .navigationTitle("AI 设置")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }
+                }
+            }
+        }
+    }
+}
 
-            Text(text)
-                .font(.footnote)
-                .lineLimit(1)
+// MARK: - 我的提醒（本地通知列表：复用 AssistantModel 的删除链）
+
+private struct AIRemindersSheet: View {
+    @Bindable var assistant: AssistantModel
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    if assistant.reminders.isEmpty {
+                        EmptyStateView(
+                            icon: "bell.slash",
+                            title: "还没有提醒",
+                            message: "说一句「明早 8 点提醒进货」，确认后到点响一声。"
+                        )
+                    } else {
+                        ForEach(assistant.reminders) { reminder in
+                            HStack(alignment: .center, spacing: 12) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(reminder.title)
+                                        .font(.subheadline)
+                                        .foregroundStyle(Color.primary)
+                                        .lineLimit(2)
+
+                                    Text(reminder.timeText + (reminder.isPast ? " · 已过" : ""))
+                                        .font(.caption)
+                                        .monospacedDigit()
+                                        .foregroundStyle(Ink.secondary)
+                                }
+
+                                Spacer(minLength: 8)
+
+                                Button {
+                                    withAnimation(Motion.rows(reduceMotion)) {
+                                        assistant.deleteReminder(reminder)
+                                    }
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .font(.system(size: 14, weight: .medium))
+                                        .foregroundStyle(Ink.secondary)
+                                        .frame(width: 36, height: 36)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("删除提醒：\(reminder.title)")
+                            }
+                        }
+                    }
+
+                    Text("提醒只存在这台手机上（本机设置 + 系统本地通知），不联服务器、不进账本备份；过点的会标「已过」，随手能删。")
+                        .font(.footnote)
+                        .foregroundStyle(Ink.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } header: {
+                    Text("我的提醒")
+                }
+            }
+            .listStyle(.insetGrouped)
+            .paperBackground()
+            .navigationTitle("我的提醒")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }
+                }
+            }
         }
-        .foregroundStyle(isSelected ? tint : Color.primary)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .frame(minHeight: 36)
-        .background(Color.primary.opacity(0.06), in: Capsule(style: .continuous))
-        .overlay {
-            Capsule(style: .continuous)
-                .strokeBorder(isSelected ? tint.opacity(0.55) : Paper.hairline, lineWidth: 0.75)
-        }
-        .contentShape(Capsule(style: .continuous))
+        .presentationDetents([.medium, .large])
     }
 }
 
