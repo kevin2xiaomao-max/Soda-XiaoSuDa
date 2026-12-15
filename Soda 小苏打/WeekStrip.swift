@@ -10,6 +10,8 @@ struct WeekStrip: View {
     var progress: ((Date) -> DayProgress?)? = nil
     /// 显示在条带上方的小标题（默认显示周区间）
     var caption: String? = nil
+    /// 每一天那一格的最小高度：今天页把周条降权时用 50，默认 58（待办页保持原样）
+    var dayHeight: CGFloat = 58
 
     /// 辅助功能字号里七格宽度不够同时放「周几 + 日号」，只留日号（周几在无障碍标签里）
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -145,7 +147,7 @@ struct WeekStrip: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .frame(minHeight: 58)
+            .frame(minHeight: dayHeight)
             .background {
                 if isSelected {
                     RoundedRectangle(cornerRadius: Radius.base, style: .continuous)
@@ -186,10 +188,11 @@ struct WeekStrip: View {
 /// 七根柱：本周每天的收入体量，选中日反色；带一条基线，避免看起来像漂浮的色块
 struct WeekBars: View {
     @Binding var selected: Date
+    /// 柱子最高多高：今天页降权时用 20，默认 30
+    var barHeight: CGFloat = 30
     var value: (Date) -> Double
 
     private let calendar = Calendar.current
-    private let barHeight: CGFloat = 30
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 

@@ -400,7 +400,8 @@ struct TodayView: View {
             }
 
         case .ready:
-            VStack(spacing: 10) {
+            // 第一焦点：收款主卡（数据、折角、隐藏开关、记收入/记支出全部原样）
+            VStack(spacing: TodayLayout.gap) {
                 TodayHeroCard(
                     income: dayIncome,
                     expense: dayExpense,
@@ -425,6 +426,20 @@ struct TodayView: View {
             }
             .modifier(DealIn(phase: deal, index: 0, tilt: -6, drift: CGSize(width: 4, height: 0), piled: true, reduceMotion: reduceMotion))
 
+            // 第二焦点：今日待办（整行一张普通卡片材质；直接勾掉 + 查看全部走原放大详情）
+            TodayAgendaCard(
+                agenda: agenda,
+                overdueCount: agendaOverdueCount,
+                title: isToday ? "今日待办" : "这天待办",
+                emptyLine: isToday ? "今天没有要做的事。" : "这天没有要做的事。",
+                zoomed: zoomCard == .agenda,
+                namespace: zoomNamespace,
+                onOpen: { openZoom(.agenda) },
+                onToggle: { toggle($0) }
+            )
+            .modifier(DealIn(phase: deal, index: 1, tilt: 4, drift: CGSize(width: 22, height: -54), piled: true, reduceMotion: reduceMotion))
+
+            // —— 首屏之后：其他经营内容（全部保留、入口不变） ——
             TodayReceivableBanner(
                 entries: receivables,
                 overdueCount: overdueCount,
@@ -434,7 +449,7 @@ struct TodayView: View {
                 reduceMotion: reduceMotion,
                 onOpen: openNudge
             )
-            .modifier(DealIn(phase: deal, index: 1, tilt: 5, drift: CGSize(width: 26, height: -62), piled: true, reduceMotion: reduceMotion))
+            .modifier(DealIn(phase: deal, index: 2, tilt: 5, drift: CGSize(width: 26, height: -110), piled: true, reduceMotion: reduceMotion))
 
             if let nudgeLog { nudgeActivity(nudgeLog) }
 
@@ -453,29 +468,20 @@ struct TodayView: View {
                     aiRequest = AIRequest(seed: morningLine)
                 }
 
-                TodayAgendaCard(
-                    agenda: agenda,
-                    overdueCount: agendaOverdueCount,
-                    zoomed: zoomCard == .agenda,
-                    namespace: zoomNamespace,
-                    onOpen: { openZoom(.agenda) }
-                )
+                detailCard
             }
-            .modifier(DealIn(phase: deal, index: 2, tilt: -4, drift: CGSize(width: -18, height: -192), piled: true, reduceMotion: reduceMotion))
+            .modifier(DealIn(phase: deal, index: 3, tilt: -4, drift: CGSize(width: -18, height: -192), piled: true, reduceMotion: reduceMotion))
 
             deliveryBlock
-                .modifier(DealIn(phase: deal, index: 3, tilt: 7, drift: CGSize(width: 22, height: -336), piled: true, reduceMotion: reduceMotion))
+                .modifier(DealIn(phase: deal, index: 4, tilt: 7, drift: CGSize(width: 22, height: -336), piled: true, reduceMotion: reduceMotion))
 
             if !urgentExpiring.isEmpty {
                 ExpiryTodayCard(items: urgentExpiring)
-                    .modifier(DealIn(phase: deal, index: 4, tilt: -5, drift: CGSize(width: -14, height: -420), piled: true, reduceMotion: reduceMotion))
+                    .modifier(DealIn(phase: deal, index: 5, tilt: -5, drift: CGSize(width: -14, height: -420), piled: true, reduceMotion: reduceMotion))
             }
 
             FestivalTodayCard()
-                .modifier(DealIn(phase: deal, index: 4, tilt: 4, drift: CGSize(width: 16, height: -470), piled: true, reduceMotion: reduceMotion))
-
-            detailCard
-                .modifier(DealIn(phase: deal, index: 4, tilt: 0, drift: .zero, piled: false, reduceMotion: reduceMotion))
+                .modifier(DealIn(phase: deal, index: 5, tilt: 4, drift: CGSize(width: 16, height: -470), piled: true, reduceMotion: reduceMotion))
         }
     }
 

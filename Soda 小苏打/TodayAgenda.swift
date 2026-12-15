@@ -33,37 +33,205 @@ struct TodayZoomRow<Content: View>: View {
     }
 }
 
-/// 「要做的事」小卡（点一下放大成详情）
+/// 「今日待办」主卡（V1 第二焦点）：整行一张普通卡片，直接列出最近 3 件可勾的待办；
+/// 抬头的查看按钮和底部「还有 N 件 · 查看全部」都打开原来的放大详情，
+/// 完成、查看、全部展开、长按删除的能力与原小卡/详情完全一致。
 struct TodayAgendaCard: View {
     let agenda: [TodoItem]
     let overdueCount: Int
+    /// 抬头标题：「今日待办」（今天）/「这天待办」（翻到别的日子）
+    let title: String
+    /// 没有待办时的那一句
+    let emptyLine: String
     /// 正在被放大成详情（原卡先隐掉，回来时再显）
     let zoomed: Bool
     let namespace: Namespace.ID
     let onOpen: () -> Void
+    let onToggle: (TodoItem) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var sentence: String {
-        guard let first = agenda.first else { return "今天没有要做的事。" }
-        return "最近：\(first.title)"
-    }
+    /// 卡里最多直接摆几件：其余去详情里看
+    private static let previewCount = 3
+
+    private var preview: [TodoItem] { Array(agenda.prefix(Self.previewCount)) }
+    private var restCount: Int { max(agenda.count - Self.previewCount, 0) }
 
     var body: some View {
-        BentoStatCard(
-            label: "要做的事",
-            value: agenda.isEmpty ? "没有" : "\(agenda.count) 件",
-            sentence: sentence,
-            icon: "checklist",
-            status: overdueCount > 0
-                ? StatusDescriptor(text: "逾期 \(overdueCount) 件", tone: .warning)
-                : nil,
-            expanded: zoomed
-        ) {
-            onOpen()
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            summary
+
+            if !agenda.isEmpty {
+                Rectangle()
+                    .fill(Paper.hairline)
+                    .frame(height: 0.5)
+                    .padding(.horizontal, TodayLayout.paddingH)
+
+                VStack(spacing: 0) {
+                    ForEach(Array(preview.enumerated()), id: \.element.id) { index, todo in
+                        TodayAgendaFocusRow(todo: todo) { onToggle(todo) }
+
+                        if index < preview.count - 1 {
+                            Rectangle()
+                                .fill(Paper.hairline.opacity(0.7))
+                                .frame(height: 0.5)
+                                .padding(.leading, TodayLayout.paddingH + 31)
+                                .padding(.trailing, TodayLayout.paddingH)
+                        }
+                    }
+                }
+
+                if restCount > 0 {
+                    Rectangle()
+                        .fill(Paper.hairline)
+                        .frame(height: 0.5)
+                        .padding(.horizontal, TodayLayout.paddingH)
+
+                    Button {
+                        Haptics.tap()
+                        onOpen()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text("还有 \(restCount) 件 · 查看全部")
+                            Image(systemName: "chevron.down")
+                                .font(.caption2.weight(.semibold))
+                            Spacer(minLength: 0)
+                        }
+                        .font(.subheadline)
+                        .foregroundStyle(Ink.secondary)
+                        .padding(.horizontal, TodayLayout.paddingH)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("还有 \(restCount) 件待办，查看全部")
+                }
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // 第二焦点：一张普通卡片材质（液态自动降毛玻璃，三材质走统一入口）
+        .glassCard(.light)
         .opacity(zoomed ? 0 : 1)
         .modifier(ZoomGrow(id: ZoomID.agenda, namespace: namespace, isSource: !zoomed, reduceMotion: reduceMotion))
+    }
+
+    private var header: some View {
+        HStack(alignment: .center, spacing: 6) {
+            Image(systemName: "checklist")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Ink.secondary)
+                .accessibilityHidden(true)
+
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Ink.tertiary)
+
+            Spacer(minLength: 6)
+
+            if overdueCount > 0 {
+                StatusPill(
+                    StatusDescriptor(text: "逾期 \(overdueCount) 件", tone: .warning),
+                    small: true
+                )
+            }
+
+            Button {
+                Haptics.tap()
+                onOpen()
+            } label: {
+                HStack(spacing: 3) {
+                    Text("查看全部")
+                        .font(.footnote.weight(.semibold))
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .bold))
+                }
+                .foregroundStyle(Color.primary)
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .background(Color.primary.opacity(0.07), in: Capsule(style: .continuous))
+                .overlay(Capsule(style: .continuous).strokeBorder(Paper.hairline, lineWidth: 0.75))
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.pressScale)
+            .accessibilityLabel("查看全部待办")
+            .accessibilityHint("打开今天待办的完整列表，可以逐件勾掉或长按删除")
+        }
+        .padding(.leading, TodayLayout.paddingH)
+        .padding(.trailing, TodayLayout.paddingH - 8)
+        .padding(.top, 6)
+    }
+
+    private var summary: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(agenda.isEmpty ? "没有" : "\(agenda.count) 件")
+                .font(.title2.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+                .accessibilityLabel(agenda.isEmpty ? "没有待办" : "\(agenda.count) 件待办")
+
+            Spacer(minLength: 8)
+
+            if agenda.isEmpty {
+                Text(emptyLine)
+                    .font(.footnote)
+                    .foregroundStyle(Ink.secondary)
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("点一下勾掉")
+                    .font(.caption)
+                    .foregroundStyle(Ink.tertiary)
+            }
+        }
+        .padding(.horizontal, TodayLayout.paddingH)
+        .padding(.bottom, agenda.isEmpty ? TodayLayout.paddingV : 10)
+    }
+}
+
+/// 今日待办卡里的一行：点一下勾掉（和待办页同一颗 CheckCircle、同一套完成动效）。
+private struct TodayAgendaFocusRow: View {
+    let todo: TodoItem
+    let onToggle: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button(action: onToggle) {
+            HStack(alignment: .top, spacing: 10) {
+                CheckCircle(isDone: todo.isDone, tone: todo.checkTone, size: 21)
+                    .padding(.top, 1)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(todo.title)
+                        .font(.body)
+                        .foregroundStyle(todo.isDone ? Ink.secondary : Color.primary)
+                        .strikethrough(todo.isDone, color: Ink.secondary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+
+                    if let due = todo.dueDate {
+                        Text(due.dayTitle + due.timeSuffix)
+                            .font(.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(Ink.secondary)
+                    }
+                }
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, TodayLayout.paddingH)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .opacity(todo.isDone ? 0.5 : 1)
+            .animation(Motion.snappy(reduceMotion), value: todo.isDone)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressScale)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(todo.isDone ? "已完成" : "未完成")
+        .accessibilityHint("双击勾掉")
     }
 }
 

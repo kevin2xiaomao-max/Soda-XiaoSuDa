@@ -1,11 +1,25 @@
 import SwiftUI
 
+// MARK: - Today 纵向节奏（V1 统一）
+
+/// 今天页统一的页面内距、卡片内距和卡间距：首屏两个焦点与下沉卡片共用一套数值。
+enum TodayLayout {
+    /// 卡片与卡片之间（= 全 App 统一的 Radius.gap 12）
+    static let gap: CGFloat = Radius.gap
+    /// 卡片左右内距
+    static let paddingH: CGFloat = 16
+    /// 单块卡片的上下内距
+    static let paddingV: CGFloat = 14
+}
+
 // MARK: - 今天页上半截
 //
 // 从 TodayView 拆出来：周条卡、日期那一行、收款大卡、晨报小卡。
 // 版式、留白、折角手势、无障碍动作全部原样，只把「读哪份数据」换成参数。
 
-/// 周条卡（七格周条 + 七根收入柱），一整张轻玻璃
+/// 周条卡（七格周条 + 七根收入柱）。
+/// V1：保留全部功能（换周 / 选日 / 收款柱），但不再套玻璃卡，直接落在页面底上，
+/// 柱子高度和格高各收一档——把首屏的视觉重量让给收款主卡和今日待办。
 struct TodayWeekCard: View {
     @Binding var selected: Date
     let isMarked: (Date) -> Bool
@@ -13,13 +27,10 @@ struct TodayWeekCard: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            WeekStrip(selected: $selected, isMarked: isMarked)
-            WeekBars(selected: $selected) { income($0) }
+            WeekStrip(selected: $selected, isMarked: isMarked, dayHeight: 50)
+            WeekBars(selected: $selected, barHeight: 20) { income($0) }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
         .frame(maxWidth: .infinity)
-        .glassCard(.light)
     }
 }
 
@@ -29,10 +40,9 @@ struct TodayDayCaption: View {
 
     var body: some View {
         Text(date.fullDayText)
-            .font(.footnote.weight(.medium))
+            .font(.caption.weight(.medium))
             .foregroundStyle(Ink.secondary)
-            .padding(.horizontal, 4)
-            .padding(.top, 2)
+            .padding(.horizontal, 2)
             .accessibilityAddTraits(.isHeader)
     }
 }
