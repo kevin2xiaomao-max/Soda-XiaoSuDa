@@ -51,6 +51,10 @@ enum SidebarSheet: String, Identifiable, Hashable {
     case reading
     /// 全局搜索：不在侧边栏的条目里，只从底部那颗搜索胶囊打开
     case search
+    /// AI 助手（A-1）：从侧边栏「AI 助手」行打开的 AI 中心页。
+    /// 和底栏「＋」→「问 Soda 小苏打」是同一个目标页（`AIView(mode: .assistant, seed: nil)`），
+    /// 只是从侧边栏进来时按侧边栏的页（整屏盖上来）呈现。
+    case ai
 
     var id: String { rawValue }
 }
@@ -170,7 +174,9 @@ enum SidebarGroup: String, CaseIterable, Identifiable {
 /// 侧边栏能点开的几项。原来的「外观 / 强调色 / 字号」三行点了没反应，已经删掉：
 /// 只留真的能打开的东西。
 enum SidebarEntry: String, CaseIterable, Identifiable {
-    /// 「常用」第一行：工作台（一页便当格）
+    /// 「常用」第一行：AI 助手（A-1，AI 中心页，与加号菜单「问 Soda 小苏打」同一目标页）
+    case ai
+    /// 工作台（一页便当格）
     case workbench
     /// 阅读
     case reading
@@ -182,6 +188,7 @@ enum SidebarEntry: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .ai: "AI 助手"
         case .workbench: "工作台"
         case .reading: "阅读"
         case .guide: "功能介绍"
@@ -195,6 +202,7 @@ enum SidebarEntry: String, CaseIterable, Identifiable {
 
     var icon: String {
         switch self {
+        case .ai: "sparkles"
         case .workbench: "rectangle.3.group"
         case .reading: "book"
         case .guide: "book.closed"
@@ -209,6 +217,7 @@ enum SidebarEntry: String, CaseIterable, Identifiable {
     /// 晨报播报没有对应的页：它的动作在 SidebarView 里（读还是停），所以这里是 nil
     var sheet: SidebarSheet? {
         switch self {
+        case .ai: .ai
         case .workbench: .workbench
         case .reading: .reading
         case .guide: .guide
@@ -222,7 +231,7 @@ enum SidebarEntry: String, CaseIterable, Identifiable {
 
     var group: SidebarGroup {
         switch self {
-        case .workbench, .reading, .guide, .memos, .customers, .deliveries, .tools, .brief: .common
+        case .ai, .workbench, .reading, .guide, .memos, .customers, .deliveries, .tools, .brief: .common
         }
     }
 }
@@ -851,6 +860,9 @@ struct SidebarSheetHost: View {
             ReadingView()
         case .search:
             GlobalSearchView()
+        case .ai:
+            // 与底栏「＋」→「问 Soda 小苏打」同一个目标页、同一个参数；不改 AIView 内部
+            AIView(mode: .assistant, seed: nil)
         }
     }
 }
@@ -881,6 +893,9 @@ struct SidebarPageHost: View {
             ReadingView(asPage: true)
         case .search:
             GlobalSearchView(asPage: true)
+        case .ai:
+            // A-1：侧边栏「AI 助手」→ AI 中心（与加号菜单「问 Soda 小苏打」同一页：AIView 日常助手）
+            AIView(mode: .assistant, seed: nil)
         default:
             SidebarSheetHost(item: item)
         }
