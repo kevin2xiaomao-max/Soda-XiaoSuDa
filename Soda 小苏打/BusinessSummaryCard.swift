@@ -1,49 +1,31 @@
 import SwiftUI
 
-// MARK: - 经营页：本月收入大卡
+// MARK: - 经营页 V2：首屏总览卡（收入 / 支出 / 结余）
 //
-// 从 BusinessView 拆出来（第 34 轮）。展开整屏「收入趋势」的那一下仍由 BusinessView 管，
-// 这里只画卡、把手势交出去。
+// 四层布局的第一层：上面是月份切换（`BusinessMonthCard`，去玻璃），下面就是这一张卡。
+// 一张卡讲清这个月：收入（大数字）+ 支出 + 结余；其余三层的入口全部下沉到后面三层。
+//
+// 口径一个字没动：收入 / 支出 / 结余 全部直接读 `Business.Summary`
+// （income = 已收收入；expense = 成本 + 经营；net = income − expense）。
+// 金额隐藏仍沿用已有的 `PrivacyAmountText`（同一个全局开关），没改 `Privacy.swift`。
 
-/// 本月收入：收入是这页最大的数字，支出是下面一行；整张卡点一下展开趋势。
+/// 本月总览卡：收入、支出、结余——首屏唯一焦点（`.glassCard(.strong)` = 重点卡片）。
 struct BusinessSummaryCard: View {
+    /// 已收收入（Business.Summary.income）
     let income: Double
+    /// 全部支出（Business.Summary.expense = 成本 + 经营）
     let expense: Double
+    /// 结余 = 收入 − 支出（Business.Summary.net）
+    let net: Double
     /// 这个月多少笔（只进副文，不影响金额）
     let count: Int
-    let onOpen: () -> Void
 
     var body: some View {
-        Button {
-            onOpen()
-        } label: {
-            card
-        }
-        .buttonStyle(.pressScale)
-        .accessibilityHint("展开收入趋势，按月看柱子")
-        .accessibilityAddTraits(.isButton)
-    }
-
-    /// 一张卡只讲一件事：这张就是本月收支。
-    private var card: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: BusinessLayout.gap) {
             VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("本月收入")
-                        .font(.subheadline)
-                        .foregroundStyle(Ink.secondary)
-
-                    Spacer(minLength: 4)
-
-                    // 能点开就说一句：不然只有卡片自己知道
-                    HStack(spacing: 3) {
-                        Text("看趋势")
-                            .font(.caption.weight(.medium))
-                        Image(systemName: "chevron.right")
-                            .font(.caption2.weight(.semibold))
-                    }
-                    .foregroundStyle(Ink.tertiary)
-                }
+                Text("收入")
+                    .font(.subheadline)
+                    .foregroundStyle(Ink.secondary)
 
                 PrivacyAmountText(value: income, font: .largeTitle.weight(.semibold))
 
@@ -58,24 +40,43 @@ struct BusinessSummaryCard: View {
                 .fill(Paper.hairline)
                 .frame(height: 0.5)
 
-            HStack(alignment: .firstTextBaseline) {
-                Text("支出")
-                    .font(.subheadline)
-                    .foregroundStyle(Ink.secondary)
-                Spacer(minLength: 8)
-                // 和今天页同一份藏金额开关：藏起来时这里也跟着变 ••••
-                PrivacyAmountText(
-                    value: expense,
-                    isExpense: true,
-                    font: .subheadline,
-                    weight: .medium,
-                    muted: true
-                )
+            VStack(alignment: .leading, spacing: 10) {
+                row("支出") {
+                    PrivacyAmountText(
+                        value: expense,
+                        isExpense: true,
+                        font: .subheadline,
+                        weight: .medium,
+                        muted: true
+                    )
+                }
+
+                row("结余") {
+                    PrivacyAmountText(value: net, font: .title3.weight(.semibold))
+                }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(.horizontal, BusinessLayout.paddingH)
+        .padding(.vertical, BusinessLayout.paddingV)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassCard(.strong)
+        .accessibilityElement(children: .contain)
+    }
+
+    /// 一行「标签 + 金额」：合并着读，VoiceOver 念成「支出 −¥332.34」
+    private func row<Content: View>(
+        _ label: String,
+        @ViewBuilder value: () -> Content
+    ) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(label)
+                .font(.subheadline)
+                .foregroundStyle(Ink.secondary)
+
+            Spacer(minLength: 8)
+
+            value()
+        }
+        .accessibilityElement(children: .combine)
     }
 }

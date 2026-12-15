@@ -1,15 +1,21 @@
 import SwiftUI
 import SwiftData
 
-/// 经营：收支、毛利（口径 B）、预算、对账、周期记账、客户入口
+/// 经营：V2 四层布局
 ///
-/// 排法是便当格（和今天页同一套）：一张卡一件事，两列并排的小卡只放一个数字 + 一句话，
-/// 点开的小卡在下面长出一张整行明细卡。间距 12、圆角 20，边缘和整页 16 的内距对齐。
+/// 1 首屏经营总览：月份切换（去玻璃的一行）+ 一张收入 / 支出 / 结余总览卡（首屏唯一焦点）
+/// 2 核心功能：收入趋势（近6月/近12月）、连续记账热力图（近16周）、AI 经营分析（看这 30 天的账）
+///   —— 三件各自独立入口，不合并、不删
+/// 3 经营管理：毛利分析、月度预算、经营结果、现金流预测（+ 近 7 天洞察卡）
+/// 4 账务管理：周期记账、收款对账、本月明细、客户簿
 ///
-/// 第 34 轮只做了拆分（版式和功能没动）：每张卡搬进自己的文件
-/// （`BusinessMonthCard` / `BusinessSummaryCard` / `BusinessProfitCard` / `BusinessBudgetCard` /
-/// `BusinessRecurringCard` / `BusinessReconciliationCard` / `BusinessDetailCard` / `BusinessInfoCards`），
+/// 第 34 轮只做了拆分（每张卡搬进自己的文件：`BusinessMonthCard` / `BusinessSummaryCard` /
+/// `BusinessProfitCard` / `BusinessBudgetCard` / `BusinessRecurringCard` /
+/// `BusinessReconciliationCard` / `BusinessDetailCard` / `BusinessInfoCards`），
 /// 这里只留状态、数据口径、动作和编排。
+///
+/// V2 只重排「编排 + 表面」：数据查询、收支 / 毛利 / 净额口径、保存逻辑（SaveHelper / SwiftData）、
+/// AI 近 30 天分析与脱敏、收入趋势与热力图统计逻辑，一个字都没动。
 struct BusinessView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -39,7 +45,7 @@ struct BusinessView: View {
     /// AI 经营分析的整页
     @State private var showingInsight = false
 
-    /// 收入大卡 ⇄ 收入趋势整屏：同一张卡长出去 / 缩回来
+    /// 收入趋势入口卡 ⇄ 收入趋势整屏：同一张卡长出去 / 缩回来
     @Namespace private var trendNS
     @State private var trendOpen = false
     /// 展开、收回的一次性动画期间不再接第二次（连点不排队）
@@ -164,65 +170,21 @@ struct BusinessView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: Radius.gap) {
+                LazyVStack(alignment: .leading, spacing: BusinessLayout.gap) {
                     if isBlank {
-                        // 一笔账、一条规则、一份预算都没有：先给一张空状态卡，不摆一排 0.00。
+                        // 一笔账、一条规则、一份预算都没有：首屏先给一张空状态卡，不摆一排 0.00。
                         // 预算和周期规则全 App 只有这两处入口，空状态下也得留着。
-                        blankBlock.stagedEntrance(0, appeared: appeared)
-
-                        BentoRow {
-                            budgetCard
-                            recurringCard
-                        }
-                        .stagedEntrance(1, appeared: appeared)
-
-                        if openCard == .recurring {
-                            recurringPanel.stagedEntrance(2, appeared: appeared)
-                        }
+                        blankContent
                     } else {
                         // 卡片入场：每张比上一张晚 50ms 从下面 14pt 滑上来。
                         // 减弱动效时整页一次淡入，不错峰、不位移。
-                        monthBlock.stagedEntrance(0, appeared: appeared)
-                        incomeSlot
-                        // 洞察卡：整卡深墨绿（本页唯一铺一块绿的地方），7 天柱 + 预算 + 环比
-                        BusinessInsightHero(
-                            entries: entries,
-                            monthAnchor: monthAnchor,
-                            budget: budget,
-                            monthExpense: summary.expense
-                        )
-                        .stagedEntrance(2, appeared: appeared)
-                        HabitCard(marks: HabitMarks.build(entries: entries))
-                            .stagedEntrance(3, appeared: appeared)
-                        // 「AI 经营分析」入口紧跟在洞察卡下：都是「看这段日子的账」，
-                        // 入口贴着那一堆数字，不用滑到页底才找得到
-                        insightBlock.stagedEntrance(4, appeared: appeared)
-                        BentoRow {
-                            profitCard
-                            budgetCard
-                        }
-                        .stagedEntrance(5, appeared: appeared)
-                        if openCard == .profit {
-                            scopePanel.stagedEntrance(6, appeared: appeared)
-                        }
-                        resultBlock.stagedEntrance(7, appeared: appeared)
-                        forecastBlock.stagedEntrance(8, appeared: appeared)
-                        BentoRow {
-                            recurringCard
-                            reconciliationCard
-                        }
-                        .stagedEntrance(9, appeared: appeared)
-                        if openCard == .recurring {
-                            recurringPanel.stagedEntrance(10, appeared: appeared)
-                        }
-                        if openCard == .reconciliation {
-                            reconciliationPanel.stagedEntrance(10, appeared: appeared)
-                        }
-                        detailBlock.stagedEntrance(11, appeared: appeared)
+                        overviewBlock
+                        coreBlock
+                        manageBlock
+                        ledgerBlock
                     }
-                    customerBlock.stagedEntrance(12, appeared: appeared)
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, BusinessLayout.paddingH)
                 .padding(.top, 4)
                 .padding(.bottom, 32)
             }
@@ -289,7 +251,106 @@ struct BusinessView: View {
         }
     }
 
+    // MARK: 第一层：首屏经营总览
+
+    /// 月份切换 + 一张收入 / 支出 / 结余总览卡：首屏只在这里放数字。
+    @ViewBuilder
+    private var overviewBlock: some View {
+        monthBlock.stagedEntrance(0, appeared: appeared)
+
+        BusinessSummaryCard(
+            income: summary.income,
+            expense: summary.expense,
+            net: summary.net,
+            count: monthEntries.count
+        )
+        .stagedEntrance(1, appeared: appeared)
+    }
+
+    // MARK: 第二层：核心功能（三件各自独立入口）
+
+    @ViewBuilder
+    private var coreBlock: some View {
+        BusinessSectionHeader(title: "核心功能", note: "趋势 · 热力图 · AI 分析")
+            .stagedEntrance(2, appeared: appeared)
+
+        trendSlot
+
+        // 连续记账热力图：16 周 × 7 天，统计与画法原样（HabitCard 未改）
+        HabitCard(marks: HabitMarks.build(entries: entries))
+            .stagedEntrance(4, appeared: appeared)
+
+        // AI 经营分析：看这 30 天的账（入口卡与整页未改）
+        insightBlock.stagedEntrance(5, appeared: appeared)
+    }
+
+    // MARK: 第三层：经营管理（毛利 / 预算 / 结果 / 现金流）
+
+    @ViewBuilder
+    private var manageBlock: some View {
+        BusinessSectionHeader(title: "经营管理", note: "毛利 · 预算 · 结果 · 现金")
+            .stagedEntrance(6, appeared: appeared)
+
+        BentoRow {
+            profitCard
+            budgetCard
+        }
+        .stagedEntrance(7, appeared: appeared)
+
+        if openCard == .profit {
+            scopePanel.stagedEntrance(8, appeared: appeared)
+        }
+
+        resultBlock.stagedEntrance(9, appeared: appeared)
+        forecastBlock.stagedEntrance(10, appeared: appeared)
+        // 近 7 天洞察卡（整卡深墨绿）：原先在首屏，V2 下沉到本层，内容与口径未动
+        heroBlock.stagedEntrance(11, appeared: appeared)
+    }
+
+    // MARK: 第四层：账务管理（周期 / 对账 / 明细 / 客户簿）
+
+    @ViewBuilder
+    private var ledgerBlock: some View {
+        BusinessSectionHeader(title: "账务管理", note: "周期 · 对账 · 明细 · 客户")
+            .stagedEntrance(12, appeared: appeared)
+
+        BentoRow {
+            recurringCard
+            reconciliationCard
+        }
+        .stagedEntrance(13, appeared: appeared)
+
+        if openCard == .recurring {
+            recurringPanel.stagedEntrance(14, appeared: appeared)
+        }
+        if openCard == .reconciliation {
+            reconciliationPanel.stagedEntrance(14, appeared: appeared)
+        }
+
+        detailBlock.stagedEntrance(15, appeared: appeared)
+        customerBlock.stagedEntrance(16, appeared: appeared)
+    }
+
     // MARK: 空状态
+
+    @ViewBuilder
+    private var blankContent: some View {
+        // 月份切换照给（第一层）；总览卡换成空状态卡；预算 / 周期规则 / 客户簿一个都不少
+        monthBlock.stagedEntrance(0, appeared: appeared)
+        blankBlock.stagedEntrance(1, appeared: appeared)
+
+        BentoRow {
+            budgetCard
+            recurringCard
+        }
+        .stagedEntrance(2, appeared: appeared)
+
+        if openCard == .recurring {
+            recurringPanel.stagedEntrance(3, appeared: appeared)
+        }
+
+        customerBlock.stagedEntrance(4, appeared: appeared)
+    }
 
     private var blankBlock: some View {
         BusinessBlankCard { draft = EntryDraft(date: .now) }
@@ -310,19 +371,16 @@ struct BusinessView: View {
         )
     }
 
-    /// 收入大卡：点一下展开整屏「收入趋势」。
-    /// 展开时原卡就从页面里拿掉（否则同一 id 会有两个源，几何动画会抽在半路），
+    /// 收入趋势入口（整行卡）：点一下展开整屏「收入趋势」。
+    /// 展开时这张卡就从页面里拿掉（否则同一 id 会有两个源，几何动画会抽在半路），
     /// 整张详情接管它——从卡片那一个 frame 长成整屏，收回时缩回卡片。
     @ViewBuilder
-    private var incomeSlot: some View {
+    private var trendSlot: some View {
         if !trendOpen {
-            BusinessSummaryCard(
-                income: summary.income,
-                expense: summary.expense,
-                count: monthEntries.count,
-                onOpen: openTrend
-            )
-            .stagedEntrance(1, appeared: appeared)
+            BusinessTrendEntryCard {
+                openTrend()
+            }
+            .stagedEntrance(3, appeared: appeared)
             .matchedGeometryEffect(id: TrendMath.morphID, in: trendNS)
         }
     }
@@ -374,6 +432,16 @@ struct BusinessView: View {
     /// 现金流预测：本地算 30/60/90 天，AI 附一句
     private var forecastBlock: some View {
         BusinessForecastCard(entries: entries, rules: rules)
+    }
+
+    /// 近 7 天洞察卡（整卡深墨绿）
+    private var heroBlock: some View {
+        BusinessInsightHero(
+            entries: entries,
+            monthAnchor: monthAnchor,
+            budget: budget,
+            monthExpense: summary.expense
+        )
     }
 
     private var recurringCard: some View {
