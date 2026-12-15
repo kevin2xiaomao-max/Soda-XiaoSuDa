@@ -1,6 +1,21 @@
 import SwiftUI
 import SwiftData
 
+// MARK: - B-1：外观页当前实际明暗
+
+/// 外观二级页所在的整屏弹窗 trait 在切换外观后不会立刻同步（背景立即变了、
+/// 卡片与文字仍停在旧 trait）。这里直接按已选外观解析当前该用的明暗；
+/// 「跟随系统」读屏幕的系统外观，不读可能滞后的环境值。
+@MainActor
+private func resolvedThemeScheme(_ appearance: ThemeAppearance) -> ColorScheme {
+    switch appearance {
+    case .light: return .light
+    case .dark: return .dark
+    case .system:
+        return UIScreen.main.traitCollection.userInterfaceStyle == .dark ? .dark : .light
+    }
+}
+
 // MARK: - 设置（原生分组列表）
 
 /// 设置首页能推开的二级页：AI 服务 / 隐私显示 / 周期提醒 / 声音与触感 / 外观。
@@ -85,7 +100,10 @@ struct ProfileView: View {
         NavigationStack {
             home
                 .navigationDestination(for: SettingsPage.self) { page in
-                    SettingsDetailShell(title: page.title) {
+                    SettingsDetailShell(
+                        title: page.title,
+                        followsThemeAppearance: page == .appearance
+                    ) {
                         detailPage(page)
                     }
                 }
@@ -714,7 +732,6 @@ private struct SoundHapticsPage: View {
 /// 材质只做卡级小样张预览（不做整屏预览）；切换立刻生效、冷启动保持。
 /// 旧壁纸入口本批保留在同页下方，T1 再摘。
 private struct AppearanceSettingsPage: View {
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     @State private var theme = ThemeSettingsStore.shared
@@ -723,15 +740,25 @@ private struct AppearanceSettingsPage: View {
         theme.material.resolved(role: .keyCard, reduceTransparency: reduceTransparency)
     }
 
+    /// B-1：这一页直接按已选外观解析明暗，不读弹窗滞后的环境 trait
+    private var scheme: ColorScheme { resolvedThemeScheme(theme.appearance) }
+    private var palette: ThemePalette { .of(scheme) }
+    /// 选中态 / 图标用的强调色（跟自定义强调色，按当前明暗取对应那一档）
+    private var accent: Color {
+        let pair = ThemeAccent.shared.hexes
+        return Color(rgb: scheme == .dark ? pair.dark : pair.light)
+    }
+
     var body: some View {
         List {
             Section {
                 ForEach(ThemeAppearance.allCases) { option in
                     appearanceRow(option)
                 }
-                SettingsHint("跟随系统时随手机的外观设置切换；选浅色或深色就固定这一档。切换立刻生效，重启后保持。")
+                hint("跟随系统时随手机的外观设置切换；选浅色或深色就固定这一档。切换立刻生效，重启后保持。")
             } header: {
                 Text("外观")
+                    .foregroundStyle(palette.textSecondary)
             }
 
             Section {
@@ -739,12 +766,25 @@ private struct AppearanceSettingsPage: View {
                 ForEach(ThemeMaterial.allCases) { option in
                     materialRow(option)
                 }
-                SettingsHint(materialHint)
+                hint(materialHint)
             } header: {
                 Text("材质")
+                    .foregroundStyle(palette.textSecondary)
             }
         }
         .settingsListChrome()
+        .environment(\.colorScheme, scheme)
+    }
+
+    /// B-1：脚注用当前已解析的次文字色与行底，不跟滞后 trait
+    private func hint(_ text: String) -> some View {
+        Text(text)
+            .font(.footnote)
+            .foregroundStyle(palette.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .listRowBackground(palette.surface)
+            .listRowSeparator(.hidden)
     }
 
     // MARK: 外观三选
@@ -760,7 +800,7 @@ private struct AppearanceSettingsPage: View {
             HStack(spacing: 12) {
                 Image(systemName: option.icon)
                     .font(.system(size: 16))
-                    .foregroundStyle(isOn ? Brand.color : Ink.tertiary)
+                    .foregroundStyle(isOn ? accent : palette.textSecondary)
                     .frame(width: 24)
                     .environment(\.locale, Locale(identifier: "en_US"))
                     .accessibilityHidden(true)
@@ -768,11 +808,11 @@ private struct AppearanceSettingsPage: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(option.title)
                         .font(.subheadline.weight(isOn ? .semibold : .regular))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(palette.textPrimary)
 
                     Text(option.caption)
                         .font(.caption)
-                        .foregroundStyle(Ink.secondary)
+                        .foregroundStyle(palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
@@ -781,7 +821,7 @@ private struct AppearanceSettingsPage: View {
                 if isOn {
                     Image(systemName: "checkmark")
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Brand.color)
+                        .foregroundStyle(accent)
                         .accessibilityHidden(true)
                 }
             }
@@ -789,7 +829,8 @@ private struct AppearanceSettingsPage: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .settingsRow()
+        .listRowBackground(palette.surface)
+        .listRowSeparatorTint(palette.separator)
         .accessibilityLabel("\(option.title)，\(option.caption)")
         .accessibilityAddTraits(isOn ? [.isSelected] : [])
     }
@@ -798,8 +839,9 @@ private struct AppearanceSettingsPage: View {
 
     /// 卡级小样张：小块品牌色底上放一张卡，按当前材质解析结果渲染（不做整屏预览）
     private var materialSample: some View {
-        let palette = ThemePalette.of(colorScheme)
+        let palette = self.palette
         let res = resolution
+        let scheme = self.scheme
 
         return VStack(alignment: .leading, spacing: 10) {
             ZStack {
@@ -807,12 +849,14 @@ private struct AppearanceSettingsPage: View {
                     .fill(palette.background)
 
                 Circle()
-                    .fill(ThemeSemantic.brand.opacity(colorScheme == .dark ? 0.38 : 0.22))
+                    .fill((scheme == .dark ? ThemeSemantic.brandDark : ThemeSemantic.brandLight)
+                        .opacity(scheme == .dark ? 0.38 : 0.22))
                     .frame(width: 120, height: 120)
                     .offset(x: -70, y: -26)
 
                 Circle()
-                    .fill(ThemeSemantic.warning.opacity(colorScheme == .dark ? 0.22 : 0.14))
+                    .fill((scheme == .dark ? ThemeSemantic.warningDark : ThemeSemantic.warningLight)
+                        .opacity(scheme == .dark ? 0.22 : 0.14))
                     .frame(width: 92, height: 92)
                     .offset(x: 82, y: 30)
 
@@ -823,7 +867,7 @@ private struct AppearanceSettingsPage: View {
                     Text(Privacy.money(1280))
                         .font(.system(.title3, design: .rounded).weight(.semibold))
                         .monospacedDigit()
-                        .foregroundStyle(ThemeSemantic.amount)
+                        .foregroundStyle(scheme == .dark ? ThemeSemantic.amountDark : ThemeSemantic.amountLight)
                     Text("已收 3 笔")
                         .font(.caption2)
                         .foregroundStyle(palette.textSecondary)
@@ -848,10 +892,10 @@ private struct AppearanceSettingsPage: View {
 
             Text("当前样张：\(res.effective.title) · \(res.reason.note)")
                 .font(.caption)
-                .foregroundStyle(Ink.secondary)
+                .foregroundStyle(palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .listRowBackground(Paper.card)
+        .listRowBackground(palette.surface)
         .listRowSeparator(.hidden)
     }
 
@@ -864,16 +908,16 @@ private struct AppearanceSettingsPage: View {
             theme.setMaterial(option)
         } label: {
             HStack(spacing: 12) {
-                ThemeMaterialSwatch(material: option)
+                ThemeMaterialSwatch(material: option, scheme: scheme)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(option.title)
                         .font(.subheadline.weight(isOn ? .semibold : .regular))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(palette.textPrimary)
 
                     Text(option.caption)
                         .font(.caption)
-                        .foregroundStyle(Ink.secondary)
+                        .foregroundStyle(palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
@@ -882,7 +926,7 @@ private struct AppearanceSettingsPage: View {
                 if isOn {
                     Image(systemName: "checkmark")
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Brand.color)
+                        .foregroundStyle(accent)
                         .accessibilityHidden(true)
                 }
             }
@@ -890,7 +934,8 @@ private struct AppearanceSettingsPage: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .settingsRow()
+        .listRowBackground(palette.surface)
+        .listRowSeparatorTint(palette.separator)
         .accessibilityLabel("\(option.title)，\(option.caption)")
         .accessibilityAddTraits(isOn ? [.isSelected] : [])
     }
@@ -906,8 +951,8 @@ private struct AppearanceSettingsPage: View {
 /// 每一档材质的小样张（56×40）：品牌色小底 + 一张按该档材质渲染的小卡
 private struct ThemeMaterialSwatch: View {
     let material: ThemeMaterial
-
-    @Environment(\.colorScheme) private var scheme
+    /// B-1：外观页直接传入按已选外观解析的明暗，不读滞后 trait
+    let scheme: ColorScheme
 
     var body: some View {
         let palette = ThemePalette.of(scheme)
@@ -917,12 +962,14 @@ private struct ThemeMaterialSwatch: View {
                 .fill(palette.background)
 
             Circle()
-                .fill(ThemeSemantic.brand.opacity(scheme == .dark ? 0.40 : 0.26))
+                .fill((scheme == .dark ? ThemeSemantic.brandDark : ThemeSemantic.brandLight)
+                    .opacity(scheme == .dark ? 0.40 : 0.26))
                 .frame(width: 34, height: 34)
                 .offset(x: -12, y: -10)
 
             Circle()
-                .fill(ThemeSemantic.warning.opacity(scheme == .dark ? 0.26 : 0.16))
+                .fill((scheme == .dark ? ThemeSemantic.warningDark : ThemeSemantic.warningLight)
+                    .opacity(scheme == .dark ? 0.26 : 0.16))
                 .frame(width: 28, height: 28)
                 .offset(x: 14, y: 12)
 
@@ -951,18 +998,38 @@ private struct ThemeMaterialSwatch: View {
 /// 不用系统导航栏：那层玻璃会在壁纸上叠一条白雾（跟其它页一致）。
 private struct SettingsDetailShell<Content: View>: View {
     let title: String
+    /// B-1：仅「外观」页传 true，让页眉 + 列表一起切到已解析外观
+    var followsThemeAppearance: Bool = false
     @ViewBuilder var content: () -> Content
 
     @Environment(\.dismiss) private var dismiss
+    @State private var theme = ThemeSettingsStore.shared
 
     var body: some View {
-        content()
+        if followsThemeAppearance {
+            chrome.environment(\.colorScheme, resolvedThemeScheme(theme.appearance))
+        } else {
+            chrome
+        }
+    }
+
+    private var chrome: some View {
+        let scheme = resolvedThemeScheme(theme.appearance)
+        let ink = followsThemeAppearance
+            ? ThemePalette.of(scheme).textPrimary
+            : Color(uiColor: .label)
+
+        return content()
             .pageChrome(title, enabled: true) {
                 Button {
                     Haptics.tap()
                     dismiss()
                 } label: {
-                    HeaderActionIcon(icon: "chevron.left")
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(ink)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.pressScale)
                 .accessibilityLabel("返回设置")

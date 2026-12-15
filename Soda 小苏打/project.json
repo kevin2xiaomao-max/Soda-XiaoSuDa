@@ -64,7 +64,8 @@
     "P4-4-DATA-REPORT.md",
     "P4-DELIVERY-REPORT.md",
     "P4-FINAL-SUPPLEMENT-REPORT.md",
-    "P4-CLOSE-TEST-REPORT.md"
+    "P4-CLOSE-TEST-REPORT.md",
+    "B1-FIX-REPORT.md"
   ],
   "build" : {
     "customFlags" : [
