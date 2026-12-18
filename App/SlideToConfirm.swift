@@ -30,7 +30,7 @@ struct SlideToConfirm: View {
                     .frame(width: min(geo.size.width, offset + knob + 8))
 
                 Text(submitted ? "正在恢复…" : title)
-                    .font(Font.footnote.weight(.semibold))
+                    .environment(\.font, Font.footnote.weight(.semibold))
                     .foregroundStyle(Ink.secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
