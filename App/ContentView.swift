@@ -82,7 +82,7 @@ struct ContentView: View {
     /// 周条、趋势图这些横滑区域就算贴着左边，手也不是从边缘起手的，不会误触
     private let edgeBand: CGFloat = 21
 
-    var body: some View {
+    private var rootStack: some View {
         ZStack {
             // T1：最底下一层就是全 App 统一的令牌页底（浅 #FFFFFF / 深 #0B0F0E）。
             // 所有页面自己都会铺满整屏，这一层是给安全区外那几帧的兜底。
@@ -111,6 +111,11 @@ struct ContentView: View {
                 .accessibilityHidden(drawerBlocking)
                 .zIndex(4)
         }
+    }
+
+    var body: some View {
+        rootStack
+
         .overlay { drawerOverlay }
         .environment(shell)
         .background {
