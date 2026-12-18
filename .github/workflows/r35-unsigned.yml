@@ -2,13 +2,12 @@ name: Soda R3.5 unsigned IPA
 on:
   push:
     branches: ['r35-full-source']
-    paths: ['.github/workflows/r35-unsigned.yml']
 permissions:
   contents: read
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -17,32 +16,61 @@ jobs:
         run: |
           export DEVELOPER_DIR=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer
           echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
-          xcodebuild -version
+          xcodebuild -version | tee xcode.txt
       - name: Generate project with widgets
         run: python3 Tools/make_project.py --bundle com.xiaozhu.Soda --widgets --build 3501
-      - name: Build unsigned iphoneos
+      - name: Build unsigned iphoneos Release
         run: |
           set -o pipefail
-          xcodebuild -project WithWidgets/Soda.xcodeproj -target Soda -configuration Release -sdk iphoneos SYMROOT="$PWD/out" OBJROOT="$PWD/obj" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build 2>&1 | tee build.log
-      - name: Verify widget entry and package IPA
+          xcodebuild -project WithWidgets/Soda.xcodeproj -target Soda -configuration Release -sdk iphoneos SYMROOT="$PWD/out" OBJROOT="$PWD/obj" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | tee build.log
+      - name: Verify and package IPA
         run: |
+          set -e
           app="$PWD/out/Release-iphoneos/Soda.app"
-          bin="$app/PlugIns/SodaWidgets.appex/SodaWidgets"
-          test -f "$bin"
-          xcrun nm "$bin" | grep -i NSExtensionMain | tee entry.txt
-          grep -q NSExtensionMain entry.txt
+          appex="$app/PlugIns/SodaWidgets.appex"
+          test -f "$app/Soda"; test -f "$appex/SodaWidgets"
+          file "$app/Soda" "$appex/SodaWidgets" | tee arch.txt
+          grep -q arm64 arch.txt
+          xcrun nm "$appex/SodaWidgets" | grep NSExtensionMain | tee entry.txt
           cp Config/Soda.png "$app/AppIcon.png"
+          cp Config/PrivacyInfo.xcprivacy "$app/PrivacyInfo.xcprivacy"
           /usr/libexec/PlistBuddy -c "Add :CFBundleIcons dict" -c "Add :CFBundleIcons:CFBundlePrimaryIcon dict" -c "Add :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconFiles array" -c "Add :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconFiles:0 string AppIcon" "$app/Info.plist" || true
+          plutil -p "$app/Info.plist" | tee app-plist.txt
+          plutil -p "$appex/Info.plist" | tee appex-plist.txt
+          grep -q '3.5.0' app-plist.txt; grep -q '3501' app-plist.txt
+          grep -q 'NSSupportsLiveActivities' app-plist.txt
+          grep -q 'com.apple.widgetkit-extension' appex-plist.txt
+          test ! -e "$app/embedded.mobileprovision"
           mkdir -p Payload dist
           cp -R "$app" Payload/
-          zip -qry dist/Soda-3.5.0-3501-Unsigned.ipa Payload
-          shasum -a 256 dist/Soda-3.5.0-3501-Unsigned.ipa | tee dist/SHA256.txt
-          ls -l dist
+          zip -qry dist/Soda-3.5.0-3501-Full-Unsigned.ipa Payload
+          unzip -t dist/Soda-3.5.0-3501-Full-Unsigned.ipa | tail -1
+          (cd dist && shasum -a 256 Soda-3.5.0-3501-Full-Unsigned.ipa > Soda-3.5.0-3501-Full-Unsigned.ipa.sha256 && cat Soda-3.5.0-3501-Full-Unsigned.ipa.sha256)
+          unzip -l dist/Soda-3.5.0-3501-Full-Unsigned.ipa | tee ipa-list.txt
+      - name: Simulator build and launch
+        run: |
+          set -o pipefail
+          xcodebuild -project WithWidgets/Soda.xcodeproj -target Soda -configuration Release -sdk iphonesimulator ARCHS="$(uname -m)" SYMROOT="$PWD/simout" OBJROOT="$PWD/simobj" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | tee sim-build.log
+          id=$(python3 -c 'import subprocess,json; data=json.loads(subprocess.check_output(["xcrun","simctl","list","devices","available","-j"]))["devices"];print(next(d["udid"] for k,v in reversed(list(data.items())) if "iOS-26" in k for d in v if "iPhone" in d["name"]))')
+          xcrun simctl boot "$id" || true
+          xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" "$PWD/simout/Release-iphonesimulator/Soda.app"
+          xcrun simctl launch "$id" com.xiaozhu.Soda | tee sim-launch.txt
+          sleep 5
+          xcrun simctl io "$id" screenshot sim-home.png || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: soda-r35-unsigned
+          name: soda-r35-full-unsigned
           path: |
             dist/
             build.log
+            sim-build.log
+            sim-launch.txt
+            sim-home.png
             entry.txt
+            arch.txt
+            app-plist.txt
+            appex-plist.txt
+            ipa-list.txt
+            xcode.txt
