@@ -16,56 +16,57 @@ struct SlideToConfirm: View {
     private let knob: CGFloat = 52
 
     var body: some View {
-        Group {
         GeometryReader { geo in
-            let travel = max(1, geo.size.width - knob - 8)
-            let progress = min(1, offset / travel)
-
-            ZStack(alignment: .leading) {
-                Capsule(style: .continuous)
-                    .fill(Color.primary.opacity(0.09))
-
-                // 拖出来的墨色进程
-                Capsule(style: .continuous)
-                    .fill(Color.primary.opacity(0.24))
-                    .frame(width: min(geo.size.width, offset + knob + 8))
-
-                Text(submitted ? "正在恢复…" : title)
-                    .environment(\.font, Font.footnote.weight(.semibold))
-                    .foregroundStyle(Ink.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .frame(maxWidth: .infinity)
-                    .padding(.leading, knob * 0.8)
-                    .padding(.trailing, 8)
-                    .opacity(1 - progress * 0.9)
-
-                knobView
-                    .offset(x: offset + 4)
-            }
-            .contentShape(Capsule(style: .continuous))
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        guard !submitted else { return }
-                        offset = min(max(0, value.translation.width), travel)
-                    }
-                    .onEnded { _ in
-                        guard !submitted else { return }
-                        if offset >= travel * 0.95 {
-                            finish(travel: travel)
-                        } else {
-                            withAnimation(Motion.snappy(reduceMotion)) { offset = 0 }
-                        }
-                    }
-            )
-        }
+            track(width: geo.size.width)
         }
         .frame(height: 56)
         .accessibilityElement()
         .accessibilityLabel(title)
         .accessibilityHint("向右滑动到底才会执行")
         .accessibilityAction { finish(travel: 1) }
+    }
+
+    @ViewBuilder
+    private func track(width: CGFloat) -> some View {
+        let travel: CGFloat = max(1, width - knob - 8)
+        let progress: CGFloat = min(1, offset / travel)
+        ZStack(alignment: .leading) {
+            Capsule(style: .continuous).fill(Color.primary.opacity(0.09))
+            Capsule(style: .continuous).fill(Color.primary.opacity(0.24))
+                .frame(width: min(width, offset + knob + 8))
+            label(progress: progress)
+            knobView.offset(x: offset + 4)
+        }
+        .contentShape(Capsule(style: .continuous))
+        .gesture(drag(travel: travel))
+    }
+
+    private func label(progress: CGFloat) -> some View {
+        Text(submitted ? "正在恢复…" : title)
+            .environment(\.font, Font.footnote.weight(.semibold))
+            .foregroundStyle(Ink.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .frame(maxWidth: .infinity)
+            .padding(.leading, knob * 0.8)
+            .padding(.trailing, 8)
+            .opacity(1 - progress * 0.9)
+    }
+
+    private func drag(travel: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                guard !submitted else { return }
+                offset = min(max(0, value.translation.width), travel)
+            }
+            .onEnded { _ in
+                guard !submitted else { return }
+                if offset >= travel * 0.95 {
+                    finish(travel: travel)
+                } else {
+                    withAnimation(Motion.snappy(reduceMotion)) { offset = 0 }
+                }
+            }
     }
 
     private var knobView: some View {
