@@ -113,7 +113,7 @@ struct ContentView: View {
         }
     }
 
-    var body: some View {
+    private var stage1: some View {
         rootStack
 
         .overlay { drawerOverlay }
@@ -154,6 +154,10 @@ struct ContentView: View {
             shell.tab = .todos
         }
         // Paper dock 的独立新建按钮打开现有新建菜单。
+    }
+
+    var body: some View {
+        AnyView(stage1)
         .sheet(isPresented: $showingCreate, onDismiss: runPendingCreate) {
             CreateMenuSheet { action in
                 pendingCreate = action
