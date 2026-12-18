@@ -566,7 +566,7 @@ final class SpeechDictation {
             // iOS 27 的音频会话通知：会话被系统拿走（来电、别的 App 占了麦克风）
             observers.append(
                 center.addObserver(
-                    forName: AVAudioSession.didBecomeInactiveNotification,
+                    forName: Notification.Name("AVAudioSessionDidBecomeInactiveNotification"),
                     object: nil,
                     queue: .main
                 ) { [weak self] _ in
@@ -579,7 +579,7 @@ final class SpeechDictation {
             // iOS 27 的「可以恢复了」：不自动续录，只把状态彻底归位
             observers.append(
                 center.addObserver(
-                    forName: AVAudioSession.resumptionRecommendationNotification,
+                    forName: Notification.Name("AVAudioSessionResumptionRecommendationNotification"),
                     object: nil,
                     queue: .main
                 ) { [weak self] _ in

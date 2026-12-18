@@ -300,7 +300,7 @@ enum VoiceLifecycleSelfCheck {
     private static func postSessionInactive() {
         guard #available(iOS 27.0, *) else { return postLegacyInterruption(.began) }
         NotificationCenter.default.post(
-            name: AVAudioSession.didBecomeInactiveNotification,
+            name: Notification.Name("AVAudioSessionDidBecomeInactiveNotification"),
             object: nil
         )
     }
@@ -308,7 +308,7 @@ enum VoiceLifecycleSelfCheck {
     private static func postSessionResumable() {
         guard #available(iOS 27.0, *) else { return postLegacyInterruption(.ended) }
         NotificationCenter.default.post(
-            name: AVAudioSession.resumptionRecommendationNotification,
+            name: Notification.Name("AVAudioSessionResumptionRecommendationNotification"),
             object: nil
         )
     }

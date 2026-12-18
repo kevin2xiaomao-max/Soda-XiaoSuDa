@@ -758,7 +758,7 @@ final class VoiceReader {
         if #available(iOS 27.0, *) {
             observers.append(
                 center.addObserver(
-                    forName: AVAudioSession.didBecomeInactiveNotification,
+                    forName: Notification.Name("AVAudioSessionDidBecomeInactiveNotification"),
                     object: nil,
                     queue: .main
                 ) { [weak self] _ in
