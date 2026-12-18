@@ -36,7 +36,7 @@ def build(bundle, ext, group, number):
     for name,files,kind,suffix,bid in ([('SodaWidgets',shared+extra,'app-extension','appex',bundle+'.widgets')] if ext else [])+[('Soda',app+shared,'application','app',bundle)]:
         widget=suffix=='appex'
         info=dict(CFBundleName=name,CFBundleDisplayName='Soda 今天' if widget else 'Soda 小苏打',CFBundleIdentifier='$(PRODUCT_BUNDLE_IDENTIFIER)',CFBundleExecutable='$(EXECUTABLE_NAME)',CFBundleInfoDictionaryVersion='6.0',CFBundlePackageType='XPC!' if widget else 'APPL',CFBundleShortVersionString='3.5.0',CFBundleVersion=str(number))
-        settings=dict(PRODUCT_NAME=name,PRODUCT_BUNDLE_IDENTIFIER=bid,INFOPLIST_FILE=name+'.plist',GENERATE_INFOPLIST_FILE='NO',MARKETING_VERSION='3.5.0',CURRENT_PROJECT_VERSION=str(number),SWIFT_VERSION='5.0',SWIFT_STRICT_CONCURRENCY='minimal',IPHONEOS_DEPLOYMENT_TARGET='26.0',SDKROOT='iphoneos',TARGETED_DEVICE_FAMILY='1',LD_RUNPATH_SEARCH_PATHS=['$(inherited)','@executable_path/Frameworks'])
+        settings=dict(PRODUCT_NAME=name,PRODUCT_BUNDLE_IDENTIFIER=bid,INFOPLIST_FILE=name+'.plist',GENERATE_INFOPLIST_FILE='NO',MARKETING_VERSION='3.5.0',CURRENT_PROJECT_VERSION=str(number),SWIFT_VERSION='5.9',SWIFT_STRICT_CONCURRENCY='minimal',IPHONEOS_DEPLOYMENT_TARGET='26.0',SDKROOT='iphoneos',TARGETED_DEVICE_FAMILY='1',LD_RUNPATH_SEARCH_PATHS=['$(inherited)','@executable_path/Frameworks'])
         if widget:
             settings.update(APPLICATION_EXTENSION_API_ONLY='YES',SKIP_INSTALL='YES')
             settings['LD_RUNPATH_SEARCH_PATHS'].append('@executable_path/../../Frameworks')
