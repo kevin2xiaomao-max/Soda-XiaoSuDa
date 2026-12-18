@@ -1,6 +1,8 @@
 name: Soda R3.5 unsigned IPA
 on:
-  workflow_dispatch:
+  push:
+    branches: ['r35-full-source']
+    paths: ['.github/workflows/r35-unsigned.yml']
 permissions:
   contents: read
 jobs:
