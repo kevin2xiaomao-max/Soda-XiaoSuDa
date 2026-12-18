@@ -22,7 +22,7 @@ jobs:
       - name: Build unsigned iphoneos Release
         run: |
           set -o pipefail
-          xcodebuild -project WithWidgets/Soda.xcodeproj -target Soda -configuration Release -sdk iphoneos SYMROOT="$PWD/out" OBJROOT="$PWD/obj" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | tee build.log
+          xcodebuild -project WithWidgets/Soda.xcodeproj -target Soda -configuration Release -sdk iphoneos SYMROOT="$PWD/out" OBJROOT="$PWD/obj" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" SWIFT_COMPILATION_MODE=incremental build 2>&1 | tee build.log
       - name: Verify and package IPA
         run: |
           set -e
@@ -50,7 +50,7 @@ jobs:
       - name: Simulator build and launch
         run: |
           set -o pipefail
-          xcodebuild -project WithWidgets/Soda.xcodeproj -target Soda -configuration Release -sdk iphonesimulator ARCHS="$(uname -m)" SYMROOT="$PWD/simout" OBJROOT="$PWD/simobj" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | tee sim-build.log
+          xcodebuild -project WithWidgets/Soda.xcodeproj -target Soda -configuration Release -sdk iphonesimulator ARCHS="$(uname -m)" SYMROOT="$PWD/simout" OBJROOT="$PWD/simobj" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" SWIFT_COMPILATION_MODE=incremental build 2>&1 | tee sim-build.log
           id=$(python3 -c 'import subprocess,json; data=json.loads(subprocess.check_output(["xcrun","simctl","list","devices","available","-j"]))["devices"];print(next(d["udid"] for k,v in reversed(list(data.items())) if "iOS-26" in k for d in v if "iPhone" in d["name"]))')
           xcrun simctl boot "$id" || true
           xcrun simctl bootstatus "$id" -b
