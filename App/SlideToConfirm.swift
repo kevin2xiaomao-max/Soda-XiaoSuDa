@@ -62,7 +62,6 @@ struct SlideToConfirm: View {
         .frame(height: 56)
         .accessibilityElement()
         .accessibilityLabel(title)
-        .accessibilityAddTraits(.isButton)
         .accessibilityHint("向右滑动到底才会执行")
         .accessibilityAction { finish(travel: 1) }
     }
