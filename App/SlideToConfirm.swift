@@ -50,7 +50,7 @@ struct SlideToConfirm: View {
             .frame(maxWidth: .infinity)
             .padding(.leading, knob * 0.8)
             .padding(.trailing, 8)
-            .opacity(1 - progress * 0.9)
+            .opacity(1 - Double(progress) * 0.9)
     }
 
     private func drag(travel: CGFloat) -> some Gesture {
