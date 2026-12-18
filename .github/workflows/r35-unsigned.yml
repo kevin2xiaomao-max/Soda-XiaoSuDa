@@ -1,0 +1,46 @@
+name: Soda R3.5 unsigned IPA
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select Xcode 26
+        run: |
+          export DEVELOPER_DIR=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          xcodebuild -version
+      - name: Generate project with widgets
+        run: python3 Tools/make_project.py --bundle com.xiaozhu.Soda --widgets --build 3501
+      - name: Build unsigned iphoneos
+        run: |
+          set -o pipefail
+          xcodebuild -project WithWidgets/Soda.xcodeproj -target Soda -configuration Release -sdk iphoneos SYMROOT="$PWD/out" OBJROOT="$PWD/obj" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build 2>&1 | tee build.log
+      - name: Verify widget entry and package IPA
+        run: |
+          app="$PWD/out/Release-iphoneos/Soda.app"
+          bin="$app/PlugIns/SodaWidgets.appex/SodaWidgets"
+          test -f "$bin"
+          xcrun nm "$bin" | grep -i NSExtensionMain | tee entry.txt
+          grep -q NSExtensionMain entry.txt
+          cp Config/Soda.png "$app/AppIcon.png"
+          /usr/libexec/PlistBuddy -c "Add :CFBundleIcons dict" -c "Add :CFBundleIcons:CFBundlePrimaryIcon dict" -c "Add :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconFiles array" -c "Add :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconFiles:0 string AppIcon" "$app/Info.plist" || true
+          mkdir -p Payload dist
+          cp -R "$app" Payload/
+          zip -qry dist/Soda-3.5.0-3501-Unsigned.ipa Payload
+          shasum -a 256 dist/Soda-3.5.0-3501-Unsigned.ipa | tee dist/SHA256.txt
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: soda-r35-unsigned
+          path: |
+            dist/
+            build.log
+            entry.txt
