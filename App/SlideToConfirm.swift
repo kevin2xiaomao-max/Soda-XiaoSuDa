@@ -16,6 +16,7 @@ struct SlideToConfirm: View {
     private let knob: CGFloat = 52
 
     var body: some View {
+        Group {
         GeometryReader { geo in
             let travel = max(1, geo.size.width - knob - 8)
             let progress = min(1, offset / travel)
@@ -58,6 +59,7 @@ struct SlideToConfirm: View {
                         }
                     }
             )
+        }
         }
         .frame(height: 56)
         .accessibilityElement()
