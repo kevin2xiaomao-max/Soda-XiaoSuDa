@@ -1,0 +1,8 @@
+bundle_id: prefixed
+swift:
+  org_id: "com.xiaozhu"
+  product: "Soda"
+  info_path: Config/Info.plist
+  icon_path: Config/Soda.png
+  resources:
+    - Config/PrivacyInfo.xcprivacy

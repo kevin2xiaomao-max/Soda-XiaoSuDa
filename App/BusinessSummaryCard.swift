@@ -1,0 +1,83 @@
+import SwiftUI
+
+// MARK: - 经营页 V2：首屏总览卡（收入 / 支出 / 结余）
+//
+// 四层布局的第一层：上面是月份切换（`BusinessMonthCard`，去玻璃），下面就是这一张卡。
+// 一张卡讲清这个月：收入（大数字）+ 支出 + 结余；其余三层的入口全部下沉到后面三层。
+//
+// 口径一个字没动：收入 / 支出 / 结余 全部直接读 `Business.Summary`
+// （income = 已收收入；expense = 成本 + 经营；net = income − expense）。
+// 金额隐藏仍沿用已有的 `PrivacyAmountText`（同一个全局开关），没改 `Privacy.swift`。
+
+/// 本月总览卡：收入、支出、结余——首屏唯一焦点（`.heroCard()` = 重点卡片）。
+struct BusinessSummaryCard: View {
+    /// 已收收入（Business.Summary.income）
+    let income: Double
+    /// 全部支出（Business.Summary.expense = 成本 + 经营）
+    let expense: Double
+    /// 结余 = 收入 − 支出（Business.Summary.net）
+    let net: Double
+    /// 这个月多少笔（只进副文，不影响金额）
+    let count: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: BusinessLayout.gap) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("收入")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.white.opacity(0.72))
+
+                PrivacyAmountText(value: income, font: PaperType.number, inkOverride: .white)
+
+                Text(count == 0 ? "所选日期暂无记录" : "共 \(count) 笔，含待收")
+                    .font(.footnote)
+                    .foregroundStyle(Color.white.opacity(0.72))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+
+            Rectangle()
+                .fill(Color.white.opacity(0.12))
+                .frame(height: 0.5)
+
+            VStack(alignment: .leading, spacing: 10) {
+                row("支出") {
+                    PrivacyAmountText(
+                        value: expense,
+                        isExpense: true,
+                        font: .subheadline,
+                        weight: .medium,
+                        muted: true,
+                        inkOverride: .white
+                    )
+                }
+
+                row("结余") {
+                    PrivacyAmountText(value: net, font: .title3.weight(.semibold), inkOverride: .white)
+                }
+            }
+        }
+        .padding(.horizontal, BusinessLayout.paddingH)
+        .padding(.vertical, BusinessLayout.paddingV)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .heroCard()
+        .accessibilityElement(children: .contain)
+    }
+
+    /// 一行「标签 + 金额」：合并着读，VoiceOver 念成「支出 −¥332.34」
+    private func row<Content: View>(
+        _ label: String,
+        @ViewBuilder value: () -> Content
+    ) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(label)
+                .font(.subheadline)
+                .foregroundStyle(Color.white.opacity(0.72))
+
+            Spacer(minLength: 8)
+
+            value()
+        }
+        .accessibilityElement(children: .combine)
+    }
+}

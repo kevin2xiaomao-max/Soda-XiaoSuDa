@@ -1,0 +1,67 @@
+import SwiftUI
+
+struct IntroView: View {
+    let onDone: () -> Void
+    @Environment(\.colorScheme) private var scheme
+    @State private var showingGuide = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                PaperSodaMark(side: 64)
+                Text("Soda 3.5 新功能")
+                    .font(PaperType.number)
+                    .accessibilityAddTraits(.isHeader)
+                Text("从屏幕左边缘向右滑打开侧栏，向左滑收起。")
+                    .font(.body).foregroundStyle(.secondary)
+                VStack(spacing: 0) {
+                    if SurfaceHub.installed {
+                        item("rectangle.grid.2x2", "桌面与锁屏", "在桌面打开待办和记账，从配送列表主动开始实时活动。")
+                        Divider()
+                    }
+                    item("lock.shield", "先核对，再发送", "AI 请求前确认接收方与内容。锁屏提醒隐藏业务详情。")
+                    Divider()
+                    item("rectangle.3.group", "按习惯排列首页", "设置里可拖动排序、隐藏模块，也可以预览玻璃效果。")
+                    Divider()
+                    item("sparkles", "AI 中心", "追问经营情况，批量识别小票，核对后再入账。")
+                    Divider()
+                    item("chart.bar", "经营报告与每周复核", "查看上期对比、待收和未对账，预览后分享汇总。")
+                    Divider()
+                    item("checklist", "待办与备忘互通", "长按复制到另一页。在客户详情可直接安排配送。")
+                }
+                .padding(.horizontal, 18)
+                .background(Paper.card, in: RoundedRectangle(cornerRadius: 24))
+                Button("查看功能介绍") { showingGuide = true }
+                    .font(PaperType.action).foregroundStyle(.primary)
+                    .frame(minHeight: 44)
+            }
+            .padding(22).padding(.top, 20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .safeAreaInset(edge: .bottom) {
+            Button(action: onDone) {
+                Text("进入今天").font(PaperType.headline)
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .foregroundStyle(Brand.foreground(for: scheme))
+                    .background(Brand.tint(for: scheme), in: Capsule())
+            }
+            .buttonStyle(.pressScale).padding(.horizontal, 20).padding(.vertical, 10)
+            .background(Paper.background)
+        }
+        .paperBackground()
+        .presentationDragIndicator(.visible)
+        .sheet(isPresented: $showingGuide) {
+            GuideView().paperPresentation(inherited: scheme)
+        }
+    }
+
+    private func item(_ symbol: String, _ title: String, _ detail: String) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: symbol).font(.headline).frame(width: 24).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title).font(PaperType.headline)
+                Text(detail).font(.subheadline).foregroundStyle(.secondary)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }.padding(.vertical, 18).accessibilityElement(children: .combine)
+    }
+}

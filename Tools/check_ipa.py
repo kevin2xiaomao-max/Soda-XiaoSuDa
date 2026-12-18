@@ -1,0 +1,46 @@
+"""Structural check only. Not signature or entitlement verification."""
+import argparse,plistlib,re,zipfile
+from pathlib import PurePosixPath
+def require(ok, reason):
+    if not ok: raise ValueError(reason)
+def verify(path,widgets,group=None):
+    with zipfile.ZipFile(path) as z:
+        names=z.namelist()
+        require(len(set(names))==len(names) and z.testzip() is None,'ZIP CRC or duplicate path')
+        require(not any('..' in PurePosixPath(n).parts or n.startswith('/') for n in names),'unsafe path')
+        apps=[n for n in names if re.fullmatch(r'Payload/[^/]+\.app/Info\.plist',n)]
+        require(len(apps)==1,'main Info.plist')
+        prefix=apps[0][:-10]
+        def read(path):
+            p=plistlib.loads(z.read(path+'Info.plist'))
+            for key in ['CFBundleExecutable','CFBundleIdentifier','CFBundleVersion','CFBundleShortVersionString','CFBundleDisplayName']:
+                require(p.get(key) and '$(' not in p[key],key)
+            exe=path+p['CFBundleExecutable']
+            require(exe in names and z.getinfo(exe).file_size>0,'executable')
+            if group:require(p.get('AppGroupId')==group,'runtime group mismatch')
+            return p
+        host=read(prefix)
+        require(host['CFBundleShortVersionString']=='3.5.0','wrong version')
+        require(all(host.get(k) for k in ['NSMicrophoneUsageDescription','NSSpeechRecognitionUsageDescription','NSLocationWhenInUseUsageDescription']),'permission strings')
+        require(any('sodashop' in v.get('CFBundleURLSchemes',[]) for v in host.get('CFBundleURLTypes',[])),'route scheme')
+        for n in names:
+            if not n.startswith(prefix):continue
+            f=PurePosixPath(n).name.lower()
+            require(not (f.endswith(('.md','.swift','.p12','.pem','.p8','.env')) or f.startswith('thread-') or f in ['voice_tests.json','project.json','baseline.json']),'unexpected resource '+f)
+        exts={n.split('.appex/')[0]+'.appex/' for n in names if n.startswith(prefix) and '.appex/' in n}
+        require(len(exts)==int(widgets),'unexpected .appex count')
+        if widgets:
+            ext=next(iter(exts))
+            require(ext.startswith(prefix+'PlugIns/'),'plugin path')
+            w=read(ext)
+            require(w['CFBundleIdentifier'].startswith(host['CFBundleIdentifier']+'.'),'bundle nesting')
+            for key in ['CFBundleVersion','CFBundleShortVersionString']:require(w[key]==host[key],key)
+            require(w['NSExtension']['NSExtensionPointIdentifier']=='com.apple.widgetkit-extension','extension point')
+            require(host.get('NSSupportsLiveActivities') is True,'activity support')
+        print('Structure OK. Verify actual signatures, profiles, groups and device behavior separately.')
+if __name__=='__main__':
+    a=argparse.ArgumentParser()
+    a.add_argument('ipa');a.add_argument('--widgets',action='store_true');a.add_argument('--group')
+    p=a.parse_args()
+    if p.group and not p.widgets:a.error('group needs widgets')
+    verify(p.ipa,p.widgets,p.group)

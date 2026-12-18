@@ -1,0 +1,2652 @@
+[
+ {
+  "category": "正常收入",
+  "text": "收张三货款96元",
+  "expect": {
+   "type": "income",
+   "amount": 96,
+   "customer": "张三"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收张三货款120元",
+  "expect": {
+   "type": "income",
+   "amount": 120,
+   "customer": "张三"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收张三货款350元",
+  "expect": {
+   "type": "income",
+   "amount": 350,
+   "customer": "张三"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收张三货款580元",
+  "expect": {
+   "type": "income",
+   "amount": 580,
+   "customer": "张三"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收张三货款1200元",
+  "expect": {
+   "type": "income",
+   "amount": 1200,
+   "customer": "张三"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收张三货款86元",
+  "expect": {
+   "type": "income",
+   "amount": 86,
+   "customer": "张三"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收张三货款45元",
+  "expect": {
+   "type": "income",
+   "amount": 45,
+   "customer": "张三"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收张三货款260元",
+  "expect": {
+   "type": "income",
+   "amount": 260,
+   "customer": "张三"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收张三货款780元",
+  "expect": {
+   "type": "income",
+   "amount": 780,
+   "customer": "张三"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收张三货款1500元",
+  "expect": {
+   "type": "income",
+   "amount": 1500,
+   "customer": "张三"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收李四货款96元",
+  "expect": {
+   "type": "income",
+   "amount": 96,
+   "customer": "李四"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收李四货款120元",
+  "expect": {
+   "type": "income",
+   "amount": 120,
+   "customer": "李四"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收李四货款350元",
+  "expect": {
+   "type": "income",
+   "amount": 350,
+   "customer": "李四"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收李四货款580元",
+  "expect": {
+   "type": "income",
+   "amount": 580,
+   "customer": "李四"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收李四货款1200元",
+  "expect": {
+   "type": "income",
+   "amount": 1200,
+   "customer": "李四"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收李四货款86元",
+  "expect": {
+   "type": "income",
+   "amount": 86,
+   "customer": "李四"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收李四货款45元",
+  "expect": {
+   "type": "income",
+   "amount": 45,
+   "customer": "李四"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收李四货款260元",
+  "expect": {
+   "type": "income",
+   "amount": 260,
+   "customer": "李四"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收李四货款780元",
+  "expect": {
+   "type": "income",
+   "amount": 780,
+   "customer": "李四"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收李四货款1500元",
+  "expect": {
+   "type": "income",
+   "amount": 1500,
+   "customer": "李四"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收王五货款96元",
+  "expect": {
+   "type": "income",
+   "amount": 96,
+   "customer": "王五"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收王五货款120元",
+  "expect": {
+   "type": "income",
+   "amount": 120,
+   "customer": "王五"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收王五货款350元",
+  "expect": {
+   "type": "income",
+   "amount": 350,
+   "customer": "王五"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收王五货款580元",
+  "expect": {
+   "type": "income",
+   "amount": 580,
+   "customer": "王五"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收王五货款1200元",
+  "expect": {
+   "type": "income",
+   "amount": 1200,
+   "customer": "王五"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收王五货款86元",
+  "expect": {
+   "type": "income",
+   "amount": 86,
+   "customer": "王五"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收王五货款45元",
+  "expect": {
+   "type": "income",
+   "amount": 45,
+   "customer": "王五"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收王五货款260元",
+  "expect": {
+   "type": "income",
+   "amount": 260,
+   "customer": "王五"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收王五货款780元",
+  "expect": {
+   "type": "income",
+   "amount": 780,
+   "customer": "王五"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收王五货款1500元",
+  "expect": {
+   "type": "income",
+   "amount": 1500,
+   "customer": "王五"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收陈记小卖部货款96元",
+  "expect": {
+   "type": "income",
+   "amount": 96,
+   "customer": "陈记小卖部"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收陈记小卖部货款120元",
+  "expect": {
+   "type": "income",
+   "amount": 120,
+   "customer": "陈记小卖部"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收陈记小卖部货款350元",
+  "expect": {
+   "type": "income",
+   "amount": 350,
+   "customer": "陈记小卖部"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收陈记小卖部货款580元",
+  "expect": {
+   "type": "income",
+   "amount": 580,
+   "customer": "陈记小卖部"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收陈记小卖部货款1200元",
+  "expect": {
+   "type": "income",
+   "amount": 1200,
+   "customer": "陈记小卖部"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收陈记小卖部货款86元",
+  "expect": {
+   "type": "income",
+   "amount": 86,
+   "customer": "陈记小卖部"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收陈记小卖部货款45元",
+  "expect": {
+   "type": "income",
+   "amount": 45,
+   "customer": "陈记小卖部"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收陈记小卖部货款260元",
+  "expect": {
+   "type": "income",
+   "amount": 260,
+   "customer": "陈记小卖部"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收陈记小卖部货款780元",
+  "expect": {
+   "type": "income",
+   "amount": 780,
+   "customer": "陈记小卖部"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收陈记小卖部货款1500元",
+  "expect": {
+   "type": "income",
+   "amount": 1500,
+   "customer": "陈记小卖部"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收刘姐货款96元",
+  "expect": {
+   "type": "income",
+   "amount": 96,
+   "customer": "刘姐"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收刘姐货款120元",
+  "expect": {
+   "type": "income",
+   "amount": 120,
+   "customer": "刘姐"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收刘姐货款350元",
+  "expect": {
+   "type": "income",
+   "amount": 350,
+   "customer": "刘姐"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收刘姐货款580元",
+  "expect": {
+   "type": "income",
+   "amount": 580,
+   "customer": "刘姐"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收刘姐货款1200元",
+  "expect": {
+   "type": "income",
+   "amount": 1200,
+   "customer": "刘姐"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收刘姐货款86元",
+  "expect": {
+   "type": "income",
+   "amount": 86,
+   "customer": "刘姐"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收刘姐货款45元",
+  "expect": {
+   "type": "income",
+   "amount": 45,
+   "customer": "刘姐"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收刘姐货款260元",
+  "expect": {
+   "type": "income",
+   "amount": 260,
+   "customer": "刘姐"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收刘姐货款780元",
+  "expect": {
+   "type": "income",
+   "amount": 780,
+   "customer": "刘姐"
+  }
+ },
+ {
+  "category": "正常收入",
+  "text": "收刘姐货款1500元",
+  "expect": {
+   "type": "income",
+   "amount": 1500,
+   "customer": "刘姐"
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "进货96元",
+  "expect": {
+   "type": "expense",
+   "amount": 96
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "进货120元",
+  "expect": {
+   "type": "expense",
+   "amount": 120
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "进货350元",
+  "expect": {
+   "type": "expense",
+   "amount": 350
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "进货580元",
+  "expect": {
+   "type": "expense",
+   "amount": 580
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "进货1200元",
+  "expect": {
+   "type": "expense",
+   "amount": 1200
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "进货86元",
+  "expect": {
+   "type": "expense",
+   "amount": 86
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "进货45元",
+  "expect": {
+   "type": "expense",
+   "amount": 45
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "进货260元",
+  "expect": {
+   "type": "expense",
+   "amount": 260
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "进货780元",
+  "expect": {
+   "type": "expense",
+   "amount": 780
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "进货1500元",
+  "expect": {
+   "type": "expense",
+   "amount": 1500
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "买胶带96元",
+  "expect": {
+   "type": "expense",
+   "amount": 96
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "买胶带120元",
+  "expect": {
+   "type": "expense",
+   "amount": 120
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "买胶带350元",
+  "expect": {
+   "type": "expense",
+   "amount": 350
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "买胶带580元",
+  "expect": {
+   "type": "expense",
+   "amount": 580
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "买胶带1200元",
+  "expect": {
+   "type": "expense",
+   "amount": 1200
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "买胶带86元",
+  "expect": {
+   "type": "expense",
+   "amount": 86
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "买胶带45元",
+  "expect": {
+   "type": "expense",
+   "amount": 45
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "买胶带260元",
+  "expect": {
+   "type": "expense",
+   "amount": 260
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "买胶带780元",
+  "expect": {
+   "type": "expense",
+   "amount": 780
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "买胶带1500元",
+  "expect": {
+   "type": "expense",
+   "amount": 1500
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "交房租96元",
+  "expect": {
+   "type": "expense",
+   "amount": 96
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "交房租120元",
+  "expect": {
+   "type": "expense",
+   "amount": 120
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "交房租350元",
+  "expect": {
+   "type": "expense",
+   "amount": 350
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "交房租580元",
+  "expect": {
+   "type": "expense",
+   "amount": 580
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "交房租1200元",
+  "expect": {
+   "type": "expense",
+   "amount": 1200
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "交房租86元",
+  "expect": {
+   "type": "expense",
+   "amount": 86
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "交房租45元",
+  "expect": {
+   "type": "expense",
+   "amount": 45
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "交房租260元",
+  "expect": {
+   "type": "expense",
+   "amount": 260
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "交房租780元",
+  "expect": {
+   "type": "expense",
+   "amount": 780
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "交房租1500元",
+  "expect": {
+   "type": "expense",
+   "amount": 1500
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "付水电费96元",
+  "expect": {
+   "type": "expense",
+   "amount": 96
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "付水电费120元",
+  "expect": {
+   "type": "expense",
+   "amount": 120
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "付水电费350元",
+  "expect": {
+   "type": "expense",
+   "amount": 350
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "付水电费580元",
+  "expect": {
+   "type": "expense",
+   "amount": 580
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "付水电费1200元",
+  "expect": {
+   "type": "expense",
+   "amount": 1200
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "付水电费86元",
+  "expect": {
+   "type": "expense",
+   "amount": 86
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "付水电费45元",
+  "expect": {
+   "type": "expense",
+   "amount": 45
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "付水电费260元",
+  "expect": {
+   "type": "expense",
+   "amount": 260
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "付水电费780元",
+  "expect": {
+   "type": "expense",
+   "amount": 780
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "付水电费1500元",
+  "expect": {
+   "type": "expense",
+   "amount": 1500
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "买包装袋96元",
+  "expect": {
+   "type": "expense",
+   "amount": 96
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "买包装袋120元",
+  "expect": {
+   "type": "expense",
+   "amount": 120
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "买包装袋350元",
+  "expect": {
+   "type": "expense",
+   "amount": 350
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "买包装袋580元",
+  "expect": {
+   "type": "expense",
+   "amount": 580
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "买包装袋1200元",
+  "expect": {
+   "type": "expense",
+   "amount": 1200
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "买包装袋86元",
+  "expect": {
+   "type": "expense",
+   "amount": 86
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "买包装袋45元",
+  "expect": {
+   "type": "expense",
+   "amount": 45
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "买包装袋260元",
+  "expect": {
+   "type": "expense",
+   "amount": 260
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "买包装袋780元",
+  "expect": {
+   "type": "expense",
+   "amount": 780
+  }
+ },
+ {
+  "category": "正常支出",
+  "text": "买包装袋1500元",
+  "expect": {
+   "type": "expense",
+   "amount": 1500
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货96，还买了胶带580",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    96,
+    580
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货120，还买了胶带1200",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    120,
+    1200
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货350，还买了胶带86",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    350,
+    86
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货580，还买了胶带45",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    580,
+    45
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货1200，还买了胶带260",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    1200,
+    260
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货86，还买了胶带780",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    86,
+    780
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货45，还买了胶带1500",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    45,
+    1500
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货260，还买了胶带96",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    260,
+    96
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货780，还买了胶带120",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    780,
+    120
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货1500，还买了胶带350",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    1500,
+    350
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货96，还买了胶带580",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    96,
+    580
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货120，还买了胶带1200",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    120,
+    1200
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货350，还买了胶带86",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    350,
+    86
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货580，还买了胶带45",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    580,
+    45
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货1200，还买了胶带260",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    1200,
+    260
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货86，还买了胶带780",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    86,
+    780
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货45，还买了胶带1500",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    45,
+    1500
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货260，还买了胶带96",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    260,
+    96
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货780，还买了胶带120",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    780,
+    120
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货1500，还买了胶带350",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    1500,
+    350
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货96，还买了胶带580",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    96,
+    580
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货120，还买了胶带1200",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    120,
+    1200
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货350，还买了胶带86",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    350,
+    86
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货580，还买了胶带45",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    580,
+    45
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货1200，还买了胶带260",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    1200,
+    260
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货86，还买了胶带780",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    86,
+    780
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货45，还买了胶带1500",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    45,
+    1500
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货260，还买了胶带96",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    260,
+    96
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货780，还买了胶带120",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    780,
+    120
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货1500，还买了胶带350",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    1500,
+    350
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货96，还买了胶带580",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    96,
+    580
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货120，还买了胶带1200",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    120,
+    1200
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货350，还买了胶带86",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    350,
+    86
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货580，还买了胶带45",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    580,
+    45
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货1200，还买了胶带260",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    1200,
+    260
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货86，还买了胶带780",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    86,
+    780
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货45，还买了胶带1500",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    45,
+    1500
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货260，还买了胶带96",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    260,
+    96
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货780，还买了胶带120",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    780,
+    120
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货1500，还买了胶带350",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    1500,
+    350
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货96，还买了胶带580",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    96,
+    580
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货120，还买了胶带1200",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    120,
+    1200
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货350，还买了胶带86",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    350,
+    86
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货580，还买了胶带45",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    580,
+    45
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货1200，还买了胶带260",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    1200,
+    260
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货86，还买了胶带780",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    86,
+    780
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货45，还买了胶带1500",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    45,
+    1500
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货260，还买了胶带96",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    260,
+    96
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货780，还买了胶带120",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    780,
+    120
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "复合记账",
+  "text": "进货1500，还买了胶带350",
+  "expect": {
+   "count": 2,
+   "amounts": [
+    1500,
+    350
+   ],
+   "type": "expense"
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "张三拿货96元，先付86，剩下的欠着",
+  "expect": {
+   "customer": "张三",
+   "total": 96,
+   "paid": 86,
+   "unpaid": 10
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "李四拿货120元，先付45，剩下的欠着",
+  "expect": {
+   "customer": "李四",
+   "total": 120,
+   "paid": 45,
+   "unpaid": 75
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "王五拿货350元，先付260，剩下的欠着",
+  "expect": {
+   "customer": "王五",
+   "total": 350,
+   "paid": 260,
+   "unpaid": 90
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "陈记小卖部拿货580元，先付780，剩下的欠着",
+  "expect": {
+   "customer": "陈记小卖部",
+   "total": 580,
+   "paid": 780,
+   "unpaid": -200
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "刘姐拿货1200元，先付1500，剩下的欠着",
+  "expect": {
+   "customer": "刘姐",
+   "total": 1200,
+   "paid": 1500,
+   "unpaid": -300
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "赵老板拿货86元，先付96，剩下的欠着",
+  "expect": {
+   "customer": "赵老板",
+   "total": 86,
+   "paid": 96,
+   "unpaid": -10
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "阿强拿货45元，先付120，剩下的欠着",
+  "expect": {
+   "customer": "阿强",
+   "total": 45,
+   "paid": 120,
+   "unpaid": -75
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "小林拿货260元，先付350，剩下的欠着",
+  "expect": {
+   "customer": "小林",
+   "total": 260,
+   "paid": 350,
+   "unpaid": -90
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "周师傅拿货780元，先付580，剩下的欠着",
+  "expect": {
+   "customer": "周师傅",
+   "total": 780,
+   "paid": 580,
+   "unpaid": 200
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "吴姐拿货1500元，先付1200，剩下的欠着",
+  "expect": {
+   "customer": "吴姐",
+   "total": 1500,
+   "paid": 1200,
+   "unpaid": 300
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "张三拿货96元，先付86，剩下的欠着",
+  "expect": {
+   "customer": "张三",
+   "total": 96,
+   "paid": 86,
+   "unpaid": 10
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "李四拿货120元，先付45，剩下的欠着",
+  "expect": {
+   "customer": "李四",
+   "total": 120,
+   "paid": 45,
+   "unpaid": 75
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "王五拿货350元，先付260，剩下的欠着",
+  "expect": {
+   "customer": "王五",
+   "total": 350,
+   "paid": 260,
+   "unpaid": 90
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "陈记小卖部拿货580元，先付780，剩下的欠着",
+  "expect": {
+   "customer": "陈记小卖部",
+   "total": 580,
+   "paid": 780,
+   "unpaid": -200
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "刘姐拿货1200元，先付1500，剩下的欠着",
+  "expect": {
+   "customer": "刘姐",
+   "total": 1200,
+   "paid": 1500,
+   "unpaid": -300
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "赵老板拿货86元，先付96，剩下的欠着",
+  "expect": {
+   "customer": "赵老板",
+   "total": 86,
+   "paid": 96,
+   "unpaid": -10
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "阿强拿货45元，先付120，剩下的欠着",
+  "expect": {
+   "customer": "阿强",
+   "total": 45,
+   "paid": 120,
+   "unpaid": -75
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "小林拿货260元，先付350，剩下的欠着",
+  "expect": {
+   "customer": "小林",
+   "total": 260,
+   "paid": 350,
+   "unpaid": -90
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "周师傅拿货780元，先付580，剩下的欠着",
+  "expect": {
+   "customer": "周师傅",
+   "total": 780,
+   "paid": 580,
+   "unpaid": 200
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "吴姐拿货1500元，先付1200，剩下的欠着",
+  "expect": {
+   "customer": "吴姐",
+   "total": 1500,
+   "paid": 1200,
+   "unpaid": 300
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "张三拿货96元，先付86，剩下的欠着",
+  "expect": {
+   "customer": "张三",
+   "total": 96,
+   "paid": 86,
+   "unpaid": 10
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "李四拿货120元，先付45，剩下的欠着",
+  "expect": {
+   "customer": "李四",
+   "total": 120,
+   "paid": 45,
+   "unpaid": 75
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "王五拿货350元，先付260，剩下的欠着",
+  "expect": {
+   "customer": "王五",
+   "total": 350,
+   "paid": 260,
+   "unpaid": 90
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "陈记小卖部拿货580元，先付780，剩下的欠着",
+  "expect": {
+   "customer": "陈记小卖部",
+   "total": 580,
+   "paid": 780,
+   "unpaid": -200
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "刘姐拿货1200元，先付1500，剩下的欠着",
+  "expect": {
+   "customer": "刘姐",
+   "total": 1200,
+   "paid": 1500,
+   "unpaid": -300
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "赵老板拿货86元，先付96，剩下的欠着",
+  "expect": {
+   "customer": "赵老板",
+   "total": 86,
+   "paid": 96,
+   "unpaid": -10
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "阿强拿货45元，先付120，剩下的欠着",
+  "expect": {
+   "customer": "阿强",
+   "total": 45,
+   "paid": 120,
+   "unpaid": -75
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "小林拿货260元，先付350，剩下的欠着",
+  "expect": {
+   "customer": "小林",
+   "total": 260,
+   "paid": 350,
+   "unpaid": -90
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "周师傅拿货780元，先付580，剩下的欠着",
+  "expect": {
+   "customer": "周师傅",
+   "total": 780,
+   "paid": 580,
+   "unpaid": 200
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "吴姐拿货1500元，先付1200，剩下的欠着",
+  "expect": {
+   "customer": "吴姐",
+   "total": 1500,
+   "paid": 1200,
+   "unpaid": 300
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "张三拿货96元，先付86，剩下的欠着",
+  "expect": {
+   "customer": "张三",
+   "total": 96,
+   "paid": 86,
+   "unpaid": 10
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "李四拿货120元，先付45，剩下的欠着",
+  "expect": {
+   "customer": "李四",
+   "total": 120,
+   "paid": 45,
+   "unpaid": 75
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "王五拿货350元，先付260，剩下的欠着",
+  "expect": {
+   "customer": "王五",
+   "total": 350,
+   "paid": 260,
+   "unpaid": 90
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "陈记小卖部拿货580元，先付780，剩下的欠着",
+  "expect": {
+   "customer": "陈记小卖部",
+   "total": 580,
+   "paid": 780,
+   "unpaid": -200
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "刘姐拿货1200元，先付1500，剩下的欠着",
+  "expect": {
+   "customer": "刘姐",
+   "total": 1200,
+   "paid": 1500,
+   "unpaid": -300
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "赵老板拿货86元，先付96，剩下的欠着",
+  "expect": {
+   "customer": "赵老板",
+   "total": 86,
+   "paid": 96,
+   "unpaid": -10
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "阿强拿货45元，先付120，剩下的欠着",
+  "expect": {
+   "customer": "阿强",
+   "total": 45,
+   "paid": 120,
+   "unpaid": -75
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "小林拿货260元，先付350，剩下的欠着",
+  "expect": {
+   "customer": "小林",
+   "total": 260,
+   "paid": 350,
+   "unpaid": -90
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "周师傅拿货780元，先付580，剩下的欠着",
+  "expect": {
+   "customer": "周师傅",
+   "total": 780,
+   "paid": 580,
+   "unpaid": 200
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "吴姐拿货1500元，先付1200，剩下的欠着",
+  "expect": {
+   "customer": "吴姐",
+   "total": 1500,
+   "paid": 1200,
+   "unpaid": 300
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "张三拿货96元，先付86，剩下的欠着",
+  "expect": {
+   "customer": "张三",
+   "total": 96,
+   "paid": 86,
+   "unpaid": 10
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "李四拿货120元，先付45，剩下的欠着",
+  "expect": {
+   "customer": "李四",
+   "total": 120,
+   "paid": 45,
+   "unpaid": 75
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "王五拿货350元，先付260，剩下的欠着",
+  "expect": {
+   "customer": "王五",
+   "total": 350,
+   "paid": 260,
+   "unpaid": 90
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "陈记小卖部拿货580元，先付780，剩下的欠着",
+  "expect": {
+   "customer": "陈记小卖部",
+   "total": 580,
+   "paid": 780,
+   "unpaid": -200
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "刘姐拿货1200元，先付1500，剩下的欠着",
+  "expect": {
+   "customer": "刘姐",
+   "total": 1200,
+   "paid": 1500,
+   "unpaid": -300
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "赵老板拿货86元，先付96，剩下的欠着",
+  "expect": {
+   "customer": "赵老板",
+   "total": 86,
+   "paid": 96,
+   "unpaid": -10
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "阿强拿货45元，先付120，剩下的欠着",
+  "expect": {
+   "customer": "阿强",
+   "total": 45,
+   "paid": 120,
+   "unpaid": -75
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "小林拿货260元，先付350，剩下的欠着",
+  "expect": {
+   "customer": "小林",
+   "total": 260,
+   "paid": 350,
+   "unpaid": -90
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "周师傅拿货780元，先付580，剩下的欠着",
+  "expect": {
+   "customer": "周师傅",
+   "total": 780,
+   "paid": 580,
+   "unpaid": 200
+  }
+ },
+ {
+  "category": "欠款未收",
+  "text": "吴姐拿货1500元，先付1200，剩下的欠着",
+  "expect": {
+   "customer": "吴姐",
+   "total": 1500,
+   "paid": 1200,
+   "unpaid": 300
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "送2箱水收款96元",
+  "expect": {
+   "amount": 96
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "送货一千二",
+  "expect": {
+   "amount": 1200
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "进货三百二",
+  "expect": {
+   "amount": 320
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "收款4万2800",
+  "expect": {
+   "amount": 42800
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "收了1,200元",
+  "expect": {
+   "amount": 1200
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "卖了3件衣服收450",
+  "expect": {
+   "amount": 450
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "进5箱饮料花了600",
+  "expect": {
+   "amount": 600
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "收定金5000",
+  "expect": {
+   "amount": 5000
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "付工资3000",
+  "expect": {
+   "amount": 3000
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "发工资3000",
+  "expect": {
+   "amount": 3000
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "送2箱水收款96元",
+  "expect": {
+   "amount": 96
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "送货一千二",
+  "expect": {
+   "amount": 1200
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "进货三百二",
+  "expect": {
+   "amount": 320
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "收款4万2800",
+  "expect": {
+   "amount": 42800
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "收了1,200元",
+  "expect": {
+   "amount": 1200
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "卖了3件衣服收450",
+  "expect": {
+   "amount": 450
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "进5箱饮料花了600",
+  "expect": {
+   "amount": 600
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "收定金5000",
+  "expect": {
+   "amount": 5000
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "付工资3000",
+  "expect": {
+   "amount": 3000
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "发工资3000",
+  "expect": {
+   "amount": 3000
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "送2箱水收款96元",
+  "expect": {
+   "amount": 96
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "送货一千二",
+  "expect": {
+   "amount": 1200
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "进货三百二",
+  "expect": {
+   "amount": 320
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "收款4万2800",
+  "expect": {
+   "amount": 42800
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "收了1,200元",
+  "expect": {
+   "amount": 1200
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "卖了3件衣服收450",
+  "expect": {
+   "amount": 450
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "进5箱饮料花了600",
+  "expect": {
+   "amount": 600
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "收定金5000",
+  "expect": {
+   "amount": 5000
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "付工资3000",
+  "expect": {
+   "amount": 3000
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "发工资3000",
+  "expect": {
+   "amount": 3000
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "送2箱水收款96元",
+  "expect": {
+   "amount": 96
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "送货一千二",
+  "expect": {
+   "amount": 1200
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "进货三百二",
+  "expect": {
+   "amount": 320
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "收款4万2800",
+  "expect": {
+   "amount": 42800
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "收了1,200元",
+  "expect": {
+   "amount": 1200
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "卖了3件衣服收450",
+  "expect": {
+   "amount": 450
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "进5箱饮料花了600",
+  "expect": {
+   "amount": 600
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "收定金5000",
+  "expect": {
+   "amount": 5000
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "付工资3000",
+  "expect": {
+   "amount": 3000
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "发工资3000",
+  "expect": {
+   "amount": 3000
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "送2箱水收款96元",
+  "expect": {
+   "amount": 96
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "送货一千二",
+  "expect": {
+   "amount": 1200
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "进货三百二",
+  "expect": {
+   "amount": 320
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "收款4万2800",
+  "expect": {
+   "amount": 42800
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "收了1,200元",
+  "expect": {
+   "amount": 1200
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "卖了3件衣服收450",
+  "expect": {
+   "amount": 450
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "进5箱饮料花了600",
+  "expect": {
+   "amount": 600
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "收定金5000",
+  "expect": {
+   "amount": 5000
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "付工资3000",
+  "expect": {
+   "amount": 3000
+  }
+ },
+ {
+  "category": "金额歧义",
+  "text": "发工资3000",
+  "expect": {
+   "amount": 3000
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "明天下午送货给张三",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "周五去进货",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "提醒我晚上对账",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "后天交房租",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "下周一盘点",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "明天上午给李四打电话",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "今晚整理客户名单",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "周六送3箱水到陈记",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "月底结工资",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "明天检查库存",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "明天下午送货给张三",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "周五去进货",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "提醒我晚上对账",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "后天交房租",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "下周一盘点",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "明天上午给李四打电话",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "今晚整理客户名单",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "周六送3箱水到陈记",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "月底结工资",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "明天检查库存",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "明天下午送货给张三",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "周五去进货",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "提醒我晚上对账",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "后天交房租",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "下周一盘点",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "明天上午给李四打电话",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "今晚整理客户名单",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "周六送3箱水到陈记",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "月底结工资",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "明天检查库存",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "明天下午送货给张三",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "周五去进货",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "提醒我晚上对账",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "后天交房租",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "下周一盘点",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "明天上午给李四打电话",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "今晚整理客户名单",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "周六送3箱水到陈记",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "月底结工资",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "明天检查库存",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "明天下午送货给张三",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "周五去进货",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "提醒我晚上对账",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "后天交房租",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "下周一盘点",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "明天上午给李四打电话",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "今晚整理客户名单",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "周六送3箱水到陈记",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "月底结工资",
+  "expect": {
+   "type": "todo"
+  }
+ },
+ {
+  "category": "待办日程",
+  "text": "明天检查库存",
+  "expect": {
+   "type": "todo"
+  }
+ }
+]

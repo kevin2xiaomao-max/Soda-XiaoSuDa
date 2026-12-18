@@ -1,0 +1,39 @@
+> 2026-12-17 Windows 构建结果见 Docs/08-Release.md，复现见 Docs/07-Windows-Rebuild.md。以下为原始交接记录。
+
+# Soda 小苏打 · R3.5 开发工程
+
+版本 3.5.0，候选构建号 3501，目标 iOS 26 及以上。当前交付含源码和构建入口，尚未取得 Windows 编译结果、真机数据与发布签名。发布状态为未放行。
+
+## 放入 Windows Codex 的工作目录
+
+下载 Soda-R3.5-Windows-Source.zip。包内根目录就是工程。Windows 目标为 C:\Users\Administrator\Documents\ChatGPT\Soda 苏苏。先核对外部提供的 ZIP SHA256，再在一个新的临时目录解压。要把工程放到目标目录，在临时目录打开 PowerShell，执行以下命令。脚本从当前用户 Downloads 寻找唯一匹配的源码包，逐文件校验后再复制。如有同名项会中止，不会覆盖。可用 --archive 指定下载文件。
+
+~~~powershell
+$dst = 'C:\Users\Administrator\Documents\ChatGPT\Soda 苏苏'
+python -B .\Tools\Deploy.py --destination $dst
+if ($LASTEXITCODE -ne 0) { throw 'Deployment stopped' }
+Set-Location -LiteralPath $dst
+Get-ChildItem
+~~~
+
+若已直接解压到空的工程根目录且 AGENTS.md 与 Package.swift 就在眼前，跳过部署。不要把 Baseline/Hotfix1.zip 再解压到 App。
+
+## 接手开发
+
+读完 AGENTS.md、README.md 和 Docs 全部文件。先看 05-Status.md 的实际进度。核对手机导出后按 03-Windows.md 操作。主应用可单独编译，扩展从单独的副本构建。生成器不写凭据，不创建 Apple ID，不接触手机。
+
+| 路径 | 用途 |
+|---|---|
+| App/ | 121 个 Swift 文件，含更新中的 R3.5 主应用 |
+| Baseline/Hotfix1.zip、baseline.json | 原始 118 份 Swift、Appwright 工程描述、逐文件哈希。仅作版本比对 |
+| Package.swift、xcross_project.yaml | SwiftPM 可执行产品 Soda，主目标只从 App 取源码 |
+| Config/ | 主程序和扩展 plist、隐私清单、图标源图与 1024px PNG |
+| Extension/、Shared/ | 桌面与锁屏小组件、配送实时活动、灵动岛、共享协议镜像 |
+| Tools/ | 安全部署、Windows 命令、扩展副本生成、工具测试、IPA 结构检查 |
+| Fixtures/ | 仅调试使用的 300 条语音回归语料 |
+| Docs/ | 基线审计、设计标准、构建步骤、38 项验收、测试记录和更新说明 |
+| SHA256SUMS.txt | 本次交付文件的 SHA256 清单，不含清单本身 |
+
+### 数据与回退
+
+保留手机里的原 Appwright 工程和原账本。独立签名应用可能使用不同的沙盒和钥匙串。先从旧版导出并异地保留副本，只在空测试容器验证读取、恢复、重启和对账。JSON 不保证包含钥匙串、偏好或工具模块的全部数据。若发现差异，暂停新增写入，保全新旧副本，仍从原应用查账。不要卸载、清空、自动导入或将两个库直接合并。

@@ -1,0 +1,18 @@
+test_baseline (__main__.Checks.test_baseline) ... ok
+test_checklist (__main__.Checks.test_checklist) ... ok
+test_database_boundary_static (__main__.Checks.test_database_boundary_static) ... ok
+test_network_guards_static (__main__.Checks.test_network_guards_static) ... ok
+test_projects (__main__.Checks.test_projects) ... /tmp/tmpdf69idvq/Core/Soda.xcodeproj 256 objects
+/tmp/tmpdf69idvq/WithWidgets/Soda.xcodeproj 271 objects
+ok
+test_release_config (__main__.Checks.test_release_config) ... ok
+test_unsafe_paths (__main__.Checks.test_unsafe_paths) ... ok
+test_variants (__main__.Checks.test_variants) ... ok
+test_windows_order (__main__.Checks.test_windows_order) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 0.294s
+
+OK
+Structure OK. Verify actual signatures, profiles, groups and device behavior separately.
+Structure OK. Verify actual signatures, profiles, groups and device behavior separately.
