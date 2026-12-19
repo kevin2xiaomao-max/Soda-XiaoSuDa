@@ -1312,9 +1312,10 @@ enum DataSafetySelfCheck {
         // 7d. 恢复重排：授权 → 撤旧 todo 再排新；拒绝 → 撤旧不排新
         do {
             let future = Date.now.addingTimeInterval(7200)
+            // 只带待办的旧版备份（v5）：缺失区块保留现有，恢复后重排待办提醒
             let root: [String: Any] = [
                 "app": Soda.name,
-                "version": BackupFile.currentVersion,
+                "version": 5,
                 "todos": [[
                     "title": "将来提醒",
                     "detail": "",

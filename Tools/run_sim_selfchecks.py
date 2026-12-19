@@ -8,6 +8,7 @@ failure line appears. Usage:
 
     python3 Tools/run_sim_selfchecks.py <simulator-udid> <bundle-id> [log-dir]
 """
+import os
 import re
 import select
 import subprocess
@@ -33,9 +34,11 @@ def run_group(udid: str, bundle: str, argument: str) -> str:
     )
     proc = subprocess.Popen(
         ["xcrun", "simctl", "launch", "--console-pty", udid, bundle, argument],
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
     )
-    output = []
+    # Read raw chunks via os.read: mixing select() with a buffered text reader
+    # can strand already-buffered lines where select() never sees them.
+    chunks = []
     deadline = time.time() + TIMEOUT_SECONDS
     pattern = next(p for a, p, _ in GROUPS if a == argument)
     try:
@@ -45,13 +48,13 @@ def run_group(udid: str, bundle: str, argument: str) -> str:
                 if proc.poll() is not None:
                     break
                 continue
-            line = proc.stdout.readline()
-            if not line:
+            chunk = os.read(proc.stdout.fileno(), 65536)
+            if not chunk:
                 if proc.poll() is not None:
                     break
                 continue
-            output.append(line)
-            if pattern.search("".join(output)):
+            chunks.append(chunk)
+            if pattern.search(b"".join(chunks).decode("utf-8", "replace")):
                 # Give trailing lines a moment to flush, then stop the app.
                 time.sleep(1)
                 break
@@ -64,7 +67,7 @@ def run_group(udid: str, bundle: str, argument: str) -> str:
             proc.wait(timeout=10)
         except subprocess.TimeoutExpired:
             proc.kill()
-    return "".join(output)
+    return b"".join(chunks).decode("utf-8", "replace")
 
 
 def main() -> int:
