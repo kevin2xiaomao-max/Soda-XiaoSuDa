@@ -246,13 +246,172 @@ struct TodayView: View {
 
     // 播报晨报要读的那句已经搬到侧边栏那一行（`MorningSpeech.text`），这里不再算一遍。
 
+    // MARK: 一次渲染的聚合快照（P1-03）
+
+    /// body 入口算一次、向下传：以前 dayEntries/receivables/agenda 等计算属性
+    /// 在一次渲染里被引用数十次，每次都全表 filter/sort。快照单遍扫 entries/todos/deliveries，
+    /// 口径、排序与原计算属性逐项一致；动作路径（催款等）仍用原计算属性取最新值。
+    struct TodaySnapshot {
+        var dayEntries: [LedgerEntry] = []
+        var dayIncome = 0.0
+        var dayExpense = 0.0
+        var previousIncome = 0.0
+        var receivables: [LedgerEntry] = []
+        var displayReceivables: [LedgerEntry] = []
+        var overdueCount = 0
+        var agenda: [TodoItem] = []
+        var agendaOverdueCount = 0
+        var pendingDeliveryCount = 0
+        var dayDeliveries: [Delivery] = []
+        var urgentExpiring: [ExpiryItem] = []
+        var monthDeltaCaption = ""
+        var morningLine = ""
+        var weekIndex = TodayWeekIndex()
+        var paperDueDone = 0
+        var paperDueTotal = 0
+
+        var hasAnything: Bool { !dayEntries.isEmpty || !agenda.isEmpty || !dayDeliveries.isEmpty }
+    }
+
+    private func makeSnapshot() -> TodaySnapshot {
+        var snap = TodaySnapshot()
+        let previous = calendar.date(byAdding: .day, value: -1, to: selected)
+        let now = Date.now
+        let thisStart = calendar.dateInterval(of: .month, for: now)?.start
+        let lastStart = thisStart.flatMap { calendar.date(byAdding: .month, value: -1, to: $0) }
+        var thisMonth = 0.0
+        var lastMonth = 0.0
+        var receivablesTotal = 0.0
+        let weekRange = ReportPeriod.week.interval(anchor: selected, first: selected, last: selected, calendar: calendar)
+
+        for entry in entries {
+            if calendar.isDate(entry.date, inSameDayAs: selected) {
+                snap.dayEntries.append(entry)
+                if entry.isExpense { snap.dayExpense += entry.amount }
+                else if entry.isSettled { snap.dayIncome += entry.amount }
+            } else if let previous, calendar.isDate(entry.date, inSameDayAs: previous),
+                      !entry.isExpense, entry.isSettled {
+                snap.previousIncome += entry.amount
+            }
+            if !entry.isExpense {
+                if !entry.isSettled {
+                    snap.receivables.append(entry)
+                    receivablesTotal += entry.amount
+                    if entry.overdueDays != nil { snap.overdueCount += 1 }
+                }
+                if !entry.isSettled || justSettled.contains(entry.persistentModelID) {
+                    snap.displayReceivables.append(entry)
+                }
+                if entry.isSettled, let thisStart, let lastStart {
+                    if entry.date >= thisStart && entry.date < now { thisMonth += entry.amount }
+                    else if entry.date >= lastStart && entry.date < thisStart { lastMonth += entry.amount }
+                }
+            }
+            if weekRange.contains(entry.date) {
+                let day = calendar.startOfDay(for: entry.date)
+                snap.weekIndex.marked.insert(day)
+                if !entry.isExpense && entry.isSettled {
+                    snap.weekIndex.totals[day, default: 0] += entry.amount
+                }
+            }
+        }
+        let byDue: (LedgerEntry, LedgerEntry) -> Bool = { ($0.dueDate ?? $0.date) < ($1.dueDate ?? $1.date) }
+        snap.receivables.sort(by: byDue)
+        snap.displayReceivables.sort(by: byDue)
+
+        var openTodos = 0
+        for todo in todos {
+            if !todo.isDone { openTodos += 1 }
+            if let due = todo.dueDate {
+                if weekRange.contains(due) {
+                    snap.weekIndex.marked.insert(calendar.startOfDay(for: due))
+                }
+                if calendar.isDate(due, inSameDayAs: selected) {
+                    snap.paperDueTotal += 1
+                    if todo.isDone { snap.paperDueDone += 1 }
+                }
+                if !todo.isDone,
+                   calendar.isDate(due, inSameDayAs: selected)
+                    || calendar.startOfDay(for: due) < calendar.startOfDay(for: selected) {
+                    snap.agenda.append(todo)
+                    if todo.overdueDays != nil { snap.agendaOverdueCount += 1 }
+                }
+            }
+        }
+        snap.agenda.sort { ($0.dueDate ?? .now) < ($1.dueDate ?? .now) }
+
+        for delivery in deliveries where !delivery.isDone {
+            snap.pendingDeliveryCount += 1
+            let inDay: Bool
+            if let expected = delivery.expectedAt {
+                inDay = calendar.isDate(expected, inSameDayAs: selected)
+                    || calendar.startOfDay(for: expected) < calendar.startOfDay(for: selected)
+            } else {
+                inDay = calendar.isDate(delivery.orderedAt, inSameDayAs: selected)
+            }
+            if inDay { snap.dayDeliveries.append(delivery) }
+        }
+        snap.dayDeliveries.sort { ($0.expectedAt ?? $0.orderedAt) < ($1.expectedAt ?? $1.orderedAt) }
+
+        if isToday {
+            snap.urgentExpiring = expiring.filter(\.isUrgent)
+        }
+
+        if thisStart == nil || lastStart == nil {
+            snap.monthDeltaCaption = "本月还没有数"
+        } else if lastMonth <= 0 {
+            snap.monthDeltaCaption = thisMonth > 0 ? "本月刚开张" : "本月还没有收款"
+        } else {
+            let ratio = (thisMonth - lastMonth) / lastMonth
+            let percent = Int((abs(ratio) * 100).rounded())
+            snap.monthDeltaCaption = percent == 0
+                ? "本月与上月持平"
+                : "本月比上月 \(ratio > 0 ? "↑" : "↓") \(percent)%"
+        }
+
+        // 晨报口径与 MorningLine.make 一致（待收/逾期/未做完/待送/今日进账）
+        var parts: [String] = []
+        if !snap.receivables.isEmpty {
+            parts.append("待收 \(snap.receivables.count) 笔 \(Money.text(receivablesTotal))")
+        }
+        if snap.overdueCount > 0 { parts.append("其中 \(snap.overdueCount) 笔逾期") }
+        if openTodos > 0 { parts.append("\(openTodos) 件没做完") }
+        let pending = calendar.isDateInToday(selected) ? snap.pendingDeliveryCount : 0
+        if pending > 0 { parts.append("\(pending) 单外卖没送") }
+        if calendar.isDateInToday(selected) && snap.dayIncome == 0 {
+            parts.append("今天还没有进账")
+        }
+        snap.morningLine = parts.isEmpty ? "今天没有待办，也没有欠款。" : parts.joined(separator: "，") + "。"
+        return snap
+    }
+
+    private func heroSubtitle(_ snap: TodaySnapshot) -> String {
+        if amountHidden { return "金额已隐藏，点金额旁边的眼睛看回来。" }
+        if snap.hasAnything {
+            if snap.dayIncome == 0 { return "这天没有收款" }
+            if snap.previousIncome == 0 { return "前一天没有收款，不比涨跌" }
+            let delta = snap.dayIncome - snap.previousIncome
+            if delta == 0 { return "和前一天一样，都是 \(Privacy.money(snap.dayIncome))" }
+            return "比前一天\(delta > 0 ? "多" : "少") \(Privacy.money(abs(delta))) \(delta > 0 ? "↑" : "↓")"
+        }
+        if snap.receivables.isEmpty {
+            return isToday
+                ? "来了买卖，记一笔就有数了；没空打字就说一句。"
+                : "这天既没有账，也没有要做的事。"
+        }
+        return isToday
+            ? "还没有新的记账和待办。另有 \(snap.receivables.count) 笔钱还没收到，就在旁边。"
+            : "这天没有记账和待办。另有 \(snap.receivables.count) 笔钱还没收到，就在旁边。"
+    }
+
     // MARK: 视图
 
     var body: some View {
+        let snapshot = phase == .ready ? makeSnapshot() : TodaySnapshot()
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Radius.gap) {
-                    content
+                    content(snapshot)
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 4)
@@ -280,13 +439,13 @@ struct TodayView: View {
                 if blocked { shell?.blockedTabBars.insert(.today) }
                 else { shell?.blockedTabBars.remove(.today) }
             }
-            .overlay { zoomOverlay }
+            .overlay { zoomOverlay(snapshot) }
             // 催款卡片压在页面上（连页眉一起盖住，背景变暗）
             .overlay {
                 TodayNudgeOverlay(
                     isOpen: nudgeOpen,
-                    entries: receivables,
-                    overdueCount: overdueCount,
+                    entries: snapshot.receivables,
+                    overdueCount: snapshot.overdueCount,
                     phase: nudgePhase,
                     checked: nudgedRows,
                     namespace: nudgeNamespace,
@@ -357,7 +516,7 @@ struct TodayView: View {
     // MARK: 便当格
 
     @ViewBuilder
-    private var content: some View {
+    private func content(_ snap: TodaySnapshot) -> some View {
         switch phase {
         case .loading:
             BentoPanel {
@@ -389,15 +548,15 @@ struct TodayView: View {
             }
 
         case .ready:
-            let index = weekIndex
+            let index = snap.weekIndex
             VStack(spacing: TodayLayout.gap) {
                 TodayHeroCard(
-                    income: dayIncome,
-                    expense: dayExpense,
+                    income: snap.dayIncome,
+                    expense: snap.dayExpense,
                     isToday: isToday,
                     amountHidden: amountHidden,
-                    subtitle: heroSubtitle,
-                    monthCaption: monthDeltaCaption,
+                    subtitle: heroSubtitle(snap),
+                    monthCaption: snap.monthDeltaCaption,
                     onSetHidden: { Privacy.setHidden($0) },
                     selected: $selected,
                     isMarked: { index.marked.contains(calendar.startOfDay(for: $0)) },
@@ -407,9 +566,9 @@ struct TodayView: View {
             }
             let excluded = hiddenSections
             ForEach(HomeSection.order(layout).filter { !excluded.contains($0) }, id: \.self) { section in
-                homeModule(section)
+                homeModule(section, snap)
                 if section == .summary && excluded.contains(.money) && openCard == .receivables {
-                    homeModule(.money)
+                    homeModule(.money, snap)
                 }
             }
         }
@@ -419,12 +578,12 @@ struct TodayView: View {
     @AppStorage("soda.home.hidden") private var hiddenLayout = ""
     private var hiddenSections: Set<HomeSection> { HomeSection.decode(hiddenLayout) }
 
-    @ViewBuilder private func homeModule(_ section: HomeSection) -> some View {
+    @ViewBuilder private func homeModule(_ section: HomeSection, _ snap: TodaySnapshot) -> some View {
         switch section {
         case .summary:
             BentoRow {
-                    paperTaskMini
-                    BentoStatCard(label: "待收款", value: Privacy.money(receivables.reduce(0) { $0 + $1.amount }), sentence: "\(receivables.count) 笔待结算", icon: "wallet.bifold", tone: .ink) { openNudge() }
+                    paperTaskMini(snap)
+                    BentoStatCard(label: "待收款", value: Privacy.money(snap.receivables.reduce(0) { $0 + $1.amount }), sentence: "\(snap.receivables.count) 笔待结算", icon: "wallet.bifold", tone: .ink) { openNudge() }
                 }
         case .assistant:
             Button {
@@ -460,8 +619,8 @@ struct TodayView: View {
                 )
         case .tasks:
             TodayAgendaCard(
-                agenda: agenda,
-                overdueCount: agendaOverdueCount,
+                agenda: snap.agenda,
+                overdueCount: snap.agendaOverdueCount,
                 title: isToday ? "今日待办" : "这天待办",
                 emptyLine: isToday ? "今天没有要做的事。" : "这天没有要做的事。",
                 zoomed: zoomCard == .agenda,
@@ -473,8 +632,8 @@ struct TodayView: View {
             VStack(spacing: TodayLayout.gap) {
             if !hiddenSections.contains(.money) {
             TodayReceivableBanner(
-                entries: receivables,
-                overdueCount: overdueCount,
+                entries: snap.receivables,
+                overdueCount: snap.overdueCount,
                 log: nudgeLog,
                 isOpen: nudgeOpen,
                 namespace: nudgeNamespace,
@@ -487,27 +646,27 @@ struct TodayView: View {
 
             if openCard == .receivables {
                 TodayReceivablesPanel(
-                    entries: displayReceivables,
-                    outstanding: receivables,
+                    entries: snap.displayReceivables,
+                    outstanding: snap.receivables,
                     showAll: $showAllReceivables,
                     onSettle: { markSettled($0) },
-                    onDunning: { dunningRequest = DunningRequest(entries: receivables) }
+                    onDunning: { dunningRequest = DunningRequest(entries: snap.receivables) }
                 )
             }
             }
         case .brief:
             BentoRow {
-                TodayMorningCard(isToday: isToday, line: Privacy.text(morningLine)) {
-                    aiRequest = AIRequest(seed: morningLine)
+                TodayMorningCard(isToday: isToday, line: Privacy.text(snap.morningLine)) {
+                    aiRequest = AIRequest(seed: snap.morningLine)
                 }
 
-                detailCard
+                detailCard(snap)
             }
         case .deliveries:
-            deliveryBlock
+            deliveryBlock(snap)
         case .expiry:
-            if !urgentExpiring.isEmpty {
-                ExpiryTodayCard(items: urgentExpiring)
+            if !snap.urgentExpiring.isEmpty {
+                ExpiryTodayCard(items: snap.urgentExpiring)
             }
         case .festival:
             FestivalTodayCard()
@@ -515,13 +674,9 @@ struct TodayView: View {
         }
     }
 
-    private var paperTaskMini: some View {
-        let due = todos.filter { item in
-            guard let date = item.dueDate else { return false }
-            return calendar.isDate(date, inSameDayAs: selected)
-        }
-        let done = due.filter(\.isDone).count
-        let total = due.count
+    private func paperTaskMini(_ snap: TodaySnapshot) -> some View {
+        let done = snap.paperDueDone
+        let total = snap.paperDueTotal
         return Button { openZoom(.agenda) } label: {
             VStack(alignment: .leading, spacing: 8) {
                 Text(isToday ? "今日待办" : "这天待办").font(.caption.weight(.semibold)).foregroundStyle(Ink.secondary)
@@ -533,7 +688,7 @@ struct TodayView: View {
                         Capsule().fill(fill ? Brand.color : Color.secondary.opacity(0.18)).frame(height: 5)
                     }
                 }.accessibilityHidden(true)
-                Text("\(agenda.count) 件待处理（含逾期）").font(.caption).foregroundStyle(Ink.secondary)
+                Text("\(snap.agenda.count) 件待处理（含逾期）").font(.caption).foregroundStyle(Ink.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(16)
@@ -645,16 +800,16 @@ struct TodayView: View {
     // MARK: 配送（跨整行）
 
     @ViewBuilder
-    private var deliveryBlock: some View {
-        let all = dayDeliveries
+    private func deliveryBlock(_ snap: TodaySnapshot) -> some View {
+        let all = snap.dayDeliveries
         let items = showAllDeliveries ? all : Array(all.prefix(3))
 
         if !items.isEmpty {
             BentoPanel(
                 title: "今天要送",
                 note: "\(all.count) 单",
-                footnote: pendingDeliveries.count > all.count
-                    ? "另有 \(pendingDeliveries.count - all.count) 单排在别的日子，在配送列表里。"
+                footnote: snap.pendingDeliveryCount > all.count
+                    ? "另有 \(snap.pendingDeliveryCount - all.count) 单排在别的日子，在配送列表里。"
                     : nil
             ) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, delivery in
@@ -706,8 +861,8 @@ struct TodayView: View {
                     } label: {
                         HStack(spacing: 8) {
                             Label(
-                                pendingDeliveries.count > all.count
-                                    ? "全部配送（待送 \(pendingDeliveries.count) 单）"
+                                snap.pendingDeliveryCount > all.count
+                                    ? "全部配送（待送 \(snap.pendingDeliveryCount) 单）"
                                     : "配送列表",
                                 systemImage: "list.bullet"
                             )
@@ -728,11 +883,11 @@ struct TodayView: View {
 
     // MARK: 小卡：明细
 
-    private var detailCard: some View {
+    private func detailCard(_ snap: TodaySnapshot) -> some View {
         BentoStatCard(
             label: "当天明细",
-            value: dayEntries.isEmpty ? "没有" : "\(dayEntries.count) 笔",
-            sentence: detailSentence,
+            value: snap.dayEntries.isEmpty ? "没有" : "\(snap.dayEntries.count) 笔",
+            sentence: detailSentence(snap),
             icon: "list.bullet.rectangle",
             expanded: zoomCard == .entries
         ) {
@@ -742,9 +897,9 @@ struct TodayView: View {
         .modifier(ZoomGrow(id: ZoomID.entries, namespace: zoomNamespace, isSource: zoomCard != .entries, reduceMotion: reduceMotion))
     }
 
-    private var detailSentence: String {
-        if dayEntries.isEmpty { return isToday ? "今天还没有记账。" : "这天还没有记账。" }
-        return "收 \(Privacy.money(dayIncome)) · 支 \(Privacy.money(dayExpense))"
+    private func detailSentence(_ snap: TodaySnapshot) -> String {
+        if snap.dayEntries.isEmpty { return isToday ? "今天还没有记账。" : "这天还没有记账。" }
+        return "收 \(Privacy.money(snap.dayIncome)) · 支 \(Privacy.money(snap.dayExpense))"
     }
 
     /// 一行明细：点开就改这一笔（和待收行区分开：那一行是去客户页）
@@ -813,7 +968,7 @@ struct TodayView: View {
     /// 点小卡：卡片自己长成一张详情（matchedGeometry，唯一源是详情），背景变暗；返回反向播放。
     /// 详情是实色纸面板（不是玻璃）：整屏大玻璃会把底下的字透上来，读不清。
     @ViewBuilder
-    private var zoomOverlay: some View {
+    private func zoomOverlay(_ snap: TodaySnapshot) -> some View {
         if let card = zoomCard {
             ZStack {
                 Color.black
@@ -832,7 +987,7 @@ struct TodayView: View {
                                 .foregroundStyle(.primary)
                                 .accessibilityAddTraits(.isHeader)
 
-                            Text(zoomSubline(card))
+                            Text(zoomSubline(card, snap))
                                 .font(.caption)
                                 .foregroundStyle(Ink.secondary)
                         }
@@ -858,14 +1013,14 @@ struct TodayView: View {
                         .fill(Paper.hairline)
                         .frame(height: 0.5)
 
-                    if needsZoomScroll(card) {
+                    if needsZoomScroll(card, snap) {
                         ScrollView {
-                            zoomRows(card)
+                            zoomRows(card, snap)
                         }
                         .scrollIndicators(.hidden)
                         .frame(maxHeight: 430)
                     } else {
-                        zoomRows(card)
+                        zoomRows(card, snap)
                     }
 
                     Rectangle()
@@ -896,18 +1051,18 @@ struct TodayView: View {
         }
     }
 
-    private func zoomSubline(_ card: OpenCard) -> String {
+    private func zoomSubline(_ card: OpenCard, _ snap: TodaySnapshot) -> String {
         if card == .agenda {
-            return agenda.isEmpty ? "今天没有要做的事" : "\(agenda.count) 件未完成"
+            return snap.agenda.isEmpty ? "今天没有要做的事" : "\(snap.agenda.count) 件未完成"
         }
-        if dayEntries.isEmpty { return isToday ? "今天还没有记账" : "这天还没有记账" }
-        return "收 \(Privacy.money(dayIncome)) · 支 \(Privacy.money(dayExpense))"
+        if snap.dayEntries.isEmpty { return isToday ? "今天还没有记账" : "这天还没有记账" }
+        return "收 \(Privacy.money(snap.dayIncome)) · 支 \(Privacy.money(snap.dayExpense))"
     }
 
     /// 行数少时按内容高（不把面板拉成满屏），多时才给滚动
-    private func needsZoomScroll(_ card: OpenCard) -> Bool {
-        if card == .agenda { return agenda.count > 5 }
-        return dayEntries.count > 5
+    private func needsZoomScroll(_ card: OpenCard, _ snap: TodaySnapshot) -> Bool {
+        if card == .agenda { return snap.agenda.count > 5 }
+        return snap.dayEntries.count > 5
     }
 
     private func zoomFootnote(_ card: OpenCard) -> String {
@@ -915,24 +1070,24 @@ struct TodayView: View {
     }
 
     @ViewBuilder
-    private func zoomRows(_ card: OpenCard) -> some View {
+    private func zoomRows(_ card: OpenCard, _ snap: TodaySnapshot) -> some View {
         VStack(spacing: 0) {
             if card == .agenda {
                 TodayAgendaZoomRows(
-                    agenda: agenda,
+                    agenda: snap.agenda,
                     showAll: $showAllAgenda,
                     onToggle: { toggle($0) },
                     onDelete: { deleteTodo($0) }
                 )
             } else {
-                entriesZoomRows
+                entriesZoomRows(snap)
             }
         }
     }
 
     @ViewBuilder
-    private var entriesZoomRows: some View {
-        if dayEntries.isEmpty {
+    private func entriesZoomRows(_ snap: TodaySnapshot) -> some View {
+        if snap.dayEntries.isEmpty {
             TodayZoomRow(showsDivider: false) {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(isToday ? "今天还没有记账。" : "这天还没有记账。")
@@ -946,8 +1101,8 @@ struct TodayView: View {
                 }
             }
         } else {
-            ForEach(Array(dayEntries.enumerated()), id: \.element.id) { index, entry in
-                TodayZoomRow(showsDivider: index < dayEntries.count - 1) {
+            ForEach(Array(snap.dayEntries.enumerated()), id: \.element.id) { index, entry in
+                TodayZoomRow(showsDivider: index < snap.dayEntries.count - 1) {
                     detailRow(entry)
                         .contextMenu {
                             Button("删除这笔", systemImage: "trash", role: .destructive) {
@@ -1090,6 +1245,7 @@ struct TodayView: View {
 struct TodayWeekIndex {
     var marked = Set<Date>()
     var totals = [Date: Double]()
+    init() {}
     init(entries: [LedgerEntry], todos: [TodoItem], anchor: Date, calendar: Calendar) {
         let range = ReportPeriod.week.interval(anchor: anchor, first: anchor, last: anchor, calendar: calendar)
         for entry in entries where range.contains(entry.date) {

@@ -87,6 +87,23 @@ struct BackupSnapshot {
         var createdAt: Date
     }
 
+    /// v7：助手提醒（原存 UserDefaults，不进 SwiftData）
+    struct ReminderRow {
+        var id: String
+        var title: String
+        var fireAt: Date
+        var createdAt: Date
+    }
+
+    /// v7：倒数日（原存 UserDefaults，不进 SwiftData）
+    struct CountdownRow {
+        var id: String
+        var title: String
+        var date: Date
+        var repeatYearly: Bool
+        var remind: Bool
+    }
+
     var entries: [EntryRow] = []
     var customers: [CustomerRow] = []
     var todos: [TodoRow] = []
@@ -95,6 +112,12 @@ struct BackupSnapshot {
     var deliveries: [DeliveryRow] = []
     /// v5 起才有：v4 及更早的备份里没有这一块，读出来就是空的
     var expiries: [ExpiryRow] = []
+    /// v7 起才有。nil = 这份备份里没有这一块（旧备份），恢复时**保留现有**；
+    /// 非 nil（含空数组）= 备份明确写了这一块，恢复时整块替换。
+    var assistantReminders: [ReminderRow]? = nil
+    var countdowns: [CountdownRow]? = nil
+    /// 文件里实际出现的区块键。缺失区块恢复时保留现有数据，绝不当空表清空（P1-01）。
+    var presentBlocks: Set<String> = []
     /// 账目里写了客户名（没有客户编号）、但客户簿里没有这一位：恢复后会记成散客，成功回执里会说出来
     var orphanEntryCount: Int = 0
     /// 读进来的文件版本（没写版本号当 v1）
@@ -103,12 +126,32 @@ struct BackupSnapshot {
     var isEmpty: Bool {
         entries.isEmpty && customers.isEmpty && todos.isEmpty
             && memos.isEmpty && rules.isEmpty && deliveries.isEmpty && expiries.isEmpty
+            && (assistantReminders?.isEmpty ?? true) && (countdowns?.isEmpty ?? true)
+    }
+
+    /// 全部区块键 → 人话名（确认卡与摘要共用）
+    static let blockLabels: [(key: String, label: String)] = [
+        ("customers", "客户"), ("entries", "账目"), ("todos", "待办"), ("memos", "备忘"),
+        ("recurringRules", "周期规则"), ("deliveries", "配送单"), ("expiries", "临期货"),
+        ("assistantReminders", "助手提醒"), ("countdowns", "倒数日")
+    ]
+
+    /// 这份备份里没有、恢复时保留现有数据的区块名
+    var preservedBlockLabels: [String] {
+        Self.blockLabels.filter { !presentBlocks.contains($0.key) }.map(\.label)
     }
 
     var summaryLine: String {
-        "客户 \(customers.count) 位 · 账目 \(entries.count) 笔 · 待办 \(todos.count) 件"
+        var line = "客户 \(customers.count) 位 · 账目 \(entries.count) 笔 · 待办 \(todos.count) 件"
             + " · 备忘 \(memos.count) 条 · 规则 \(rules.count) 条 · 配送 \(deliveries.count) 单"
             + " · 临期货 \(expiries.count) 件"
+        if let assistantReminders { line += " · 助手提醒 \(assistantReminders.count) 条" }
+        if let countdowns { line += " · 倒数日 \(countdowns.count) 个" }
+        let preserved = preservedBlockLabels
+        if !presentBlocks.isEmpty && !preserved.isEmpty {
+            line += "。这份备份里没有「\(preserved.joined(separator: "、"))」，恢复时保留现在这份、不清空"
+        }
+        return line
     }
 }
 
@@ -134,9 +177,11 @@ enum BackupFault: LocalizedError {
 
 enum BackupFile {
     /// 现在的备份格式（唯一版本常量：导出写它，读取校验它）。读到更新的版本直接拒绝，不拿旧代码硬猜。
-    /// v5 加了「临期货」一块；v6 加了客户 UUID / 电话、账目 customerID、备忘 updatedAt。
-    /// v1–v5 的备份照原样读：没有新字段就按旧规则（名字挂账）恢复。
-    static let currentVersion = 6
+    /// v5 加了「临期货」一块；v6 加了客户 UUID / 电话、账目 customerID、备忘 updatedAt；
+    /// v7 加了助手提醒 + 倒数日两块。
+    /// v1–v6 的备份照原样读：没有新字段就按旧规则（名字挂账）恢复；
+    /// 文件里缺失的区块恢复时保留现有数据，绝不当空表清空（P1-01）。
+    static let currentVersion = 7
 
     /// 每一种坏法都说清楚是哪个区块、第几条、哪个字段——损坏的行绝不静默丢掉
     enum Failure: LocalizedError {
@@ -154,9 +199,12 @@ enum BackupFile {
         case ambiguousCustomerName(String, Int)
         case danglingCustomerID(Int, String)
         case pendingChanges
+        case duplicateRowID(String, Int, Int)
 
         var errorDescription: String? {
             switch self {
+            case .duplicateRowID(let block, let first, let second):
+                return "备份里「\(block)」第 \(first) 条和第 \(second) 条的编号重复了，没法确定该保留哪一条。现有数据没动。"
             case .pendingChanges:
                 return "还有未保存的编辑，请先保存或取消，再恢复或清空。"
             case .notBackup:
@@ -250,24 +298,38 @@ enum BackupFile {
         }
         guard version <= currentVersion else { throw Failure.tooNew(version) }
 
-        let keys = [
+        let ledgerKeys = [
             "entries", "customers", "todos", "memos", "recurringRules", "deliveries", "expiries"
         ]
+        let keys = ledgerKeys + ["assistantReminders", "countdowns"]
         guard keys.contains(where: { root[$0] is [Any] }) else { throw Failure.notBackup }
         for key in keys where root[key] is NSNull { throw Failure.badBlock(key) }
+        // 出现的区块必须是列表（写了却不是列表 = 损坏，不当缺失放过）
+        for key in keys where root[key] != nil {
+            guard root[key] is [Any] else { throw Failure.badBlock(key) }
+        }
+        let present = Set(keys.filter { root[$0] is [Any] })
 
-        if version == currentVersion {
-            for key in keys {
-                guard let list = root[key] as? [Any] else { throw Failure.badBlock(key) }
-                if let counts = root["counts"] {
-                    guard let table = counts as? [String: Any],
-                          let expected = number(table[key]), expected == Double(list.count)
-                    else { throw Failure.badBlock(key) }
-                }
+        // 按版本定义必需区块：
+        // - v7（当前）：九区块齐全 + counts 逐块一致；
+        // - v6：七个账本区块齐全（提醒/倒数日那时还不在备份里，缺失=保留现有）；
+        // - v1–v5：年代久远、区块构成不一，只要求至少一块可认；缺失区块保留现有、不清空。
+        // counts 若写了，出现的每一块都要对得上（防截断/篡改）。
+        let required: [String] = version >= 7 ? keys : (version == 6 ? ledgerKeys : [])
+        for key in required where !present.contains(key) { throw Failure.badBlock(key) }
+        if let counts = root["counts"] {
+            guard let table = counts as? [String: Any] else { throw Failure.badBlock("counts") }
+            for key in present {
+                guard let list = root[key] as? [Any],
+                      let expected = number(table[key]), expected == Double(list.count)
+                else { throw Failure.badBlock(key) }
             }
+        } else if version >= 7 {
+            throw Failure.badBlock("counts")
         }
         var snapshot = BackupSnapshot()
         snapshot.version = version
+        snapshot.presentBlocks = present
 
         snapshot.customers = try rows(root["customers"], "客户").enumerated().map { index, row in
             let n = index + 1
@@ -384,6 +446,34 @@ enum BackupFile {
             )
         }
 
+        if present.contains("assistantReminders") {
+            snapshot.assistantReminders = try rows(root["assistantReminders"], "助手提醒").enumerated().map { index, row in
+                let n = index + 1
+                let id = text(row["id"]).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard UUID(uuidString: id) != nil else { throw Failure.badField("id（编号）", "助手提醒", n) }
+                return BackupSnapshot.ReminderRow(
+                    id: id,
+                    title: try requiredText(row, "title", "助手提醒", n),
+                    fireAt: try requiredDate(row, "fireAt", "助手提醒", n),
+                    createdAt: try optionalDate(row, "createdAt", "助手提醒", n) ?? .now
+                )
+            }
+        }
+        if present.contains("countdowns") {
+            snapshot.countdowns = try rows(root["countdowns"], "倒数日").enumerated().map { index, row in
+                let n = index + 1
+                let id = text(row["id"]).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard UUID(uuidString: id) != nil else { throw Failure.badField("id（编号）", "倒数日", n) }
+                return BackupSnapshot.CountdownRow(
+                    id: id,
+                    title: try requiredText(row, "title", "倒数日", n),
+                    date: try requiredDate(row, "date", "倒数日", n),
+                    repeatYearly: try strictFlag(row, "repeatYearly", fallback: false, "倒数日", n),
+                    remind: try strictFlag(row, "remind", fallback: true, "倒数日", n)
+                )
+            }
+        }
+
         guard !snapshot.isEmpty else { throw Failure.empty }
 
         // 整份校验都在删任何数据之前做完：重复客户编号 / 旧版同名歧义 / 账目悬空引用
@@ -410,16 +500,65 @@ enum BackupFile {
         context.autosaveEnabled = false
         defer { context.autosaveEnabled = autosave }
 
+        // 缺失区块保留现有：只删/只写文件里实际出现的区块（P1-01）。
+        // presentBlocks 为空只可能来自手工构造的快照，按旧行为整份替换。
+        let present = snapshot.presentBlocks.isEmpty
+            ? Set(["entries", "customers", "todos", "memos", "recurringRules", "deliveries", "expiries"])
+            : snapshot.presentBlocks
+        // 客户整块替换但账目保留时，先记下保留账目的客户编号/名字，写完新客户再挂回去，
+        // 不让保留的账目无声变成散客。账目整块替换但客户保留时，insert 直接挂现有客户。
+        var preservedLinks: [(entry: LedgerEntry, uid: String, name: String)] = []
         do {
-            try deleteAll(context: context)
+            if present.contains("customers") && !present.contains("entries") {
+                preservedLinks = try context.fetch(FetchDescriptor<LedgerEntry>()).compactMap { entry in
+                    guard let customer = entry.customer else { return nil }
+                    return (entry, customer.uid ?? "", customer.name)
+                }
+            }
+            try deleteBlocks(present, context: context)
             if faultStage == .delete { throw BackupFault.injected(.delete) }
-            try insert(snapshot, context: context, faultStage: faultStage)
+            try insert(snapshot, present: present, context: context, faultStage: faultStage)
+            if !preservedLinks.isEmpty {
+                let restored = try context.fetch(FetchDescriptor<Customer>())
+                let byID = Dictionary(restored.compactMap { c in c.uid.map { ($0, c) } }, uniquingKeysWith: { first, _ in first })
+                let byName = Dictionary(grouping: restored, by: \.name)
+                for link in preservedLinks {
+                    if !link.uid.isEmpty, let match = byID[link.uid] {
+                        link.entry.customer = match
+                    } else if let matches = byName[link.name], matches.count == 1 {
+                        link.entry.customer = matches[0]
+                    }
+                }
+            }
             if faultStage == .save { throw BackupFault.injected(.save) }
             try context.save()
         } catch {
             // 删掉的、插进去的全退回去：原账本完好
             context.rollback()
             throw error
+        }
+
+        // v7：助手提醒 / 倒数日整块替换（旧备份没有这两块就保留现有）。
+        // 写盘已成功才动 UserDefaults；编码在解析阶段已校验、这里再预编码确认，
+        // 写后读回核对，失败必须可见，禁止静默部分成功。
+        // rescheduleReminders=false 是自检隔离模式：只做账本事务，不动本地提醒/倒数日与通知
+        if rescheduleReminders, snapshot.assistantReminders != nil || snapshot.countdowns != nil {
+            let remindersOK = snapshot.assistantReminders.map {
+                AssistantReminderStore.replaceForRestore($0.map {
+                    AssistantReminder(id: UUID(uuidString: $0.id) ?? UUID(), title: $0.title, fireAt: $0.fireAt, createdAt: $0.createdAt)
+                })
+            } ?? true
+            let countdownsOK = snapshot.countdowns.map {
+                CountdownStore.shared.replaceForRestore($0.map {
+                    CountdownItem(id: UUID(uuidString: $0.id) ?? UUID(), title: $0.title, date: $0.date, repeatYearly: $0.repeatYearly, remind: $0.remind)
+                })
+            } ?? true
+            if !remindersOK || !countdownsOK {
+                AlertPresenter.present(
+                    title: "提醒或倒数日没能写进去",
+                    message: "账本已经恢复完成，但助手提醒/倒数日的本地保存核对失败，现有提醒可能还是旧的。请打开提醒与倒数日逐条确认。"
+                )
+            }
         }
 
         guard rescheduleReminders else { return }
@@ -430,7 +569,7 @@ enum BackupFile {
             SurfaceHub.shared.refresh(context.container)
         }
 
-        // 提醒不跟着备份走：系统里那几条请求还指着刚删掉的旧待办（以及旧 id），
+        // 待办提醒：系统里那几条请求还指着刚删掉的旧待办（以及旧 id），
         // 写盘成功以后按恢复出来的待办重排一遍，行上的小铃铛才不是哑的。
         // 放在事务外面：通知出问题不能被报成「恢复失败」，
         // 但也不能静默——数据已恢复、提醒没重排，必须让用户知道（P0 数据安全）。
@@ -487,6 +626,19 @@ enum BackupFile {
     /// - 账目引用了不存在的客户编号（悬空）：报错；
     /// - 旧版账目写了客户名、客户簿里没有：保持原有行为，记成散客并计数。
     private static func validate(_ snapshot: inout BackupSnapshot) throws {
+        // 提醒 / 倒数日编号重复：通知 id 由它拼出来，重复会互相覆盖，删数据前拒绝
+        func checkUnique(_ ids: [String], _ block: String) throws {
+            var firstIndex: [String: Int] = [:]
+            for (index, id) in ids.enumerated() {
+                if let first = firstIndex[id] {
+                    throw Failure.duplicateRowID(block, first + 1, index + 1)
+                }
+                firstIndex[id] = index
+            }
+        }
+        try checkUnique((snapshot.assistantReminders ?? []).map(\.id), "助手提醒")
+        try checkUnique((snapshot.countdowns ?? []).map(\.id), "倒数日")
+
         var uidFirstIndex: [String: Int] = [:]
         var nameIndices: [String: [Int]] = [:]
 
@@ -506,6 +658,12 @@ enum BackupFile {
             for (name, indices) in nameIndices where indices.count > 1 {
                 throw Failure.ambiguousCustomerName(name, indices.count)
             }
+        }
+
+        // 客户区块缺失（保留现有客户）：账目在写入时挂现有客户，
+        // 解析阶段无从判断悬空/散客，不在这里误拒
+        guard snapshot.presentBlocks.contains("customers") || snapshot.presentBlocks.isEmpty else {
+            return
         }
 
         var orphans = 0
@@ -534,13 +692,21 @@ enum BackupFile {
     @MainActor
     private static func insert(
         _ snapshot: BackupSnapshot,
+        present: Set<String>,
         context: ModelContext,
         faultStage: BackupStage? = nil
     ) throws {
 
         var customersByID: [String: Customer] = [:]
         var customersByName: [String: Customer] = [:]
-        for row in snapshot.customers {
+        // 客户区块缺失（保留现有）而账目整块替换：新账目挂到现有客户上
+        if !present.contains("customers") && present.contains("entries") {
+            for customer in try context.fetch(FetchDescriptor<Customer>()) {
+                if let uid = customer.uid, !uid.isEmpty { customersByID[uid] = customer }
+                if customersByName[customer.name] == nil { customersByName[customer.name] = customer }
+            }
+        }
+        for row in present.contains("customers") ? snapshot.customers : [] {
             let customer = Customer(
                 name: row.name,
                 term: row.term,
@@ -556,7 +722,7 @@ enum BackupFile {
         }
         if faultStage == .insertCustomers { throw BackupFault.injected(.insertCustomers) }
 
-        for row in snapshot.entries {
+        for row in present.contains("entries") ? snapshot.entries : [] {
             let customerID = row.customerID.trimmingCharacters(in: .whitespacesAndNewlines)
             let customer: Customer?
             if !customerID.isEmpty {
@@ -584,7 +750,7 @@ enum BackupFile {
         }
         if faultStage == .insertEntries { throw BackupFault.injected(.insertEntries) }
 
-        for row in snapshot.todos {
+        for row in present.contains("todos") ? snapshot.todos : [] {
             context.insert(
                 TodoItem(
                     title: row.title,
@@ -598,7 +764,7 @@ enum BackupFile {
             )
         }
 
-        for row in snapshot.memos {
+        for row in present.contains("memos") ? snapshot.memos : [] {
             context.insert(
                 Memo(
                     title: row.title,
@@ -610,7 +776,7 @@ enum BackupFile {
             )
         }
 
-        for row in snapshot.rules {
+        for row in present.contains("recurringRules") ? snapshot.rules : [] {
             context.insert(
                 RecurringRule(
                     title: row.title,
@@ -625,7 +791,7 @@ enum BackupFile {
             )
         }
 
-        for row in snapshot.deliveries {
+        for row in present.contains("deliveries") ? snapshot.deliveries : [] {
             context.insert(
                 Delivery(
                     guestName: row.guestName,
@@ -642,7 +808,7 @@ enum BackupFile {
             )
         }
 
-        for row in snapshot.expiries {
+        for row in present.contains("expiries") ? snapshot.expiries : [] {
             context.insert(
                 ExpiryItem(
                     name: row.name,
@@ -659,13 +825,36 @@ enum BackupFile {
     /// 只删对象、不 save：清空与写入共用同一个事务
     @MainActor
     private static func deleteAll(context: ModelContext) throws {
-        try context.fetch(FetchDescriptor<LedgerEntry>()).forEach { context.delete($0) }
-        try context.fetch(FetchDescriptor<TodoItem>()).forEach { context.delete($0) }
-        try context.fetch(FetchDescriptor<Memo>()).forEach { context.delete($0) }
-        try context.fetch(FetchDescriptor<RecurringRule>()).forEach { context.delete($0) }
-        try context.fetch(FetchDescriptor<Delivery>()).forEach { context.delete($0) }
-        try context.fetch(FetchDescriptor<ExpiryItem>()).forEach { context.delete($0) }
-        try context.fetch(FetchDescriptor<Customer>()).forEach { context.delete($0) }
+        try deleteBlocks(
+            ["entries", "customers", "todos", "memos", "recurringRules", "deliveries", "expiries"],
+            context: context
+        )
+    }
+
+    /// 只删出现的区块：缺失区块的现有数据原样保留（P1-01）
+    @MainActor
+    private static func deleteBlocks(_ present: Set<String>, context: ModelContext) throws {
+        if present.contains("entries") {
+            try context.fetch(FetchDescriptor<LedgerEntry>()).forEach { context.delete($0) }
+        }
+        if present.contains("todos") {
+            try context.fetch(FetchDescriptor<TodoItem>()).forEach { context.delete($0) }
+        }
+        if present.contains("memos") {
+            try context.fetch(FetchDescriptor<Memo>()).forEach { context.delete($0) }
+        }
+        if present.contains("recurringRules") {
+            try context.fetch(FetchDescriptor<RecurringRule>()).forEach { context.delete($0) }
+        }
+        if present.contains("deliveries") {
+            try context.fetch(FetchDescriptor<Delivery>()).forEach { context.delete($0) }
+        }
+        if present.contains("expiries") {
+            try context.fetch(FetchDescriptor<ExpiryItem>()).forEach { context.delete($0) }
+        }
+        if present.contains("customers") {
+            try context.fetch(FetchDescriptor<Customer>()).forEach { context.delete($0) }
+        }
     }
 
     // MARK: 取值（严格：坏了就报，不猜）
@@ -836,6 +1025,8 @@ struct BackupPageView: View {
     @State private var alertMessage = ""
     @State private var showingAlert = false
     @State private var note: String?
+    @State private var reminderCount = 0
+    @State private var countdownCount = 0
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -846,7 +1037,7 @@ struct BackupPageView: View {
     private var localSummary: String {
         "客户 \(customers.count) 位 · 账目 \(entries.count) 笔 · 待办 \(todos.count) 件"
             + " · 备忘 \(memos.count) 条 · 规则 \(rules.count) 条 · 配送 \(deliveries.count) 单"
-            + " · 临期货 \(expiries.count) 件"
+            + " · 临期货 \(expiries.count) 件 · 助手提醒 \(reminderCount) 条 · 倒数日 \(countdownCount) 个"
     }
 
     var body: some View {
@@ -866,6 +1057,10 @@ struct BackupPageView: View {
                     LabeledContent("配送单", value: "\(deliveries.count) 单")
                         .cardRow()
                     LabeledContent("临期货", value: "\(expiries.count) 件")
+                        .cardRow()
+                    LabeledContent("助手提醒", value: "\(reminderCount) 条")
+                        .cardRow()
+                    LabeledContent("倒数日", value: "\(countdownCount) 个")
                         .cardRow(bottom: true)
 
                     Text("其中 \(dueCount) 笔账带着约定收款日，导出的 JSON 会一起带上。")
@@ -896,7 +1091,7 @@ struct BackupPageView: View {
                             .cardRow()
                     }
 
-                    Text("是真正的 .json 文件：分享到「文件」、发给自己都行。里面有客户、账目、待办、备忘、周期规则、配送单和临期货。")
+                    Text("是真正的 .json 文件：分享到「文件」、发给自己都行。里面有客户、账目、待办、备忘、周期规则、配送单、临期货、助手提醒和倒数日。")
                         .sectionNote()
                 } header: {
                     Text("导出").pinnedHeader()
@@ -926,7 +1121,7 @@ struct BackupPageView: View {
                             .cardRow(bottom: true)
                     }
 
-                    Text("导入前逐条校验（版本、类型、金额、日期、必填）：任何一条不对就整份不导入、并指名说是哪一条；覆盖那一一步是一个事务，写盘失败会整份回滚，现有数据一点都不会动。")
+                    Text("导入前逐条校验（版本、类型、金额、日期、必填）：任何一条不对就整份不导入、并指名说是哪一条；覆盖那一步是一个事务，写盘失败会整份回滚。旧版备份里没有的区块（比如助手提醒、倒数日）恢复时保留现在这份，不会清空。")
                         .sectionNote()
                 } header: {
                     Text("恢复").pinnedHeader()
@@ -959,6 +1154,10 @@ struct BackupPageView: View {
             .toolbar(.hidden, for: .navigationBar)
             // 工具栏/按钮一律墨色，绿只留给页面里的强调
             .tint(.primary)
+            .onAppear {
+                reminderCount = AssistantReminderStore.load().count
+                countdownCount = CountdownStore.shared.items.count
+            }
             // 覆盖恢复的最后一道：墨色滑块拖到最右才动手（减弱动效时换成普通按钮）。
             // 放在页眉之后：遮罩连页眉一起压暗，不留一条亮边
             .overlay { restoreConfirmOverlay }
@@ -1048,6 +1247,9 @@ struct BackupPageView: View {
     private func makeExport() {
         exportedURL = nil
         note = nil
+        let reminders = AssistantReminderStore.load()
+        reminderCount = reminders.count
+        countdownCount = CountdownStore.shared.items.count
         let text = Backup.json(
             entries: entries,
             customers: customers,
@@ -1055,7 +1257,13 @@ struct BackupPageView: View {
             memos: memos,
             rules: rules,
             deliveries: deliveries,
-            expiries: expiries
+            expiries: expiries,
+            assistantReminders: reminders.map {
+                BackupSnapshot.ReminderRow(id: $0.id.uuidString, title: $0.title, fireAt: $0.fireAt, createdAt: $0.createdAt)
+            },
+            countdowns: CountdownStore.shared.items.map {
+                BackupSnapshot.CountdownRow(id: $0.id.uuidString, title: $0.title, date: $0.date, repeatYearly: $0.repeatYearly, remind: $0.remind)
+            }
         )
         // 拼不出来就直说：以前这里会写下一个空的 `{}` 文件、还报「已生成」，
         // 那种备份拿到手才发现是空的，比失败更坑

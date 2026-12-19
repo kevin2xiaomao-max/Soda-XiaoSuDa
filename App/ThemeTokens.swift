@@ -169,8 +169,8 @@ enum ThemeMaterial: String, CaseIterable, Identifiable, Hashable {
 
     var caption: String {
         switch self {
-        case .liquid: "液态玻璃仅用于浮动操作，内容卡片保持实色。"
-        case .frosted: "内容卡片保持实色，浮动效果可在外观中调整。"
+        case .liquid: "重点卡片与浮动控件用液态玻璃，普通卡片降为毛玻璃，列表行实色。"
+        case .frosted: "卡片与浮动控件用毛玻璃材质，列表行实色。"
         case .solid: "卡片与列表随外观切换，始终使用实色。"
         }
     }
@@ -285,19 +285,29 @@ private struct ThemeSurfaceModifier<S: InsettableShape>: ViewModifier {
 
     @ViewBuilder
     private func surface(palette: ThemePalette, effective: ThemeMaterial) -> some View {
-        // 原生风格：所有角色一律用系统分组卡实色面，不用玻璃、不投阴影。
-        // 只有浮动胶囊多一圈发丝描边，和系统按钮的层次一致。
-        shape
-            .fill(palette.surface)
-            .overlay {
-                if let tint { shape.fill(tint) }
+        // 三档真生效（P1-05 恢复入口时一并接通，原解析矩阵不变）：
+        // solid = 系统分组卡实色面（与恢复前画面一致）；frosted = 毛玻璃材质 + 实色薄罩保可读；
+        // liquid = 原生液态玻璃（解析已保证只落重点卡片/浮动胶囊，列表行与降低透明度落 solid）。
+        Group {
+            switch effective {
+            case .solid:
+                shape.fill(palette.surface)
+            case .frosted:
+                shape.fill(.ultraThinMaterial)
+                    .overlay { shape.fill(palette.surface.opacity(0.55)) }
+            case .liquid:
+                Color.clear.glassEffect(liquidGlass, in: shape)
             }
-            .overlay {
-                if role != .listRow {
-                    shape.strokeBorder(palette.separator.opacity(scheme == .dark ? 0.55 : 0.40), lineWidth: 1)
-                        .allowsHitTesting(false)
-                }
+        }
+        .overlay {
+            if let tint { shape.fill(tint) }
+        }
+        .overlay {
+            if role != .listRow {
+                shape.strokeBorder(palette.separator.opacity(scheme == .dark ? 0.55 : 0.40), lineWidth: 1)
+                    .allowsHitTesting(false)
             }
+        }
     }
 
     /// 液态玻璃的样式：默认就是原来的 `Glass.regular`；

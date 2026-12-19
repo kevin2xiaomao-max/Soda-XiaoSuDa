@@ -105,6 +105,18 @@ final class CountdownStore {
         CountdownAlerts.sync(items)
     }
 
+    /// 备份恢复整块替换：预编码确认 → 解除损坏保护 → 写列表（didSet 落盘）→ 读回核对 → 核对通知。
+    /// CountdownAlerts.sync 先撤全部 countdown- 前缀再按新列表排，防重复/遗留。
+    @discardableResult
+    func replaceForRestore(_ newItems: [CountdownItem]) -> Bool {
+        guard let data = try? JSONEncoder().encode(newItems) else { return false }
+        loadFailed = false
+        items = newItems
+        guard defaults.data(forKey: Self.key) == data else { return false }
+        CountdownAlerts.sync(items)
+        return true
+    }
+
     /// 存量数据读坏了：原值还留在 UserDefaults 里，**禁止保存覆盖**（P0 数据安全）
     private var loadFailed = false
 

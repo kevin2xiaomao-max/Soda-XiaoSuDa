@@ -513,7 +513,9 @@ enum Backup {
         memos: [Memo],
         rules: [RecurringRule],
         deliveries: [Delivery],
-        expiries: [ExpiryItem]
+        expiries: [ExpiryItem],
+        assistantReminders: [BackupSnapshot.ReminderRow],
+        countdowns: [BackupSnapshot.CountdownRow]
     ) -> String? {
         let iso: ISO8601DateFormatter = {
             let formatter = ISO8601DateFormatter()
@@ -609,13 +611,33 @@ enum Backup {
             ]
         }
 
+        // v7：助手提醒 + 倒数日也进备份（旧版没有这两块，恢复旧备份时保留现有）
+        let reminderList: [[String: Any]] = assistantReminders.map { row in
+            [
+                "id": row.id,
+                "title": row.title,
+                "fireAt": iso.string(from: row.fireAt),
+                "createdAt": iso.string(from: row.createdAt)
+            ]
+        }
+        let countdownList: [[String: Any]] = countdowns.map { row in
+            [
+                "id": row.id,
+                "title": row.title,
+                "date": iso.string(from: row.date),
+                "repeatYearly": row.repeatYearly,
+                "remind": row.remind
+            ]
+        }
+
         let payload: [String: Any] = [
             "app": Soda.name,
             // 版本唯一常量：导出写的和读取校验的是同一个值
             "version": BackupFile.currentVersion,
             "counts": ["entries": entryList.count, "customers": customerList.count,
                 "todos": todoList.count, "memos": memoList.count, "recurringRules": ruleList.count,
-                "deliveries": deliveryList.count, "expiries": expiryList.count],
+                "deliveries": deliveryList.count, "expiries": expiryList.count,
+                "assistantReminders": reminderList.count, "countdowns": countdownList.count],
             "exportedAt": iso.string(from: .now),
             "entries": entryList,
             "customers": customerList,
@@ -623,7 +645,9 @@ enum Backup {
             "memos": memoList,
             "recurringRules": ruleList,
             "deliveries": deliveryList,
-            "expiries": expiryList
+            "expiries": expiryList,
+            "assistantReminders": reminderList,
+            "countdowns": countdownList
         ]
 
         guard JSONSerialization.isValidJSONObject(payload),

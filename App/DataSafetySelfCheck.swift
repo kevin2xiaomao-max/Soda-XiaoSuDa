@@ -63,6 +63,8 @@ enum DataSafetySelfCheck {
             results.append(wipeTransaction())
             results.append(contentsOf: csvIsolated())
             results.append(contentsOf: await reminderIsolation())
+            results.append(contentsOf: p1BackupSemantics())
+            results.append(contentsOf: historicalRegressions())
 
             for item in results {
                 print("[P4] \(item.passed ? "PASS" : "FAIL") · \(item.name) · \(item.detail)")
@@ -267,7 +269,19 @@ enum DataSafetySelfCheck {
             memos: memos,
             rules: rules,
             deliveries: deliveries,
-            expiries: expiries
+            expiries: expiries,
+            assistantReminders: [
+                BackupSnapshot.ReminderRow(
+                    id: "11111111-1111-1111-1111-111111111111",
+                    title: "自检提醒", fireAt: at(500), createdAt: at(400)
+                )
+            ],
+            countdowns: [
+                BackupSnapshot.CountdownRow(
+                    id: "22222222-2222-2222-2222-222222222222",
+                    title: "自检倒数日", date: at(600), repeatYearly: true, remind: false
+                )
+            ]
         )
     }
 
@@ -1346,6 +1360,247 @@ enum DataSafetySelfCheck {
             )
         } catch {
             results.append(Result(name: "恢复重排提醒(隔离 · 授权/拒绝)", passed: false, detail: "\(error)"))
+        }
+
+        return results
+    }
+}
+
+
+// MARK: - P1 整改回归（旧备份语义 / 提醒倒数日 / 三个历史缺陷）
+
+extension DataSafetySelfCheck {
+
+    /// P1-01 + D：缺失区块保留、present 空块清空、v7 必需、损坏拒绝、重复恢复幂等、事务失败全回滚
+    static func p1BackupSemantics() -> [Result] {
+        var results: [Result] = []
+        let dateString = "2026-03-14T09:41:00Z"
+
+        func populated() -> ModelContext {
+            let (_, ctx) = makeStore()
+            populateSample(ctx)
+            try? ctx.save()
+            return ctx
+        }
+        func counts(_ ctx: ModelContext) -> [Int] {
+            [
+                fetchAll(ctx, Customer.self)?.count ?? -1,
+                fetchAll(ctx, LedgerEntry.self)?.count ?? -1,
+                fetchAll(ctx, TodoItem.self)?.count ?? -1,
+                fetchAll(ctx, Memo.self)?.count ?? -1,
+                fetchAll(ctx, Delivery.self)?.count ?? -1,
+                fetchAll(ctx, ExpiryItem.self)?.count ?? -1
+            ]
+        }
+
+        // 1. v5 只有客户+账目：其余区块保留现有，不清空
+        do {
+            let ctx = populated()
+            let before = counts(ctx)
+            let root: [String: Any] = [
+                "version": 5,
+                "customers": [["name": "新客", "createdAt": dateString]],
+                "entries": [["date": dateString, "amount": 42, "type": "income", "customer": "新客"]]
+            ]
+            let snapshot = try BackupFile.snapshot(from: jsonData(root))
+            try BackupFile.apply(snapshot, context: ctx, rescheduleReminders: false)
+            let after = counts(ctx)
+            let pass = after[0] == 1 && after[1] == 1
+                && after[2] == before[2] && after[3] == before[3]
+                && after[4] == before[4] && after[5] == before[5]
+                && snapshot.assistantReminders == nil && snapshot.countdowns == nil
+            results.append(Result(name: "P1旧备份缺失区块保留", passed: pass, detail: "前=\(before) 后=\(after)"))
+        } catch {
+            results.append(Result(name: "P1旧备份缺失区块保留", passed: false, detail: "\(error.localizedDescription)"))
+        }
+
+        // 2. present 空数组 = 明确清空该块；缺失备忘保留
+        do {
+            let ctx = populated()
+            let before = counts(ctx)
+            let root: [String: Any] = [
+                "version": 5,
+                "customers": [["name": "新客", "createdAt": dateString]],
+                "todos": [Any]()
+            ]
+            let snapshot = try BackupFile.snapshot(from: jsonData(root))
+            try BackupFile.apply(snapshot, context: ctx, rescheduleReminders: false)
+            let after = counts(ctx)
+            let pass = after[2] == 0 && after[3] == before[3] && after[1] == before[1]
+            results.append(Result(name: "P1空块清空缺失保留", passed: pass, detail: "前=\(before) 后=\(after)"))
+        } catch {
+            results.append(Result(name: "P1空块清空缺失保留", passed: false, detail: "\(error.localizedDescription)"))
+        }
+
+        // 3. v7 缺区块 / counts 不符 / 提醒编号重复 / 编号非法：一律解析拒绝
+        do {
+            let ctx = populated()
+            guard let text = exportText(ctx), let data = text.data(using: .utf8),
+                  var root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+                throw BackupFile.Failure.notBackup
+            }
+            func rejects(_ mutate: (inout [String: Any]) -> Void) -> Bool {
+                var copy = root
+                mutate(&copy)
+                return (try? BackupFile.snapshot(from: jsonData(copy))) == nil
+            }
+            let missingCountdown = rejects { $0["countdowns"] = nil }
+            let badCounts = rejects { $0["counts"] = ["entries": 999] }
+            let dupReminder = rejects {
+                let row: [String: Any] = ["id": "11111111-1111-1111-1111-111111111111", "title": "x", "fireAt": dateString]
+                $0["assistantReminders"] = [row, row]
+                var counts = $0["counts"] as? [String: Any] ?? [:]
+                counts["assistantReminders"] = 2
+                $0["counts"] = counts
+            }
+            let badID = rejects {
+                $0["countdowns"] = [["id": "not-a-uuid", "title": "x", "date": dateString]]
+                var counts = $0["counts"] as? [String: Any] ?? [:]
+                counts["countdowns"] = 1
+                $0["counts"] = counts
+            }
+            // 正常 v7 往返：提醒/倒数日字段原样
+            let snapshot = try BackupFile.snapshot(from: data)
+            let auxOK = snapshot.assistantReminders?.first?.title == "自检提醒"
+                && snapshot.countdowns?.first?.repeatYearly == true
+                && snapshot.countdowns?.first?.remind == false
+            let pass = missingCountdown && badCounts && dupReminder && badID && auxOK
+            results.append(Result(
+                name: "P1v7完整性与提醒倒数日往返", passed: pass,
+                detail: "缺块拒=\(missingCountdown) 计数拒=\(badCounts) 重复编号拒=\(dupReminder) 非法编号拒=\(badID) 往返=\(auxOK)"
+            ))
+            _ = root
+        } catch {
+            results.append(Result(name: "P1v7完整性与提醒倒数日往返", passed: false, detail: "\(error.localizedDescription)"))
+        }
+
+        // 4. 损坏文件拒绝且原库不变；重复恢复幂等；事务注入失败全回滚
+        do {
+            let ctx = populated()
+            let beforeFP = fingerprint(ctx)
+            let corruptedRejected = (try? BackupFile.snapshot(from: Data("{\"version\":5,\"customers\":".utf8))) == nil
+            let unchangedAfterCorrupt = fingerprint(ctx) == beforeFP
+
+            guard let text = exportText(ctx), let data = text.data(using: .utf8) else {
+                throw BackupFile.Failure.notBackup
+            }
+            let snapshot = try BackupFile.snapshot(from: data)
+            try BackupFile.apply(snapshot, context: ctx, rescheduleReminders: false)
+            let onceFP = fingerprint(ctx)
+            try BackupFile.apply(snapshot, context: ctx, rescheduleReminders: false)
+            let idempotent = fingerprint(ctx) == onceFP
+
+            var injected = false
+            do {
+                try BackupFile.apply(snapshot, context: ctx, faultStage: .save, rescheduleReminders: false)
+            } catch {
+                if case .injected = classify(error) { injected = true }
+            }
+            let rolledBack = fingerprint(ctx) == onceFP
+            let pass = corruptedRejected && unchangedAfterCorrupt && idempotent && injected && rolledBack
+            results.append(Result(
+                name: "P1损坏拒绝/重复恢复/事务回滚", passed: pass,
+                detail: "损坏拒=\(corruptedRejected) 原库不变=\(unchangedAfterCorrupt) 幂等=\(idempotent) 注入=\(injected) 回滚=\(rolledBack)"
+            ))
+        } catch {
+            results.append(Result(name: "P1损坏拒绝/重复恢复/事务回滚", passed: false, detail: "\(error.localizedDescription)"))
+        }
+
+        // 5. 客户整块替换、账目保留：保留账目按 uid 挂回新客户，不变散客
+        do {
+            let (_, ctx) = makeStore()
+            let old = Customer(name: "老客", createdAt: at(0), uid: "uid-keep")
+            ctx.insert(old)
+            ctx.insert(LedgerEntry(amount: 10, isExpense: false, category: "货款", date: at(1), customer: old))
+            try ctx.save()
+            let root: [String: Any] = [
+                "version": 6,
+                "entries": [["date": dateString, "amount": 10, "type": "income", "customer": "老客", "customerID": "uid-keep"]],
+                "customers": [["name": "老客", "uid": "uid-keep", "createdAt": dateString]],
+                "todos": [Any](), "memos": [Any](), "recurringRules": [Any](),
+                "deliveries": [Any](), "expiries": [Any]()
+            ]
+            // 只取客户块的旧备份：账目保留并重挂
+            var customersOnly = root
+            customersOnly["version"] = 5
+            customersOnly["entries"] = nil
+            customersOnly["todos"] = nil
+            customersOnly["memos"] = nil
+            customersOnly["recurringRules"] = nil
+            customersOnly["deliveries"] = nil
+            customersOnly["expiries"] = nil
+            let snapshot = try BackupFile.snapshot(from: jsonData(customersOnly))
+            try BackupFile.apply(snapshot, context: ctx, rescheduleReminders: false)
+            let entries = fetchAll(ctx, LedgerEntry.self) ?? []
+            let pass = entries.count == 1 && entries.first?.customer?.uid == "uid-keep"
+            results.append(Result(name: "P1保留账目重挂客户", passed: pass, detail: "账=\(entries.count) 客户uid=\(entries.first?.customer?.uid ?? "散客")"))
+        } catch {
+            results.append(Result(name: "P1保留账目重挂客户", passed: false, detail: "\(error.localizedDescription)"))
+        }
+
+        return results
+    }
+
+    /// 三个历史缺陷回归：AI 批量保存失败回滚不重复 / hasAnyData 含临期货 / 撤销带回 recurringKey
+    static func historicalRegressions() -> [Result] {
+        var results: [Result] = []
+
+        // ① SaveHelper.batch 注入提交失败：整批回滚；重试成功恰好一份
+        do {
+            let (_, ctx) = makeStore()
+            struct Injected: Error {}
+            let failed = SaveHelper.batch(ctx, "自检批量", commit: { _ in throw Injected() }) {
+                ctx.insert(LedgerEntry(amount: 88, isExpense: false, category: "货款", date: at(1)))
+                ctx.insert(TodoItem(title: "自检待办", createdAt: at(1)))
+            }
+            let afterFail = (fetchAll(ctx, LedgerEntry.self)?.count ?? -1)
+            let retried = SaveHelper.batch(ctx, "自检批量") {
+                ctx.insert(LedgerEntry(amount: 88, isExpense: false, category: "货款", date: at(1)))
+            }
+            let afterRetry = fetchAll(ctx, LedgerEntry.self)?.count ?? -1
+            let todosAfter = fetchAll(ctx, TodoItem.self)?.count ?? -1
+            let pass = !failed && afterFail == 0 && retried && afterRetry == 1 && todosAfter == 0
+            results.append(Result(
+                name: "回归AI批量失败回滚不重复", passed: pass,
+                detail: "失败=\(!failed) 回滚后账=\(afterFail) 重试后账=\(afterRetry) 待办=\(todosAfter)"
+            ))
+        }
+
+        // ② hasAnyData：只有临期货也算有数据；七类全空才算没有
+        do {
+            let onlyExpiry = LedgerDataPresence.hasAnyData(
+                customers: 0, entries: 0, todos: 0, memos: 0, deliveries: 0, rules: 0, expiries: 1
+            )
+            let allEmpty = LedgerDataPresence.hasAnyData(
+                customers: 0, entries: 0, todos: 0, memos: 0, deliveries: 0, rules: 0, expiries: 0
+            )
+            results.append(Result(
+                name: "回归hasAnyData含临期货", passed: onlyExpiry && !allEmpty,
+                detail: "仅临期货=\(onlyExpiry) 全空=\(allEmpty)"
+            ))
+        }
+
+        // ③ 撤销恢复带回 recurringKey，周期补记不重复生成
+        do {
+            let (_, ctx) = makeStore()
+            let key = "rule-uid|2026-01"
+            let entry = LedgerEntry(
+                amount: 100, isExpense: true, category: "房租", date: at(1), recurringKey: key
+            )
+            ctx.insert(entry)
+            try ctx.save()
+            let snapshot = entry.snapshot
+            ctx.delete(entry)
+            try ctx.save()
+            let restored = snapshot.restore(in: ctx)
+            let entries = fetchAll(ctx, LedgerEntry.self) ?? []
+            let pass = restored && entries.count == 1 && entries.first?.recurringKey == key
+            results.append(Result(
+                name: "回归撤销带回recurringKey", passed: pass,
+                detail: "恢复=\(restored) 账=\(entries.count) key=\(entries.first?.recurringKey ?? "无")"
+            ))
+        } catch {
+            results.append(Result(name: "回归撤销带回recurringKey", passed: false, detail: "\(error.localizedDescription)"))
         }
 
         return results

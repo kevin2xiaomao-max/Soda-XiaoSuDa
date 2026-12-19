@@ -28,25 +28,25 @@ code+=part('Business','enum WeekMath','static func days(')+'}\n'
 code+=part('BusinessMonthCard','enum ReportPeriod:', '\n}\n')+'}\n'
 code+='struct ProfitProbe { let calendar: Calendar, scopedEntries: [LedgerEntry], sinceEpoch: Double\n'
 code+=part('BusinessView','private var sinceDate:', '\n    }')+'}\n'
-code+=part('BusinessView','private var profitEntries:', 'private var profitScopeTitle').replace('private var profitSummary','var profitSummary')+'}\n'
+code+=part('BusinessView','private var profitEntries:', 'private var profitSummary')+'var profitSummary: Business.Summary { Business.summary(of: profitEntries) }\n}\n'
 code += r"""
 var checks = 0
 func check(_ ok: Bool, _ label: String) {
     if !ok { fatalError(label) }
     checks += 1
 }
-let blocks = ["entries","customers","todos","memos","recurringRules","deliveries","expiries"]
+let blocks = ["entries","customers","todos","memos","recurringRules","deliveries","expiries","assistantReminders","countdowns"]
 let entry: [String:Any] = ["amount":20,"date":"2024-02-29T12:00:00Z","customerID":"a","settled":false,"recurringKey":"test"]
 let customer = ["uid":"a","name":"Test"]
-var backup: [String:Any] = ["version":6,"entries":[entry],"customers":[customer]]
+var backup: [String:Any] = ["version":7,"entries":[entry],"customers":[customer]]
 for key in blocks.dropFirst(2) { backup[key] = [String]() }
 func parse(_ input: [String:Any]) -> BackupSnapshot? {
     try? BackupFile.snapshot(from: JSONSerialization.data(withJSONObject:input))
 }
-check(parse(backup)?.entries.first?.customerID == "a","old v6")
+check(parse(backup) == nil,"v7 counts required")
 let counts = Dictionary(uniqueKeysWithValues: blocks.map { ($0,($0=="entries" || $0=="customers") ? 1 : 0) })
 backup["counts"] = counts
-check(parse(backup)?.entries.first?.recurringKey == "test","v6")
+check(parse(backup)?.entries.first?.recurringKey == "test","v7")
 for key in blocks {
     var broken = backup
     broken[key] = nil
@@ -56,8 +56,22 @@ for key in blocks {
     check(parse(broken) == nil,"wrong count "+key)
 }
 for version in 1...5 { check(parse(["version":version,"customers":[customer]]) != nil,"legacy") }
+// P1-01: legacy missing blocks are preserved, not empty; v6 seven blocks ok, aux nil
+let legacySnap = parse(["version":5,"customers":[customer]])
+check(legacySnap?.presentBlocks == ["customers"] && legacySnap?.assistantReminders == nil && legacySnap?.countdowns == nil,"legacy preserved semantics")
+var v6: [String:Any] = ["version":6,"entries":[entry],"customers":[customer]]
+for key in ["todos","memos","recurringRules","deliveries","expiries"] { v6[key] = [String]() }
+check(parse(v6)?.assistantReminders == nil,"v6 aux preserved")
+var v6missing = v6; v6missing["expiries"] = nil
+check(parse(v6missing) == nil,"v6 missing block rejects")
+let reminderRow: [String:Any] = ["id":"11111111-1111-1111-1111-111111111111","title":"R","fireAt":"2026-03-14T09:41:00Z"]
+var dupAux = backup
+dupAux["assistantReminders"] = [reminderRow, reminderRow]
+var dupCounts = counts; dupCounts["assistantReminders"] = 2
+dupAux["counts"] = dupCounts
+check(parse(dupAux) == nil,"duplicate reminder id rejects")
 var duplicate = backup
-duplicate["counts"] = nil
+duplicate["counts"] = counts.merging(["customers":2]) { _,n in n }
 duplicate["customers"] = [customer,customer]
 check(parse(duplicate) == nil,"duplicate")
 for patch: [String:Any] in [["customerID":"missing"],["amount":false],["amount":-1],["date":"bad"],["amount":"NaN"]] {
@@ -92,9 +106,11 @@ let points=TrendMath.points(entries:rows,months:6,anchor:now)
 check(points.last?.amount==100 && points.count==6 && points.dropLast().allSatisfy{$0.amount==0},"cross-year trend")
 let exported=Backup.json(entries:rows,customers:[person],todos:[TodoItem(title:"Task")],
     memos:[Memo(title:"Memo")],rules:[RecurringRule(title:"Rule",amount:20)],
-    deliveries:[Delivery(guestName:"Test")],expiries:[ExpiryItem(name:"Test",expiresAt:now)])!
+    deliveries:[Delivery(guestName:"Test")],expiries:[ExpiryItem(name:"Test",expiresAt:now)],
+    assistantReminders:[BackupSnapshot.ReminderRow(id:"11111111-1111-1111-1111-111111111111",title:"R",fireAt:now,createdAt:now)],
+    countdowns:[BackupSnapshot.CountdownRow(id:"22222222-2222-2222-2222-222222222222",title:"C",date:now,repeatYearly:true,remind:false)])!
 let snapshot=try BackupFile.snapshot(from: Data(exported.utf8))
-check([snapshot.customers.count,snapshot.entries.count,snapshot.todos.count,snapshot.memos.count,snapshot.rules.count,snapshot.deliveries.count,snapshot.expiries.count]==[1,4,1,1,1,1,1],"seven blocks")
+check([snapshot.customers.count,snapshot.entries.count,snapshot.todos.count,snapshot.memos.count,snapshot.rules.count,snapshot.deliveries.count,snapshot.expiries.count,snapshot.assistantReminders?.count ?? -1,snapshot.countdowns?.count ?? -1]==[1,4,1,1,1,1,1,1,1],"nine blocks")
 let debt=snapshot.entries[1]
 check(debt.customerID==snapshot.customers[0].uid && debt.customerID=="uid-test" && debt.recurringKey=="key-1" && !debt.isSettled && debt.amount==20,"debt")
 print("PASS",checks,"Foundation checks")

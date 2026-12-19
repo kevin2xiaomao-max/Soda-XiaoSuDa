@@ -47,8 +47,10 @@ struct HabitMarks {
         let thisMonday = WeekMath.monday(of: end, calendar: calendar)
         let start = calendar.date(byAdding: .day, value: -(weeks - 1) * 7, to: thisMonday) ?? thisMonday
 
+        // 只数窗口内 112 天：窗口外的日子 counts 永远用不到，不必全表建字典（P1-03）
+        let windowEnd = calendar.date(byAdding: .day, value: weeks * weekdays, to: start) ?? start
         var byDay: [Date: Int] = [:]
-        for entry in entries {
+        for entry in entries where entry.date >= start && entry.date < windowEnd {
             let day = calendar.startOfDay(for: entry.date)
             byDay[day, default: 0] += 1
         }

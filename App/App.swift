@@ -184,17 +184,18 @@ enum SodaChecks {
             do { _ = try BackupFile.snapshot(from: Data(raw.utf8)); return true }
             catch { return false }
         }
-        let valid = #"{"version":6,"entries":[],"todos":[],"memos":[],"customers":[],"deliveries":[],"expiries":[],"recurringRules":[{"title":"测试","amount":1,"dayOfMonth":1}]}"#
+        let valid = #"{"version":7,"counts":{"entries":0,"todos":0,"memos":0,"customers":0,"deliveries":0,"expiries":0,"recurringRules":1,"assistantReminders":0,"countdowns":0},"entries":[],"todos":[],"memos":[],"customers":[],"deliveries":[],"expiries":[],"assistantReminders":[],"countdowns":[],"recurringRules":[{"title":"测试","amount":1,"dayOfMonth":1}]}"#
         check("合法备份", accepts(valid))
         for bad in ["0", "32", "1.5", "1e80", "true", "\"NaN\""] {
             let invalid = valid.replacingOccurrences(of: "\"dayOfMonth\":1", with: "\"dayOfMonth\":" + bad)
             check("周期日期 \(bad)", !accepts(invalid))
         }
         check("布尔金额", !accepts(valid.replacingOccurrences(of: "\"amount\":1", with: "\"amount\":true")))
-        check("版本精度", !accepts(valid.replacingOccurrences(of: ":6,", with: ":5.8,")))
-        check("空块", !accepts(#"{"version":6,"entries":null}"#))
-        check("缺失数据块", !accepts(#"{"version":6,"customers":[{"name":"测试"}]}"#))
-        check("计数冲突", !accepts(valid.replacingOccurrences(of: "{\"version\":6", with: "{\"version\":6,\"counts\":{}")))
+        check("版本精度", !accepts(valid.replacingOccurrences(of: ":7,", with: ":6.8,")))
+        check("空块", !accepts(#"{"version":7,"entries":null}"#))
+        check("缺失数据块", !accepts(#"{"version":7,"customers":[{"name":"测试"}]}"#))
+        check("旧版缺块可读", accepts(#"{"version":5,"customers":[{"name":"测试"}]}"#))
+        check("计数冲突", !accepts(valid.replacingOccurrences(of: "\"entries\":0", with: "\"entries\":9")))
         check("拒绝写入路由", URL(string: "sodashop://entry?save=true").flatMap { SodaRoute(url: $0) } == nil)
         check("允许只读路由", SodaRoute.todos.url.flatMap { SodaRoute(url: $0) } == .todos)
         check("拒绝 HTTP", AIConnection.endpoint(base: "http://example.invalid", path: "models") == nil)

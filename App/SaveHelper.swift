@@ -62,6 +62,34 @@ enum SaveHelper {
         return true
     }
 
+    /// 一批插入/修改的事务核心（AI 确认卡 saveAll 与自检共用同一条路径）：
+    /// 入口拒绝脏上下文（回滚只撤这一批，不误伤别处编辑）；提交失败整批 rollback，
+    /// 调用方重试时不会把上一批重复插入。`commit` 仅自检注入失败用，生产走真实 save。
+    @discardableResult
+    static func batch(
+        _ context: ModelContext,
+        _ what: String,
+        commit: (ModelContext) throws -> Void = { try $0.save() },
+        change: () -> Void
+    ) -> Bool {
+        guard !context.hasChanges else {
+            AlertPresenter.present(title: "暂时无法记账", message: "还有未保存的改动，请完成后重试。")
+            return false
+        }
+        let autosave = context.autosaveEnabled
+        context.autosaveEnabled = false
+        defer { context.autosaveEnabled = autosave }
+        change()
+        do {
+            try commit(context)
+            return true
+        } catch {
+            context.rollback()
+            report(what: what, error: error)
+            return false
+        }
+    }
+
     /// 一批写入（备份恢复、周期记账）用：失败先回滚上下文，再把错误抛给调用方
     static func commit(_ context: ModelContext) throws {
         do {

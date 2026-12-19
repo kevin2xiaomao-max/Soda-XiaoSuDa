@@ -46,3 +46,11 @@ App/ 中原有 118 个文件，改动 27 个，新增 3 个，删除 0 个。
 新增文件包括 PrivateTransport.swift、SodaSurface.swift、SurfaceBridge.swift。
 
 工程及辅助文件见根目录 SHA256SUMS.txt。Baseline/Hotfix1.zip 为按源码重打包的比对档，排除了旧会话和历史报告。原始完整导出包哈希见 01-Audit.md。
+
+## 2026-12-20 P1 综合整改与 QA 回写机制（P1-07）
+
+- 备份升 v7：九区块（新增助手提醒、倒数日）；v7 必需九区块+counts，v6 必需七账本区块，v1–v5 缺失区块恢复时保留现有、present 空块才清空；恢复失败整事务回滚。提醒/倒数日恢复后撤旧通知前缀再重排，防重复/遗留。清空（wipe）仍只删七表、不清助手提醒/倒数日，待裁决。
+- 性能：删 BriefSync 两条死全表 @Query；Today/Business/BusinessInsightHero body 聚合快照单遍；HabitMarks 只数 16 周窗口；OCR 长边降采样 2500px。全表 @Query 谓词下推未做（排序/实时性风险，单独评估）。
+- 材质：外观页恢复三档入口，三档真生效（solid 实色 / frosted 毛玻璃+薄罩 / liquid 液态玻璃，列表行与降低透明度落 solid）；默认 frosted，观感变化待真机确认。浅色暖灰冻结未改。
+- CI 门禁（P1-06）：主机 test_tools/test_foundation/test_voice_host + IPA check_ipa --widgets + 模拟器 Debug 四组自检（-r34-tests/-voice-tests/-voice-lifecycle-tests/-p4-tests，Tools/run_sim_selfchecks.py 断言汇总标记、失败非零退出），日志随 artifact 保存。test_resources.py 未纳入门禁（与现包图标口径不一致，待对齐）。
+- QA 回写规则：每次出包/CI/真机验证后凭 run 号、artifact 日志或真机回告手工回写 04-QA.csv 对应行（结果+构建号+证据）；只有证据真覆盖验收条件才翻 PASS，模拟器/主机证据不翻真机行，未验保持 NOT RUN 只追加证据。CI 不自动回写（只读权限且会自触发）。

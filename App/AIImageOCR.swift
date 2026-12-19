@@ -36,8 +36,36 @@ enum ImageText {
         return try await recognize(cgImage: cgImage)
     }
 
+    /// OCR 前降采样上限（长边像素）：48MP 原图全解码峰值过高（P1-04）；
+    /// 2500px 对小票字号仍足够，识别率真机复核（NOT RUN）。
+    static let maxLongEdge = 2500
+
+    /// 长边超过上限就等比缩到上限；缩失败退回原图（不让降采样把识别弄挂）
+    static func downsampled(_ image: CGImage, maxLongEdge: Int = maxLongEdge) -> CGImage {
+        let width = image.width
+        let height = image.height
+        let longEdge = max(width, height)
+        guard longEdge > maxLongEdge, width > 0, height > 0 else { return image }
+        let scale = Double(maxLongEdge) / Double(longEdge)
+        let targetWidth = max(1, Int((Double(width) * scale).rounded()))
+        let targetHeight = max(1, Int((Double(height) * scale).rounded()))
+        guard let context = CGContext(
+            data: nil,
+            width: targetWidth,
+            height: targetHeight,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return image }
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: targetWidth, height: targetHeight))
+        return context.makeImage() ?? image
+    }
+
     static func recognize(cgImage: CGImage) async throws -> Result {
         let started = Date()
+        let cgImage = downsampled(cgImage)
 
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate

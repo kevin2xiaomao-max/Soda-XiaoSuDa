@@ -2467,18 +2467,12 @@ struct AIView: View {
     @MainActor
     private func saveAll() {
         guard !Privacy.isHidden, writePhase.canStart, !isBusy, !cards.isEmpty, invalidCardIDs.isEmpty else { return }
-        guard !context.hasChanges else {
-            AlertPresenter.present(title: "暂时无法记账", message: "还有未保存的改动，请完成后重试。")
-            return
-        }
         writePhase = .working
-        let autosave = context.autosaveEnabled
-        context.autosaveEnabled = false
-        defer { context.autosaveEnabled = autosave }
         var insertedTodos: [TodoItem] = []
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: .now)
         let now = Date.now
+        let saved = SaveHelper.batch(context, "这些确认卡") {
         for card in cards {
             if card.kind == .entry {
                 let customer = customers.first { $0.name == card.customerName }
@@ -2514,9 +2508,9 @@ struct AIView: View {
                 }
             }
         }
-        guard SaveHelper.save(context, "这些确认卡") else {
-            // 入口已拒绝所有脏上下文，整段在主线程同步执行，无 await。
-            context.rollback()
+        }
+        guard saved else {
+            // batch 入口已拒绝脏上下文、失败已整批 rollback：卡片保留，重试不会重复插入
             writePhase = .failed
             return
         }

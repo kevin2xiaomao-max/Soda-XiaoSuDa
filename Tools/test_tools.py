@@ -112,4 +112,18 @@ class Checks(unittest.TestCase):
                 with self.assertRaises(ValueError):verify(archive,True,'group.wrong')
             with zipfile.ZipFile(archive,'a') as z:z.writestr('Payload/Soda.app/thread-x.json','{}')
             with self.assertRaises(ValueError):verify(archive,bool(flags))
+ def test_p1_static(self):
+    profile=(base/'App/ProfileView.swift').read_text(encoding='utf8')
+    self.assertIn('ForEach(ThemeMaterial.allCases)',profile)
+    self.assertIn('materialRow(option)',profile)
+    brief=(base/'App/BriefSync.swift').read_text(encoding='utf8')
+    self.assertNotIn('@Query private',brief)
+    ocr=(base/'App/AIImageOCR.swift').read_text(encoding='utf8')
+    self.assertIn('downsampled(cgImage)',ocr)
+    backup=(base/'App/BackupFile.swift').read_text(encoding='utf8')
+    self.assertIn('presentBlocks',backup)
+    self.assertIn('currentVersion = 7',backup)
+    workflow=(base/'.github/workflows/r35-unsigned.yml').read_text(encoding='utf8')
+    for token in ['test_tools.py','test_foundation.py','test_voice_host.py','run_sim_selfchecks.py']:
+        self.assertIn(token,workflow)
 if __name__=='__main__':unittest.main()

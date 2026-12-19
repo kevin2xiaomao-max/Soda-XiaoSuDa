@@ -122,6 +122,51 @@ struct BusinessView: View {
 
     private var profitSummary: Business.Summary { Business.summary(of: profitEntries) }
 
+    // MARK: 一次渲染的聚合快照（P1-03）
+
+    /// body 入口单遍扫 entries 分出 month/scoped/profit/unreconciled 并算好汇总，
+    /// 向下传给各区块；以前每个计算属性在一次渲染里被引用多次、每次全表 filter。
+    /// 口径与原 monthEntries/scopedEntries/profitEntries/unreconciled 逐项一致。
+    struct BusinessSnapshot {
+        var monthEntries: [LedgerEntry] = []
+        var scopedEntries: [LedgerEntry] = []
+        var profitSummary = Business.summary(of: [])
+        var scopedSummary = Business.summary(of: [])
+        var monthExpense = 0.0
+        var unreconciled: [LedgerEntry] = []
+        var unreconciledTotal = 0.0
+    }
+
+    private func makeSnapshot() -> BusinessSnapshot {
+        var snap = BusinessSnapshot()
+        let monthBounds = ReportPeriod.month.interval(anchor: monthAnchor, first: firstDay, last: lastDay, calendar: calendar)
+        let scopedBounds = interval
+        let sinceDay = sinceDate.map { calendar.startOfDay(for: $0) }
+        var profitEntries: [LedgerEntry] = []
+        for entry in entries {
+            if monthBounds.contains(entry.date) {
+                snap.monthEntries.append(entry)
+                if !entry.isExpense && entry.isSettled && !entry.isReconciled {
+                    snap.unreconciled.append(entry)
+                    snap.unreconciledTotal += entry.amount
+                }
+            }
+            if scopedBounds.contains(entry.date) {
+                snap.scopedEntries.append(entry)
+                if let sinceDay {
+                    if entry.date >= sinceDay { profitEntries.append(entry) }
+                } else {
+                    profitEntries.append(entry)
+                }
+            }
+        }
+        snap.unreconciled.sort { $0.date > $1.date }
+        snap.monthExpense = Business.summary(of: snap.monthEntries).expense
+        snap.scopedSummary = Business.summary(of: snap.scopedEntries)
+        snap.profitSummary = Business.summary(of: profitEntries)
+        return snap
+    }
+
     private var profitScopeTitle: String {
         sinceDate == nil ? "毛利（所选期间）" : "毛利（启用日起算）"
     }
@@ -194,19 +239,20 @@ struct BusinessView: View {
     // MARK: 视图
 
     var body: some View {
+        let snapshot = makeSnapshot()
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: BusinessLayout.gap) {
                     if isBlank {
                         // 一笔账、一条规则、一份预算都没有：首屏先给一张空状态卡，不摆一排 0.00。
                         // 预算和周期规则全 App 只有这两处入口，空状态下也得留着。
-                        blankContent
+                        blankContent(snapshot)
                     } else {
                         // 首屏轻量错峰，减弱动效时直接显示。
-                        overviewBlock
-                        coreBlock
-                        manageBlock
-                        ledgerBlock
+                        overviewBlock(snapshot)
+                        coreBlock(snapshot)
+                        manageBlock(snapshot)
+                        ledgerBlock(snapshot)
                     }
                 }
                 .padding(.horizontal, BusinessLayout.paddingH)
@@ -298,11 +344,11 @@ struct BusinessView: View {
 
     /// 月份切换 + 一张收入 / 支出 / 结余总览卡：首屏只在这里放数字。
     @ViewBuilder
-    private var overviewBlock: some View {
+    private func overviewBlock(_ snap: BusinessSnapshot) -> some View {
         monthBlock.stagedEntrance(0, appeared: appeared)
 
-        let rows = scopedEntries
-        let totals = Business.summary(of: rows)
+        let rows = snap.scopedEntries
+        let totals = snap.scopedSummary
         BusinessSummaryCard(income: totals.income, expense: totals.expense, net: totals.net, count: rows.count)
         .stagedEntrance(1, appeared: appeared)
     }
@@ -310,7 +356,7 @@ struct BusinessView: View {
     // MARK: 第二层：核心功能（三件各自独立入口）
 
     @ViewBuilder
-    private var coreBlock: some View {
+    private func coreBlock(_ snap: BusinessSnapshot) -> some View {
         BusinessSectionHeader(title: "核心功能", note: "趋势 · 热力图 · AI 分析")
             .stagedEntrance(2, appeared: appeared)
 
@@ -327,7 +373,7 @@ struct BusinessView: View {
                 Label("本周复核", systemImage: "checklist").frame(maxWidth: .infinity, minHeight: 48)
             }.buttonStyle(.bordered)
         }
-        ReportIncomeBars(rows: scopedEntries, range: interval, calendar: calendar)
+        ReportIncomeBars(rows: snap.scopedEntries, range: interval, calendar: calendar)
         trendSlot
 
         // 连续记账热力图：16 周 × 7 天，统计与画法原样（HabitCard 未改）
@@ -341,13 +387,13 @@ struct BusinessView: View {
     // MARK: 第三层：经营管理（毛利 / 预算 / 结果 / 现金流）
 
     @ViewBuilder
-    private var manageBlock: some View {
+    private func manageBlock(_ snap: BusinessSnapshot) -> some View {
         BusinessSectionHeader(title: "经营管理", note: "毛利按所选日期 · 预算按月")
             .stagedEntrance(6, appeared: appeared)
 
         BentoRow {
-            profitCard
-            budgetCard
+            profitCard(snap)
+            budgetCard(snap)
         }
         .stagedEntrance(7, appeared: appeared)
 
@@ -361,22 +407,22 @@ struct BusinessView: View {
                 : "毛利与经营净额仅统计所选期间内自 " + sinceDate.formatted(date: .abbreviated, time: .omitted) + " 起的记录。")
                 .font(.footnote).foregroundStyle(.secondary)
         }
-        resultBlock.stagedEntrance(9, appeared: appeared)
+        resultBlock(snap).stagedEntrance(9, appeared: appeared)
         forecastBlock.stagedEntrance(10, appeared: appeared)
         // 近 7 天洞察卡（整卡深墨绿）：原先在首屏，V2 下沉到本层，内容与口径未动
-        heroBlock.stagedEntrance(11, appeared: appeared)
+        heroBlock(snap).stagedEntrance(11, appeared: appeared)
     }
 
     // MARK: 第四层：账务管理（周期 / 对账 / 明细 / 客户簿）
 
     @ViewBuilder
-    private var ledgerBlock: some View {
+    private func ledgerBlock(_ snap: BusinessSnapshot) -> some View {
         BusinessSectionHeader(title: "账务管理", note: "按月对账 · 按所选日期查明细")
             .stagedEntrance(12, appeared: appeared)
 
         BentoRow {
             recurringCard
-            reconciliationCard
+            reconciliationCard(snap)
         }
         .stagedEntrance(13, appeared: appeared)
 
@@ -384,23 +430,23 @@ struct BusinessView: View {
             recurringPanel.stagedEntrance(14, appeared: appeared)
         }
         if openCard == .reconciliation {
-            reconciliationPanel.stagedEntrance(14, appeared: appeared)
+            reconciliationPanel(snap).stagedEntrance(14, appeared: appeared)
         }
 
-        detailBlock.stagedEntrance(15, appeared: appeared)
+        detailBlock(snap).stagedEntrance(15, appeared: appeared)
         customerBlock.stagedEntrance(16, appeared: appeared)
     }
 
     // MARK: 空状态
 
     @ViewBuilder
-    private var blankContent: some View {
+    private func blankContent(_ snap: BusinessSnapshot) -> some View {
         // 月份切换照给（第一层）；总览卡换成空状态卡；预算 / 周期规则 / 客户簿一个都不少
         monthBlock.stagedEntrance(0, appeared: appeared)
         blankBlock.stagedEntrance(1, appeared: appeared)
 
         BentoRow {
-            budgetCard
+            budgetCard(snap)
             recurringCard
         }
         .stagedEntrance(2, appeared: appeared)
@@ -455,8 +501,8 @@ struct BusinessView: View {
         }
     }
 
-    private var profitCard: some View {
-        let totals = profitSummary
+    private func profitCard(_ snap: BusinessSnapshot) -> some View {
+        let totals = snap.profitSummary
         return BusinessProfitCard(
             grossProfit: totals.grossProfit,
             income: totals.income,
@@ -466,8 +512,8 @@ struct BusinessView: View {
         )
     }
 
-    private var budgetCard: some View {
-        let expense = monthExpense
+    private func budgetCard(_ snap: BusinessSnapshot) -> some View {
+        let expense = snap.monthExpense
         return BusinessBudgetCard(
             budget: budget,
             expense: expense,
@@ -497,8 +543,8 @@ struct BusinessView: View {
         )
     }
 
-    private var resultBlock: some View {
-        let totals = profitSummary
+    private func resultBlock(_ snap: BusinessSnapshot) -> some View {
+        let totals = snap.profitSummary
         return BusinessResultCard(net: totals.net, operating: totals.operating)
     }
 
@@ -508,12 +554,12 @@ struct BusinessView: View {
     }
 
     /// 近 7 天洞察卡（整卡深墨绿）
-    private var heroBlock: some View {
+    private func heroBlock(_ snap: BusinessSnapshot) -> some View {
         BusinessInsightHero(
             entries: entries,
             monthAnchor: monthAnchor,
             budget: budget,
-            monthExpense: monthExpense
+            monthExpense: snap.monthExpense
         )
     }
 
@@ -526,10 +572,10 @@ struct BusinessView: View {
         )
     }
 
-    private var reconciliationCard: some View {
+    private func reconciliationCard(_ snap: BusinessSnapshot) -> some View {
         BusinessReconciliationCard(
-            pendingCount: unreconciled.count,
-            pendingTotal: unreconciledTotal,
+            pendingCount: snap.unreconciled.count,
+            pendingTotal: snap.unreconciledTotal,
             expanded: openCard == .reconciliation,
             onToggle: { toggleCard(.reconciliation) }
         )
@@ -543,10 +589,10 @@ struct BusinessView: View {
         )
     }
 
-    private var reconciliationPanel: some View {
+    private func reconciliationPanel(_ snap: BusinessSnapshot) -> some View {
         BusinessReconciliationPanel(
-            monthEntries: monthEntries,
-            pending: unreconciled,
+            monthEntries: snap.monthEntries,
+            pending: snap.unreconciled,
             onMark: { markReconciled($0) }
         )
     }
@@ -562,9 +608,9 @@ struct BusinessView: View {
         }
     }
 
-    private var detailBlock: some View {
+    private func detailBlock(_ snap: BusinessSnapshot) -> some View {
         BusinessDetailCard(
-            entries: scopedEntries,
+            entries: snap.scopedEntries,
             showAll: $showAllEntries,
             onEdit: { draft = EntryDraft(entry: $0) },
             onDelete: { delete($0) },

@@ -5,7 +5,7 @@ import UserNotifications
 // MARK: - 本地提醒（只存这台手机）
 
 /// 一条日常助手定的提醒。不进 SwiftData（记账数据模型一个字段都不动），
-/// 存在 UserDefaults 里 + 系统本地通知；不联、不上传、不进备份。
+/// 存在 UserDefaults 里 + 系统本地通知；不联、不上传。v7 起进备份（旧备份缺失时保留现有）。
 struct AssistantReminder: Codable, Identifiable, Equatable {
     var id: UUID
     var title: String
@@ -79,6 +79,19 @@ enum AssistantReminderStore {
         return list
     }
 
+    /// 备份恢复整块替换：预编码 → 写入 → 读回核对；成功才解除损坏保护。
+    /// 随后核对通知调度：先撤全部 assist- 前缀旧请求，再按新列表排未来提醒，防重复/遗留。
+    @discardableResult
+    static func replaceForRestore(_ list: [AssistantReminder]) -> Bool {
+        let sorted = list.sorted { $0.fireAt < $1.fireAt }
+        guard let data = try? JSONEncoder().encode(sorted) else { return false }
+        UserDefaults.standard.set(data, forKey: key)
+        guard UserDefaults.standard.data(forKey: key) == data else { return false }
+        loadFailed = false
+        AssistantReminders.rescheduleAll(sorted)
+        return true
+    }
+
     @discardableResult
     static func delete(_ id: UUID) -> [AssistantReminder] {
         let list = load().filter { $0.id != id }
@@ -136,6 +149,28 @@ enum AssistantReminders {
             return .scheduled
         } catch {
             return .failed("通知排不上：\(error.localizedDescription)")
+        }
+    }
+
+    /// 恢复后核对：撤掉全部旧 assist- 请求，再排新列表里还没到的。
+    /// 同 id 的 add 本身是覆盖，先撤旧的保证已删提醒不遗留。
+    static func rescheduleAll(_ list: [AssistantReminder]) {
+        let center = UNUserNotificationCenter.current()
+        center.getPendingNotificationRequests { requests in
+            let stale = requests.map(\.identifier).filter { $0.hasPrefix(prefix) }
+            if !stale.isEmpty {
+                center.removePendingNotificationRequests(withIdentifiers: stale)
+            }
+            let upcoming = list.filter { $0.fireAt > .now }
+            guard !upcoming.isEmpty else { return }
+            Task {
+                // 恢复不是弹权限询问的时机（与待办重排同一口径）：已允许才排
+                let status = await center.notificationSettings().authorizationStatus
+                guard status == .authorized || status == .provisional || status == .ephemeral else { return }
+                for reminder in upcoming {
+                    _ = await schedule(reminder)
+                }
+            }
         }
     }
 

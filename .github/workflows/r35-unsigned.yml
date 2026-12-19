@@ -7,7 +7,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -17,6 +17,12 @@ jobs:
           export DEVELOPER_DIR=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer
           echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
           xcodebuild -version | tee xcode.txt
+      - name: Host tests (P1-06 gate)
+        run: |
+          set -o pipefail
+          python3 -B Tools/test_tools.py -v 2>&1 | tee test-tools.log
+          python3 -B Tools/test_foundation.py 2>&1 | tee test-foundation.log
+          python3 -B Tools/test_voice_host.py 2>&1 | tee test-voice-host.log
       - name: Generate project with widgets
         run: python3 Tools/make_project.py --bundle com.xiaozhu.Soda --widgets --build 3501
       - name: Build unsigned iphoneos Release
@@ -47,6 +53,7 @@ jobs:
           unzip -t dist/Soda-3.5.0-3501-Full-Unsigned.ipa | tail -1
           (cd dist && shasum -a 256 Soda-3.5.0-3501-Full-Unsigned.ipa > Soda-3.5.0-3501-Full-Unsigned.ipa.sha256 && cat Soda-3.5.0-3501-Full-Unsigned.ipa.sha256)
           unzip -l dist/Soda-3.5.0-3501-Full-Unsigned.ipa | tee ipa-list.txt
+          python3 Tools/check_ipa.py dist/Soda-3.5.0-3501-Full-Unsigned.ipa --widgets
       - name: Simulator build and launch
         run: |
           set -o pipefail
@@ -58,6 +65,16 @@ jobs:
           xcrun simctl launch "$id" com.xiaozhu.Soda | tee sim-launch.txt
           sleep 5
           xcrun simctl io "$id" screenshot sim-home.png || true
+      - name: Simulator self-checks (P1-06 gate, Debug)
+        run: |
+          set -o pipefail
+          xcodebuild -project WithWidgets/Soda.xcodeproj -target Soda -configuration Debug -sdk iphonesimulator ARCHS="$(uname -m)" SYMROOT="$PWD/dbgout" OBJROOT="$PWD/dbgobj" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" SWIFT_COMPILATION_MODE=incremental build 2>&1 | tee sim-debug-build.log
+          id=$(python3 -c 'import subprocess,json; data=json.loads(subprocess.check_output(["xcrun","simctl","list","devices","available","-j"]))["devices"];print(next(d["udid"] for k,v in reversed(list(data.items())) if "iOS-26" in k for d in v if "iPhone" in d["name"]))')
+          xcrun simctl boot "$id" || true
+          xcrun simctl bootstatus "$id" -b
+          cp Fixtures/voice_tests.json "$PWD/dbgout/Debug-iphonesimulator/Soda.app/voice_tests.json"
+          xcrun simctl install "$id" "$PWD/dbgout/Debug-iphonesimulator/Soda.app"
+          python3 Tools/run_sim_selfchecks.py "$id" com.xiaozhu.Soda selfcheck-logs 2>&1 | tee selfcheck-summary.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -74,3 +91,9 @@ jobs:
             appex-plist.txt
             ipa-list.txt
             xcode.txt
+            test-tools.log
+            test-foundation.log
+            test-voice-host.log
+            sim-debug-build.log
+            selfcheck-summary.log
+            selfcheck-logs/

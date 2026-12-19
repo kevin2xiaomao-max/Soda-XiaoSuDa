@@ -356,8 +356,11 @@ struct ProfileView: View {
 
     /// 账本里有没有东西：有的话载入示例先问一句（追加不清空，但会往人家的账本里加货）
     private var hasAnyData: Bool {
-        !customers.isEmpty || !entries.isEmpty || !todos.isEmpty
-            || !memos.isEmpty || !deliveries.isEmpty || !rules.isEmpty || !expiryItems.isEmpty
+        LedgerDataPresence.hasAnyData(
+            customers: customers.count, entries: entries.count, todos: todos.count,
+            memos: memos.count, deliveries: deliveries.count, rules: rules.count,
+            expiries: expiryItems.count
+        )
     }
 
     /// 示例数据是否已经载入：持久标记 + 演示户头确实还在库里，两个都成立才算。
@@ -889,6 +892,15 @@ private struct AppearanceSettingsPage: View {
                     .foregroundStyle(palette.textSecondary)
             }
             Section {
+                materialSample
+                ForEach(ThemeMaterial.allCases) { option in
+                    materialRow(option)
+                }
+                hint(materialHint)
+            } header: {
+                SettingsSectionTitle("材质")
+            }
+            Section {
                 Toggle("液态玻璃", isOn: $glassEnabled).settingsRow()
                 if glassEnabled {
                     Toggle("低电量模式下使用实色", isOn: $adapt).settingsRow()
@@ -1198,5 +1210,17 @@ struct SettingsDetailShell<Content: View>: View {
             }
             .environment(\.colorScheme, scheme)
             .tint(Brand.tint(for: scheme))
+    }
+}
+
+
+/// 账本里有没有东西（七类计数纯函数，设置页与自检共用同一口径；临期货不能漏）
+enum LedgerDataPresence {
+    static func hasAnyData(
+        customers: Int, entries: Int, todos: Int, memos: Int,
+        deliveries: Int, rules: Int, expiries: Int
+    ) -> Bool {
+        customers > 0 || entries > 0 || todos > 0 || memos > 0
+            || deliveries > 0 || rules > 0 || expiries > 0
     }
 }

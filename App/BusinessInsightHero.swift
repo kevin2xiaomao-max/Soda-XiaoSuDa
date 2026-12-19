@@ -34,51 +34,67 @@ struct BusinessInsightHero: View {
         let isToday: Bool
     }
 
-    /// 只算已经收到的钱（和今日收款、周条、经营收入同一套口径）
-    private var week: [DayBar] {
-        let today = calendar.startOfDay(for: .now)
-        return (0..<7).reversed().map { offset in
-            let day = calendar.date(byAdding: .day, value: -offset, to: today) ?? today
-            let value = entries
-                .filter { !$0.isExpense && $0.isSettled && calendar.isDate($0.date, inSameDayAs: day) }
-                .reduce(0) { $0 + $1.amount }
-            return DayBar(
-                id: 6 - offset,
+    /// 一次渲染只扫一遍账目：近 7 天分桶 + 本月/上月已收同遍算完（P1-03）。
+    /// 口径与原来逐日 filter 完全一致：只算已收到的钱；本月到「现在」为止。
+    private struct Snapshot {
+        var week: [DayBar]
+        var weekTotal: Double
+        var peak: Double
+        var ratioText: String
+    }
+
+    private var snapshot: Snapshot {
+        let now = Date.now
+        let today = calendar.startOfDay(for: now)
+        let days: [Date] = (0..<7).reversed().map { offset in
+            calendar.date(byAdding: .day, value: -offset, to: today) ?? today
+        }
+        var values = [Double](repeating: 0, count: 7)
+        let thisStart = calendar.dateInterval(of: .month, for: monthAnchor)?.start
+        let lastStart = thisStart.flatMap { calendar.date(byAdding: .month, value: -1, to: $0) }
+        var thisMonth = 0.0
+        var lastMonth = 0.0
+        let weekStart = days.first ?? today
+        let weekEnd = calendar.date(byAdding: .day, value: 1, to: today) ?? today
+
+        for entry in entries where !entry.isExpense && entry.isSettled {
+            if entry.date >= weekStart && entry.date < weekEnd {
+                let day = calendar.startOfDay(for: entry.date)
+                if let index = days.firstIndex(of: day) {
+                    values[index] += entry.amount
+                }
+            }
+            if let thisStart, let lastStart {
+                if entry.date >= thisStart && entry.date < now {
+                    thisMonth += entry.amount
+                } else if entry.date >= lastStart && entry.date < thisStart {
+                    lastMonth += entry.amount
+                }
+            }
+        }
+
+        let week = days.enumerated().map { index, day in
+            DayBar(
+                id: index,
                 label: WeekMath.weekdayLetter(day),
-                value: value,
+                value: values[index],
                 isToday: calendar.isDateInToday(day)
             )
         }
-    }
-
-    private var weekTotal: Double { week.reduce(0) { $0 + $1.value } }
-
-    private var peak: Double { max(week.map(\.value).max() ?? 0, 1) }
-
-    // MARK: 环比（本月 vs 上月，已收）
-
-    private var monthRatio: (up: Bool, percent: Int)? {
-        guard let thisStart = calendar.dateInterval(of: .month, for: monthAnchor)?.start,
-              let lastStart = calendar.date(byAdding: .month, value: -1, to: thisStart) else {
-            return nil
+        let ratioText: String
+        if lastMonth > 0 {
+            let ratio = (thisMonth - lastMonth) / lastMonth
+            let percent = Int((abs(ratio) * 100).rounded())
+            ratioText = percent > 0 ? "比上月 \(ratio > 0 ? "↑" : "↓") \(percent)%" : "比上月 —"
+        } else {
+            ratioText = "比上月 —"
         }
-        func settled(from: Date, to: Date) -> Double {
-            entries
-                .filter { !$0.isExpense && $0.isSettled && $0.date >= from && $0.date < to }
-                .reduce(0) { $0 + $1.amount }
-        }
-        let thisMonth = settled(from: thisStart, to: .now)
-        let lastMonth = settled(from: lastStart, to: thisStart)
-        guard lastMonth > 0 else { return nil }
-        let ratio = (thisMonth - lastMonth) / lastMonth
-        let percent = Int((abs(ratio) * 100).rounded())
-        guard percent > 0 else { return nil }
-        return (ratio > 0, percent)
-    }
-
-    private var ratioText: String {
-        guard let monthRatio else { return "比上月 —" }
-        return "比上月 \(monthRatio.up ? "↑" : "↓") \(monthRatio.percent)%"
+        return Snapshot(
+            week: week,
+            weekTotal: values.reduce(0, +),
+            peak: max(values.max() ?? 0, 1),
+            ratioText: ratioText
+        )
     }
 
     // MARK: 预算
@@ -99,6 +115,7 @@ struct BusinessInsightHero: View {
     // MARK: 视图
 
     var body: some View {
+        let snapshot = snapshot
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("近 7 天")
@@ -109,7 +126,7 @@ struct BusinessInsightHero: View {
 
                 // 环比胶囊：白 16% 底 + 白字，方向只靠箭头
                 HStack(spacing: 4) {
-                    Text(ratioText)
+                    Text(snapshot.ratioText)
                         .font(.caption2.weight(.semibold))
                         .monospacedDigit()
                         .lineLimit(1)
@@ -122,13 +139,13 @@ struct BusinessInsightHero: View {
                 .overlay(Capsule(style: .continuous).strokeBorder(Color.white.opacity(0.20), lineWidth: 0.75))
             }
 
-            bars
+            bars(snapshot)
 
             Rectangle()
                 .fill(Color.white.opacity(0.14))
                 .frame(height: 0.75)
 
-            budgetBlock
+            budgetBlock(snapshot)
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 16)
@@ -151,22 +168,22 @@ struct BusinessInsightHero: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityText)
+        .accessibilityLabel(accessibilityText(snapshot))
     }
 
     /// 柱子：没到今天的是半透明白，今天实色白；高度按 7 天里最大的一笔等比。
     /// 不画满高的底槽：底槽一满，七根柱子看着就像一样高了。
-    private var bars: some View {
+    private func bars(_ snapshot: Snapshot) -> some View {
         VStack(spacing: 0) {
             HStack(alignment: .bottom, spacing: 8) {
-                ForEach(week) { bar in
+                ForEach(snapshot.week) { bar in
                     VStack(spacing: 6) {
                         VStack(spacing: 0) {
                             Spacer(minLength: 0)
 
                             Capsule(style: .continuous)
                                 .fill(bar.isToday ? Color(rgb: ThemeAccent.shared.hexes.dark) : Color.white.opacity(0.24))
-                                .frame(height: barHeight(bar))
+                                .frame(height: barHeight(bar, peak: snapshot.peak))
                                 .opacity(grown ? 1 : 0.15)
                         }
                         .frame(height: 74)
@@ -189,7 +206,7 @@ struct BusinessInsightHero: View {
         }
     }
 
-    private func barHeight(_ bar: DayBar) -> CGFloat {
+    private func barHeight(_ bar: DayBar, peak: Double) -> CGFloat {
         if Privacy.isHidden { return 16 }
         let base: CGFloat = bar.value > 0 ? 8 : 3
         let scaled = 8 + 66 * CGFloat(bar.value / peak)
@@ -197,7 +214,7 @@ struct BusinessInsightHero: View {
     }
 
     /// 本月预算：一根白进度条 + 剩余金额（超了就说「已超」，不拿颜色说话）
-    private var budgetBlock: some View {
+    private func budgetBlock(_ snapshot: Snapshot) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("本月预算")
@@ -232,7 +249,7 @@ struct BusinessInsightHero: View {
             Text(
                 budget > 0
                     ? "已用 \(Privacy.money(monthExpense)) / \(Privacy.money(budget))"
-                    : "设一个数，这条线才有意义；近 7 天收了 \(Privacy.money(weekTotal))。"
+                    : "设一个数，这条线才有意义；近 7 天收了 \(Privacy.money(snapshot.weekTotal))。"
             )
             .font(.caption2)
             .monospacedDigit()
@@ -241,11 +258,11 @@ struct BusinessInsightHero: View {
         }
     }
 
-    private var accessibilityText: String {
-        let bars = week.map { "\($0.label) \(Privacy.money($0.value))" }.joined(separator: "、")
+    private func accessibilityText(_ snapshot: Snapshot) -> String {
+        let bars = snapshot.week.map { "\($0.label) \(Privacy.money($0.value))" }.joined(separator: "、")
         let budgetPart = budget > 0
             ? "本月预算 \(Privacy.money(budget))，\(budgetLine)。"
-            : "还没设预算，近 7 天收了 \(Privacy.money(weekTotal))。"
-        return "近 7 天收款柱状图：\(bars)。\(ratioText)。\(budgetPart)"
+            : "还没设预算，近 7 天收了 \(Privacy.money(snapshot.weekTotal))。"
+        return "近 7 天收款柱状图：\(bars)。\(snapshot.ratioText)。\(budgetPart)"
     }
 }
