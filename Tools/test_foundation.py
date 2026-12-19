@@ -110,7 +110,8 @@ let exported=Backup.json(entries:rows,customers:[person],todos:[TodoItem(title:"
     assistantReminders:[BackupSnapshot.ReminderRow(id:"11111111-1111-1111-1111-111111111111",title:"R",fireAt:now,createdAt:now)],
     countdowns:[BackupSnapshot.CountdownRow(id:"22222222-2222-2222-2222-222222222222",title:"C",date:now,repeatYearly:true,remind:false)])!
 let snapshot=try BackupFile.snapshot(from: Data(exported.utf8))
-check([snapshot.customers.count,snapshot.entries.count,snapshot.todos.count,snapshot.memos.count,snapshot.rules.count,snapshot.deliveries.count,snapshot.expiries.count,snapshot.assistantReminders?.count ?? -1,snapshot.countdowns?.count ?? -1]==[1,4,1,1,1,1,1,1,1],"nine blocks")
+let blockCounts: [Int] = [snapshot.customers.count,snapshot.entries.count,snapshot.todos.count,snapshot.memos.count,snapshot.rules.count,snapshot.deliveries.count,snapshot.expiries.count,snapshot.assistantReminders?.count ?? -1,snapshot.countdowns?.count ?? -1]
+check(blockCounts==[1,4,1,1,1,1,1,1,1],"nine blocks")
 let debt=snapshot.entries[1]
 check(debt.customerID==snapshot.customers[0].uid && debt.customerID=="uid-test" && debt.recurringKey=="key-1" && !debt.isSettled && debt.amount==20,"debt")
 print("PASS",checks,"Foundation checks")
