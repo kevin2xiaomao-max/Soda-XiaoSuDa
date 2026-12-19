@@ -1372,7 +1372,7 @@ enum DataSafetySelfCheck {
 extension DataSafetySelfCheck {
 
     /// P1-01 + D：缺失区块保留、present 空块清空、v7 必需、损坏拒绝、重复恢复幂等、事务失败全回滚
-    static func p1BackupSemantics() -> [Result] {
+    private static func p1BackupSemantics() -> [Result] {
         var results: [Result] = []
         let dateString = "2026-03-14T09:41:00Z"
 
@@ -1542,7 +1542,7 @@ extension DataSafetySelfCheck {
     }
 
     /// 三个历史缺陷回归：AI 批量保存失败回滚不重复 / hasAnyData 含临期货 / 撤销带回 recurringKey
-    static func historicalRegressions() -> [Result] {
+    private static func historicalRegressions() -> [Result] {
         var results: [Result] = []
 
         // ① SaveHelper.batch 注入提交失败：整批回滚；重试成功恰好一份
