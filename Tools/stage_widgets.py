@@ -23,7 +23,7 @@ def stage(base=BASE, group=None):
     if package.count('products: [') != 1 or package.count('targets: [.executableTarget') != 1:
         raise ValueError('Unexpected main SwiftPM manifest')
     package = package.replace('products: [', 'products: [.library(name: "SodaWidgets", targets: ["SodaWidgets"]), ')
-    package = package.replace('targets: [.executableTarget', 'targets: [.target(name: "SodaWidgets"), .executableTarget')
+    package = package.replace('targets: [.executableTarget', 'targets: [.target(name: "SodaWidgets", swiftSettings: [.unsafeFlags(["-application-extension"])], linkerSettings: [.unsafeFlags(["-Xlinker", "-application_extension"])]), .executableTarget')
     manifest.write_text(package,encoding='utf8')
     config = out/'Config'
     for slug, info in [('Soda','Info.plist'), ('Widget','Widget.plist')]:

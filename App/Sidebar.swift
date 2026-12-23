@@ -62,6 +62,9 @@ final class AppShell {
 
     var tab: AppTab = .today
     var memoFromSearch: Memo?
+    // Consumed by the lazily mounted destination, even on a cold launch.
+    var showTodayFromWidget = false
+    var showTasksFromWidget = false
     // Only full-page content states (launch/trend detail) can hide the Paper dock.
     // The drawer never changes this value or the main page geometry.
     var hiddenTabBars: Set<AppTab> = [.today]
@@ -321,7 +324,6 @@ struct SidebarView: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .background { panelShape.fill(Paper.ink(for: scheme)) }
         .clipShape(panelShape)
-        .overlay { panelShape.strokeBorder(Paper.inkLine, lineWidth: 1).allowsHitTesting(false) }
         .background { SidebarSafeAreaProbe { measuredInsets = $0 } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("侧边栏菜单")

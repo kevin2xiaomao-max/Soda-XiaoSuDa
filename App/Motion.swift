@@ -62,13 +62,14 @@ enum Motion {
 struct PressScaleStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @Environment(\.visualQuality) private var pressQuality
     var scale: CGFloat = 0.98
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion && pressQuality.animates ? scale : 1)
             .opacity(configuration.isPressed ? 0.82 : 1)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
+            .animation(reduceMotion || !pressQuality.animates ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
@@ -78,15 +79,16 @@ extension ButtonStyle where Self == PressScaleStyle {
 
 /// 催款按钮、滑块这类「按下去压得比较狠」的动作：缩到 0.965，用 response 0.4 / damping 0.82
 struct SnappyPressStyle: ButtonStyle {
+    @Environment(\.visualQuality) private var pressQuality
     var scale: CGFloat = 0.965
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion && pressQuality.animates ? scale : 1)
             .opacity(configuration.isPressed ? 0.85 : 1)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: configuration.isPressed)
+            .animation(reduceMotion || !pressQuality.animates ? nil : .easeOut(duration: 0.15), value: configuration.isPressed)
     }
 }
 

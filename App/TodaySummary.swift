@@ -4,12 +4,12 @@ import SwiftUI
 
 /// 今天页统一的页面内距、卡片内距和卡间距：首屏两个焦点与下沉卡片共用一套数值。
 enum TodayLayout {
-    /// 卡片与卡片之间（= 全 App 统一的 Radius.gap 12）
-    static let gap: CGFloat = Radius.gap
+    /// 卡片与卡片之间（模块间距）
+    static let gap: CGFloat = SodaSpacing.module
     /// 卡片左右内距
-    static let paddingH: CGFloat = 16
+    static let paddingH: CGFloat = SodaSpacing.cardPadding
     /// 单块卡片的上下内距
-    static let paddingV: CGFloat = 14
+    static let paddingV: CGFloat = SodaSpacing.cardPadding
 }
 
 // MARK: - 今天页上半截
@@ -69,18 +69,18 @@ struct TodayHeroCard: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Circle().fill(Color(rgb: ThemeAccent.shared.hexes.dark)).frame(width: 7, height: 7).accessibilityHidden(true)
-                Text(isToday ? "今日收款" : "当日收款")
+                Text(isToday ? "今日实收" : "当日实收")
                     .font(.subheadline.weight(.medium))
                 Spacer(minLength: 4)
                 PrivacyEyeButton(inkOverride: .white.opacity(0.76))
             }
             .foregroundStyle(Color.white.opacity(0.74))
             PrivacyAmountText(value: income, font: PaperType.number, inkOverride: .white)
-            HStack(alignment: .firstTextBaseline) {
-                Text("当日支出").font(.subheadline).foregroundStyle(Color.white.opacity(0.72))
-                Spacer(minLength: 8)
-                PrivacyAmountText(value: expense, isExpense: true, font: .subheadline, weight: .medium, inkOverride: .white)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 28) { cashBreakdown }.fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: 8) { cashBreakdown }
             }
+            .padding(.vertical, 6)
             // Keep useful comparisons; don't repeat the zero directly below the amount.
             if amountHidden || income > 0 {
                 Text(subtitle).font(.caption).foregroundStyle(Color.white.opacity(0.72))
@@ -89,15 +89,26 @@ struct TodayHeroCard: View {
             if !amountHidden && monthCaption.hasPrefix("本月比上月") {
                 Text(monthCaption).font(.caption).foregroundStyle(Color.white.opacity(0.72))
             }
-            Rectangle().fill(Color.white.opacity(0.10)).frame(height: 1)
+
             PaperWeekSelector(selected: $selected, isMarked: isMarked, income: weeklyIncome)
         }
-        .padding(16)
+        .padding(.horizontal, SodaSpacing.pageMargin).padding(.vertical, SodaSpacing.keyCardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .heroCard()
         .accessibilityAction(named: amountHidden ? "显示收款金额" : "隐藏收款金额") {
             Haptics.tap()
             onSetHidden(!amountHidden)
+        }
+    }
+
+    @ViewBuilder private var cashBreakdown: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("支出").font(.caption).foregroundStyle(Color.white.opacity(0.72))
+            PrivacyAmountText(value: expense, font: .subheadline, weight: .medium, inkOverride: .white)
+        }
+        VStack(alignment: .leading, spacing: 4) {
+            Text("结余").font(.caption).foregroundStyle(Color.white.opacity(0.72))
+            PrivacyAmountText(value: income - expense, font: .subheadline, weight: .semibold, inkOverride: .white)
         }
     }
 }

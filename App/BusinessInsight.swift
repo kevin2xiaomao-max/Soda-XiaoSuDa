@@ -7,6 +7,8 @@ struct BusinessInsightSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let entries: [LedgerEntry]
+    let interval: Range<Date>
+    let since: Date?
 
     @State private var insight: BusinessInsight?
     @State private var running = false
@@ -14,14 +16,14 @@ struct BusinessInsightSheet: View {
     @State private var config = AISettingsSnapshot.load()
 
     private var digest: BusinessDigest {
-        BusinessDigest.build(entries: entries)
+        BusinessDigest.build(entries: entries, interval: interval)
     }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    statRow("近 30 天收款", Privacy.money(digest.income))
+                    statRow("交易总额（含待收）", Privacy.money(digest.income))
                     statRow("其中已收", Privacy.money(digest.settledIncome))
                     statRow("待收", Privacy.money(digest.outstanding))
                     statRow(
@@ -37,7 +39,7 @@ struct BusinessInsightSheet: View {
                     .font(.footnote)
                     .foregroundStyle(Ink.secondary)
 
-                    if showDigest {
+                    if showDigest && !Privacy.isHidden {
                         Text(digest.prompt)
                             .font(.system(.caption, design: .monospaced))
                             .foregroundStyle(Ink.secondary)
@@ -47,7 +49,7 @@ struct BusinessInsightSheet: View {
                     Text("发出去之前已经脱敏：客户只用代号（客户A、客户B…），没有店名、电话、地址，也没有任何备注原文。")
                         .formNote()
                 } header: {
-                    Text("这 30 天")
+                    Text(digest.scopeTitle)
                 }
                 .paperRowFill()
 
@@ -64,7 +66,7 @@ struct BusinessInsightSheet: View {
                             }
                         }
                     }
-                    .disabled(running)
+                    .disabled(running || Privacy.isHidden)
 
                     if !config.ready {
                         Text("还没配好 AI（\(config.missing ?? "缺配置")）。这一版直接用本地规则算，结论一样四条，只是不联网。")
@@ -75,14 +77,14 @@ struct BusinessInsightSheet: View {
                 }
                 .paperRowFill()
 
-                if let insight {
+                if let insight, !Privacy.isHidden {
                     Section {
                         // 两个小圆环：毛利率、待收回收率（百分比，不是金额）
                         HStack(alignment: .top, spacing: 20) {
                             RateRing(
                                 title: "毛利率",
                                 progress: grossMargin,
-                                caption: grossMargin == nil ? "这 30 天没收款" : "近 30 天"
+                                caption: grossMargin == nil ? "暂无可比实收" : "按启用日计算"
                             )
 
                             RateRing(
@@ -117,7 +119,7 @@ struct BusinessInsightSheet: View {
 
                     Section {
                         Button("再算一次") { Task { await run() } }
-                            .disabled(running)
+                            .disabled(running || Privacy.isHidden)
                     }
                     .paperRowFill()
                 }
@@ -132,6 +134,9 @@ struct BusinessInsightSheet: View {
             }
             // 关页就闭嘴：读一半跟到别的页面上去很吵
             .onDisappear { VoiceReader.shared.stop() }
+            .onChange(of: Privacy.isHidden) { _, hide in
+                if hide { showDigest = false; insight = nil; VoiceReader.shared.stop() }
+            }
             .task {
                 config = AISettingsSnapshot.load()
                 // 一进来就把结论摆好：本地规则先算一份，配了 AI 的点「让 AI 分析」再覆盖。
@@ -189,21 +194,18 @@ struct BusinessInsightSheet: View {
         .accessibilityElement(children: .combine)
     }
 
-    // MARK: 两个比率（近 30 天，和上面那张汇总同一窗口）
-
+    // MARK: 所选区间内的两个比率
     private var windowEntries: [LedgerEntry] {
-        let calendar = Calendar.current
-        let start = calendar.startOfDay(
-            for: calendar.date(byAdding: .day, value: -29, to: .now) ?? .now
-        )
-        return entries.filter { $0.date >= start }
+        entries.filter { interval.contains($0.date) }
     }
 
     /// 毛利率 = （收款 − 成本类支出）/ 收款（口径 B）；没有收款就是 nil
     private var grossMargin: Double? {
-        let summary = Business.summary(of: windowEntries)
+        let start = since.map { Calendar.current.startOfDay(for: $0) } ?? interval.lowerBound
+        let summary = Business.summary(of: windowEntries.filter { $0.date >= start })
         guard summary.income > 0 else { return nil }
-        return min(max(summary.grossProfit / summary.income, 0), 1)
+        let value = summary.grossProfit / summary.income
+        return value.isFinite ? value : nil
     }
 
     /// 待收回收率 = 已收 / （已收 + 未收）
@@ -258,7 +260,7 @@ struct BusinessInsightSheet: View {
     }
 
     private func run() async {
-        guard !running else { return }
+        guard !running, !Privacy.isHidden else { return }
         running = true
         config = AISettingsSnapshot.load()
         let current = digest
@@ -272,6 +274,7 @@ struct BusinessInsightSheet: View {
 
         let result = await BusinessAI.analyze(digest: current, config: config)
         running = false
+        guard !Privacy.isHidden else { return }
         switch result {
         case .ready(let value):
             insight = value
@@ -304,7 +307,7 @@ struct RateRing: View {
 
     private var percentText: String {
         guard let progress else { return "—" }
-        return "\(Int((progress * 100).rounded()))%"
+        return String(format: "%.0f%%", progress * 100)
     }
 
     var body: some View {

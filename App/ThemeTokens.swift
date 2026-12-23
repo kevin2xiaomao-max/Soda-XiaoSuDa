@@ -6,7 +6,7 @@ import UIKit
 // 本文件只做「底座」：
 // 1. 统一令牌（浅 / 深各一份）——背景、卡片表面、描边、阴影、主文字、次文字、分隔线；
 // 2. 固定语义色（品牌绿、警告橙、危险红、金额中性色）——不随材质变；
-// 3. 外观三选（跟随系统 / 浅色 / 深色）与材质三档（液态 / 毛玻璃 / 纯白实色）；
+// 3. 外观三选（跟随系统 / 浅色 / 深色）与材质三档（液态 / 毛玻璃 / 实色）；
 // 4. 一处实现的材质表面修饰器（`.themeSurface`）。
 //
 // 护栏：旧令牌（Paper / Ink / Brand / Warning / Neutral / Radius）一个都没删、一个都没改数值；
@@ -151,7 +151,7 @@ enum ThemeAppearance: String, CaseIterable, Identifiable, Hashable {
 
 // MARK: - 材质三档
 
-/// liquid（液态）/ frosted（毛玻璃，默认）/ solid（纯白实色，深色为中性近黑卡）。
+/// liquid（液态）/ frosted（毛玻璃，默认）/ solid（实色，深色为中性近黑卡）。
 enum ThemeMaterial: String, CaseIterable, Identifiable, Hashable {
     case liquid
     case frosted
@@ -163,14 +163,14 @@ enum ThemeMaterial: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .liquid: "液态"
         case .frosted: "毛玻璃"
-        case .solid: "纯白实色"
+        case .solid: "实色"
         }
     }
 
     var caption: String {
         switch self {
-        case .liquid: "重点卡片与浮动控件用液态玻璃，普通卡片降为毛玻璃，列表行实色。"
-        case .frosted: "卡片与浮动控件用毛玻璃材质，列表行实色。"
+        case .liquid: "浮动控件使用原生液态玻璃。"
+        case .frosted: "浮动控件使用柔和的半透明背景。"
         case .solid: "卡片与列表随外观切换，始终使用实色。"
         }
     }
@@ -191,7 +191,7 @@ enum ThemeSurfaceRole: String, Hashable {
     /// 重点卡片（大数字卡、主要承载面）
     case keyCard
     /// 普通卡片（工作台格子、工具卡、阅读卡……）：T2 新增的第四档。
-    /// 只有它会把液态降成毛玻璃——液态玻璃只留给重点卡片与浮动胶囊。
+    /// 内容保持实色。
     case normalCard
     /// 浮动胶囊 / 页眉 / 圆钮这类游离在页面底上的控件
     case floatingCapsule
@@ -207,7 +207,7 @@ enum ThemeSurfaceReason: String, Equatable {
     case reduceTransparency
     /// 列表行不套玻璃：自动落 solid
     case listRow
-    /// 普通卡片不吸液态玻璃：液态选择下降到毛玻璃
+    /// 内容卡片保持实色
     case normalCard
 
     var note: String {
@@ -215,7 +215,7 @@ enum ThemeSurfaceReason: String, Equatable {
         case .chosen: "按所选材质"
         case .reduceTransparency: "已开启降低透明度，自动改用实色"
         case .listRow: "列表行不套玻璃，用实色"
-        case .normalCard: "普通卡片不吸液态玻璃，用毛玻璃"
+        case .normalCard: "内容卡片使用实色"
         }
     }
 }
@@ -233,15 +233,7 @@ struct ThemeSurfaceResolution: Equatable {
 extension ThemeMaterial {
     /// 唯一解析入口：所选材质 × 使用角色 × 降低透明度 → 实际材质 + 原因。
     ///
-    /// 完整矩阵（T2 定版）：
-    ///
-    /// | 用户选择 | 重点卡片 | 普通卡片 | 浮动胶囊 | 列表行 |
-    /// | liquid   | liquid   | frosted  | liquid   | solid  |
-    /// | frosted  | frosted  | frosted  | frosted  | solid  |
-    /// | solid    | solid    | solid    | solid    | solid  |
-    /// | 降低透明度（任意选择） | solid | solid | solid | solid |
-    ///
-    /// 已有三档（keyCard / floatingCapsule / listRow）的结果一格未变。
+    /// 只有浮动控件可以使用透明材质。
     func resolved(role: ThemeSurfaceRole = .keyCard, reduceTransparency: Bool) -> ThemeSurfaceResolution {
         if reduceTransparency {
             return ThemeSurfaceResolution(requested: self, effective: .solid, reason: .reduceTransparency)
@@ -249,9 +241,8 @@ extension ThemeMaterial {
         if role == .listRow {
             return ThemeSurfaceResolution(requested: self, effective: .solid, reason: .listRow)
         }
-        // 液态只给重点卡片与浮动胶囊：普通卡片这一档自动降到毛玻璃
-        if self == .liquid, role == .normalCard {
-            return ThemeSurfaceResolution(requested: self, effective: .frosted, reason: .normalCard)
+        if role != .floatingCapsule {
+            return ThemeSurfaceResolution(requested: self, effective: .solid, reason: .normalCard)
         }
         return ThemeSurfaceResolution(requested: self, effective: self, reason: .chosen)
     }
@@ -285,9 +276,6 @@ private struct ThemeSurfaceModifier<S: InsettableShape>: ViewModifier {
 
     @ViewBuilder
     private func surface(palette: ThemePalette, effective: ThemeMaterial) -> some View {
-        // 三档真生效（P1-05 恢复入口时一并接通，原解析矩阵不变）：
-        // solid = 系统分组卡实色面（与恢复前画面一致）；frosted = 毛玻璃材质 + 实色薄罩保可读；
-        // liquid = 原生液态玻璃（解析已保证只落重点卡片/浮动胶囊，列表行与降低透明度落 solid）。
         Group {
             switch effective {
             case .solid:
@@ -401,6 +389,13 @@ final class ThemeSettingsStore {
             material = Self.legacyMaterial(from: legacyRaw)
         }
 
+        // 新版统一偏好优先。旧版明确设置过的浮动开关优先于卡片偏好。
+        if let raw = ud.string(forKey: "soda.float.material.v1"), let choice = ThemeMaterial(rawValue: raw) {
+            material = choice
+        } else if ud.object(forKey: "soda.paper.glass") != nil {
+            material = ud.bool(forKey: "soda.paper.glass") ? .liquid : .solid
+        }
+
         if ud.integer(forKey: Self.schemaVersionKey) < Self.currentSchema {
             // T4：壁纸库与节日主题整体退役——旧键和用户存过的壁纸照片删一次（只删一次）
             Self.retireLegacyWallpaper(ud)
@@ -448,6 +443,7 @@ final class ThemeSettingsStore {
         guard value != material else { return }
         material = value
         defaults.set(value.rawValue, forKey: Self.materialKey)
+        defaults.set(value.rawValue, forKey: "soda.float.material.v1")
     }
 }
 
@@ -588,6 +584,7 @@ enum SodaSpacing {
     static let iconText: CGFloat = 4
     static let titleSubtitle: CGFloat = 8
     static let group: CGFloat = 8
+    static let module: CGFloat = 16
     static let actions: CGFloat = 12
     static let cardPadding: CGFloat = 16
     static let pageMargin: CGFloat = 20

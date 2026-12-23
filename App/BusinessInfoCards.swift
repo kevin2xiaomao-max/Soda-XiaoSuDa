@@ -11,12 +11,12 @@ import SwiftData
 
 /// 经营页 V2 纵向节奏：四层卡片共用一套间距（和 `TodayLayout` 同一组数值）。
 enum BusinessLayout {
-    /// 卡片与卡片之间（= 全 App 统一的 Radius.gap 12）
-    static let gap: CGFloat = Radius.gap
+    /// 卡片与卡片之间（模块间距）
+    static let gap: CGFloat = SodaSpacing.module
     /// 卡片左右内距
-    static let paddingH: CGFloat = 16
+    static let paddingH: CGFloat = SodaSpacing.cardPadding
     /// 单块卡片的上下内距
-    static let paddingV: CGFloat = 14
+    static let paddingV: CGFloat = SodaSpacing.cardPadding
 }
 
 /// 分区标题（核心功能 / 经营管理 / 账务管理）：普通文字，不套卡、不占玻璃。
@@ -166,6 +166,7 @@ struct BusinessCustomerCard: View {
 
 /// AI 经营分析入口（跨整行）
 struct BusinessInsightCard: View {
+    let period: String
     let onOpen: () -> Void
 
     var body: some View {
@@ -181,10 +182,10 @@ struct BusinessInsightCard: View {
                             .accessibilityHidden(true)
 
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("看这 30 天的账")
+                            Text(period)
                                 .font(PaperType.action)
                                 .foregroundStyle(.primary)
-                            Text("近 30 天汇总脱敏后交给 AI：昨日概况、异常、欠款提醒、一条建议。没配 Key 就用本地规则算。")
+                            Text("先看本机分析。需要进一步解读时，再确认发送脱敏汇总。")
                                 .font(.caption)
                                 .foregroundStyle(Ink.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -201,7 +202,7 @@ struct BusinessInsightCard: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("打开 AI 经营分析")
-                .accessibilityHint("汇总近 30 天收支、待收，脱敏后让 AI 给结论")
+                .accessibilityHint("查看所选时段的收支与待收")
             }
         }
     }

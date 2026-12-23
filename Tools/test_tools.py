@@ -28,8 +28,8 @@ class Checks(unittest.TestCase):
     self.assertNotIn('Baseline',cfg)
     for path in ['Config/Info.plist','Config/Widget.plist']:
         info=plistlib.loads((base/path).read_bytes())
-        self.assertEqual(info['CFBundleShortVersionString'],'3.5.0')
-        self.assertEqual(info['CFBundleVersion'],'3501')
+        self.assertEqual(info['CFBundleShortVersionString'],'3.6.0')
+        self.assertEqual(info['CFBundleVersion'],'3601')
     plistlib.loads((base/'Config/PrivacyInfo.xcprivacy').read_bytes())
     image=(base/'Config/Soda.png').read_bytes()
     self.assertEqual(image[:8],b'\x89PNG\r\n\x1a\n')
@@ -46,7 +46,9 @@ class Checks(unittest.TestCase):
             self.assertIn('    - product: SodaWidgets',(out/'xcross_project.yaml').read_text(encoding='utf8'))
             manifest=(out/'Package.swift').read_text(encoding='utf8')
             self.assertIn('.library(name: "SodaWidgets", targets: ["SodaWidgets"])',manifest)
-            self.assertIn('.target(name: "SodaWidgets")',manifest)
+            self.assertIn('.target(name: "SodaWidgets", swiftSettings:',manifest)
+            self.assertIn('"-application-extension"',manifest)
+            self.assertIn('"-application_extension"',manifest)
             self.assertEqual((out/'Sources/SodaWidgets/SodaSurface.swift').read_bytes(),(root/'App/SodaSurface.swift').read_bytes())
             self.assertNotIn(r'\\(',(out/'Sources/SodaWidgets/SodaWidget.swift').read_text(encoding='utf8'))
             host=plistlib.loads((out/'Config/Info.plist').read_bytes())
@@ -105,7 +107,8 @@ class Checks(unittest.TestCase):
                     info=plistlib.loads((p/(label+'.plist')).read_bytes())
                     info.update(CFBundleIdentifier='com.example.test'+('.widgets' if label!='Soda' else ''),CFBundleExecutable=label)
                     z.writestr(path+'Info.plist',plistlib.dumps(info))
-                    z.writestr(path+label,b'synthetic, not executable')
+                    # Minimal fixture to exercise the arm64 extension-header check. Never shipped.
+                    z.writestr(path+label,struct.pack('<8I',0xfeedfacf,0x0100000c,0,2,0,0,0x02000000,0))
             verify(archive,bool(flags))
             with self.assertRaises(ValueError):verify(archive,not flags)
             if flags:

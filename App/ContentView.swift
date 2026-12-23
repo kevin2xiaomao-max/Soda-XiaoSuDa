@@ -44,6 +44,8 @@ struct ContentView: View {
     @State private var islandRouter = IslandRouter.shared
 
     @State private var showingCreate = false
+    @Namespace private var quickSource
+    @Environment(\.visualQuality) private var motionQuality
     @State private var mountedTabs: Set<AppTab> = [.today]
     @State private var pendingCreate: CreateAction?
     @State private var createDraft: EntryDraft?
@@ -159,11 +161,11 @@ struct ContentView: View {
     var body: some View {
         AnyView(stage1)
         .sheet(isPresented: $showingCreate, onDismiss: runPendingCreate) {
-            CreateMenuSheet { action in
-                pendingCreate = action
-                showingCreate = false
+            if reduceMotion || !motionQuality.animates {
+                quickPanel
+            } else {
+                quickPanel.navigationTransition(.zoom(sourceID: "new-entry", in: quickSource))
             }
-            .paperPresentation(inherited: scheme)
         }
         .sheet(item: $createDraft) { item in
             AddEntryView(draft: item).paperPresentation(inherited: scheme)
@@ -251,7 +253,10 @@ struct ContentView: View {
         }
         .task(id: inbox.pending) {
             if inbox.pending == nil { armIntroPresentation() }
-            else { await consumeRoute() }
+            else {
+                if shell.sidebarOpen && !sidebarDragging { closeSidebar() }
+                await consumeRoute()
+            }
         }
         .task(id: canRoute) { await consumeRoute() }
         .onChange(of: showIntro) { _, up in
@@ -279,7 +284,7 @@ struct ContentView: View {
             let progress = min(max(reveal, 0), 1)
             ZStack(alignment: .topLeading) {
                 Button(action: closeSidebar) {
-                    Color.black.opacity(0.48 * Double(progress))
+                    Color.black.opacity(0.38 * Double(progress))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .contentShape(Rectangle())
                 }
@@ -288,7 +293,7 @@ struct ContentView: View {
                 .accessibilityLabel("关闭侧边栏")
                 SidebarView(width: width, windowInsets: windowMetrics.insets, onClose: closeSidebar)
                     .frame(width: width, height: proxy.size.height, alignment: .topLeading)
-                    .shadow(color: .black.opacity(0.20 * Double(progress)), radius: 16, x: 4)
+                    .shadow(color: .black.opacity(0.12 * Double(progress)), radius: 16, x: 4)
                     .offset(x: reduceMotion ? 0 : -width * (1 - progress))
                     .opacity(reduceMotion ? Double(progress) : 1)
                     .simultaneousGesture(closeDrag)
@@ -320,7 +325,7 @@ struct ContentView: View {
         }
         guard sidebarMounted, sidebarUnmount == nil else { return }
         sidebarUnmount = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(320))
+            try? await Task.sleep(for: .milliseconds(reduceMotion || !motionQuality.animates ? 120 : 320))
             guard !Task.isCancelled else { return }
             if !sidebarWanted { sidebarMounted = false }
             sidebarUnmount = nil
@@ -356,7 +361,7 @@ struct ContentView: View {
                 sidebarProjection = value.predictedEndTranslation.width
                 // 减弱动效：跟手位移省掉，松手才算「开 / 不开」
                 guard !reduceMotion else { return }
-                shell.progress = min(max(dx / sidebarWidth, 0), 1)
+                directProgress(dx / sidebarWidth)
             }
             .onEnded { value in
                 sidebarDragX = value.translation.width
@@ -384,7 +389,7 @@ struct ContentView: View {
                 sidebarProjection = value.predictedEndTranslation.width
                 // 减弱动效：跟手位移省掉，松手才算「关 / 不关」
                 guard !reduceMotion else { return }
-                shell.progress = min(max(1 + dx / sidebarWidth, 0), 1)
+                directProgress(1 + dx / sidebarWidth)
             }
             .onEnded { value in
                 sidebarDragX = value.translation.width
@@ -395,6 +400,12 @@ struct ContentView: View {
 
     /// 松手和「被打断」共用：过半或甩得够快就完成，否则弹回。
     /// 幂等：sidebarDragging 为 false 时什么都不做，避免 onEnded 和兜底各吸一次
+    private func directProgress(_ value: CGFloat) {
+        var tx = Transaction()
+        tx.disablesAnimations = true
+        withTransaction(tx) { shell.progress = min(max(value, 0), 1) }
+    }
+
     private func finishSidebarDrag() {
         guard sidebarDragging else { return }
         sidebarDragging = false
@@ -418,13 +429,15 @@ struct ContentView: View {
             return
         }
 
-        let fling = sidebarProjection / sidebarWidth
+        // Project only part of the remaining travel. A short vertical swipe never flips the drawer.
+        let projected = (sidebarProjection - dragged) / max(1, sidebarWidth)
+        let adjustment = abs(dragged) > 32 ? min(0.30, max(-0.30, projected * 0.42)) : 0
+        let target = shell.progress + adjustment
         let open: Bool
         if kind == .close {
-            // 关：拖过一半、或往左甩得够快 → 关；否则回到打开
-            open = shell.progress >= 0.5 && !(dragged < -32 && fling < -0.65)
+            open = target >= 0.48
         } else {
-            open = shell.progress > 0.5 || (dragged > 32 && fling > 0.65)
+            open = target > 0.5
         }
         settleSidebar(open: open)
     }
@@ -466,13 +479,13 @@ struct ContentView: View {
         .tint(Brand.tint(for: scheme))
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !shell.hiddenTabBars.contains(shell.tab) {
-                PaperTabDock(selected: shell.tab, expanded: showingCreate, onSelect: { tab in
+                PaperTabDock(selected: shell.tab, expanded: showingCreate, quickSource: quickSource, onSelect: { tab in
                     guard !drawerBlocking, !showingCreate, tab != shell.tab else { return }
                     Haptics.tap()
                     mountedTabs.insert(tab)
                     shell.tab = tab
                 }, onCreate: {
-                    guard !drawerBlocking, !anotherSheetUp, !showIntro else { return }
+                    guard !drawerBlocking, !anotherSheetUp, !showIntro, pendingCreate == nil, inbox.pending == nil else { return }
                     Haptics.tap()
                     showingCreate = true
                 })
@@ -524,6 +537,14 @@ struct ContentView: View {
 
     /// 新建菜单关闭后，再去开对应的编辑页
     /// （同时弹两个 sheet 会丢，得等前一个收完）
+    private var quickPanel: some View {
+        CreateMenuSheet { action in
+            guard showingCreate, pendingCreate == nil else { return }
+            pendingCreate = action
+            showingCreate = false
+        }.paperPresentation(inherited: scheme)
+    }
+
     private var canRoute: Bool {
         scenePhase == .active && !anotherSheetUp && !showIntro && pendingCreate == nil
             && !drawerBlocking && !shell.blockedTabBars.contains(shell.tab)
@@ -535,8 +556,12 @@ struct ContentView: View {
         guard canRoute, inbox.pending == route, !Task.isCancelled else { return }
         inbox.pending = nil
         switch route {
-        case .today: mountedTabs.insert(.today); shell.tab = .today
-        case .todos: mountedTabs.insert(.todos); shell.tab = .todos
+        case .today:
+            shell.showTodayFromWidget = true
+            mountedTabs.insert(.today); shell.tab = .today
+        case .todos:
+            shell.showTasksFromWidget = true
+            mountedTabs.insert(.todos); shell.tab = .todos
         case .deliveries: showingDeliveries = true
         case .entry: createDraft = EntryDraft(date: .now)
         }
@@ -821,7 +846,7 @@ struct CreateMenuSheet: View {
             ScrollView {
                 VStack(spacing: 10) {
                     actionButton(primary, featured: true)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: size.isAccessibilitySize ? 300 : 136), spacing: 10)], spacing: 10) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: size.isAccessibilitySize ? 240 : 132), spacing: 10)], spacing: 10) {
                         ForEach(CreateAction.allCases.filter { $0 != primary }, id: \.self) { item in
                             actionButton(item, featured: false)
                         }
@@ -865,7 +890,7 @@ struct CreateMenuSheet: View {
             }
             .multilineTextAlignment(.leading)
             .foregroundStyle(featured ? Paper.onInk : Color.primary)
-            .padding(.horizontal, 14).padding(.vertical, 12)
+            .padding(.horizontal, SodaSpacing.cardPadding).padding(.vertical, SodaSpacing.actions)
             .frame(maxWidth: .infinity, minHeight: featured ? 96 : 76, alignment: .leading)
             .background(featured ? Paper.ink(for: scheme) : Paper.card, in: RoundedRectangle(cornerRadius: Radius.card))
             .contentShape(Rectangle())
@@ -878,6 +903,8 @@ struct CreateMenuSheet: View {
 private struct PaperTabDock: View {
     let selected: AppTab
     let expanded: Bool
+    let quickSource: Namespace.ID
+    @Namespace private var dockPill
     let onSelect: (AppTab) -> Void
     let onCreate: () -> Void
     @Environment(\.colorScheme) private var scheme
@@ -886,6 +913,7 @@ private struct PaperTabDock: View {
     private var accent: Color { Brand.tint(for: scheme) }
 
     @Environment(\.paperGlass) private var glass
+    @Environment(\.themeMaterial) private var dockMaterial
     @Environment(\.accessibilityReduceMotion) private var dockReduced
     @Environment(\.visualQuality) private var dockQuality
     @ViewBuilder var body: some View {
@@ -924,8 +952,10 @@ private struct PaperTabDock: View {
                         .padding(.vertical, 2)
                         .background {
                             if selected == tab {
-                                RoundedRectangle(cornerRadius: Radius.base)
+                                RoundedRectangle(cornerRadius: SodaRadius.inner(outer: Radius.card, padding: SodaSpacing.iconText))
                                     .fill(accent.opacity(scheme == .dark ? 0.16 : 0.10))
+                                    .matchedGeometryEffect(id: "active-tab", in: dockPill)
+                                    .allowsHitTesting(false)
                             }
                         }
                         .contentShape(Rectangle())
@@ -936,7 +966,7 @@ private struct PaperTabDock: View {
                 }
             }
             .animation(dockReduced || !dockQuality.animates ? nil : .easeOut(duration: 0.16), value: selected)
-            .padding(4)
+            .padding(SodaSpacing.iconText)
             .paperFloat(RoundedRectangle(cornerRadius: Radius.card), solid: palette.surface)
 
             Button(action: onCreate) {
@@ -950,13 +980,14 @@ private struct PaperTabDock: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.pressScale)
-            .accessibilityLabel("新建")
-            .accessibilityHint("打开快捷操作，选择记账、待办、配送或 AI 中心")
+            .matchedTransitionSource(id: "new-entry", in: quickSource)
+            .accessibilityLabel(expanded ? "收起快捷操作" : "新建")
+            .accessibilityHint(expanded ? "返回当前页面" : "打开快捷操作，选择记账、待办、配送或 AI 中心")
         }
         .padding(.horizontal, 16)
         .padding(.top, 7)
         .padding(.bottom, 5)
-        .background { if !glass { palette.background.ignoresSafeArea(edges: .bottom) } }
+        .background { if dockMaterial == .solid { palette.background.ignoresSafeArea(edges: .bottom) } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("底部导航")
     }

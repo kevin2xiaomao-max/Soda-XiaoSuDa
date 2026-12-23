@@ -37,7 +37,7 @@ private struct PaperSettingsListModifier: ViewModifier {
         let palette = ThemePalette.of(scheme)
         content
             .listStyle(.insetGrouped)
-            .listSectionSpacing(Radius.gap)
+            .listSectionSpacing(SodaSpacing.module)
             .scrollContentBackground(.hidden)
             .foregroundStyle(palette.textPrimary)
             .background { palette.background.ignoresSafeArea() }

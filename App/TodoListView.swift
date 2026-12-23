@@ -13,7 +13,7 @@ struct TodoRowView: View {
     @AppStorage(Reminders.deniedKey) private var reminderDenied = false
 
     var body: some View {
-        HStack(alignment: .top, spacing: 4) {
+        HStack(alignment: .top, spacing: SodaSpacing.group) {
             Button(action: onToggle) {
                 CheckCircle(isDone: todo.isDone, tone: todo.checkTone)
                     .frame(width: 44, height: 44).contentShape(Rectangle())
@@ -22,7 +22,7 @@ struct TodoRowView: View {
             .accessibilityLabel(Text((todo.isDone ? "标为未完成，" : "完成，") + todo.title))
             Button { onEdit?() } label: {
                 HStack {
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: SodaSpacing.iconText) {
                     Text(todo.title)
                         .font(.body)
                         .foregroundStyle(todo.isDone ? Ink.secondary : Color.primary)
@@ -233,6 +233,13 @@ struct TodoListView: View {
             }
             .safeAreaInset(edge: .top, spacing: 0) { organizerHeader }
             .navigationDestination(item: $searchedMemo) { memo in MemoEditorView(memo: memo) }
+            .onChange(of: shell?.showTasksFromWidget, initial: true) { _, value in
+                guard value == true else { return }
+                showingMemos = false
+                memoQuery = ""
+                selected = Calendar.current.startOfDay(for: .now)
+                shell?.showTasksFromWidget = false
+            }
             .onChange(of: shell?.memoFromSearch?.persistentModelID, initial: true) { _, _ in
                 guard let memo = shell?.memoFromSearch else { return }
                 showingMemos = true
@@ -292,8 +299,8 @@ struct TodoListView: View {
                 }
             }
             Picker("事项类型", selection: $showingMemos) {
-                Text("待办").tag(false)
-                Text("备忘").tag(true)
+                Label("待办", systemImage: "checklist").tag(false)
+                Label("备忘", systemImage: "note.text").tag(true)
             }
             .pickerStyle(.segmented).padding(.horizontal, 16).padding(.bottom, 8)
             .onChange(of: showingMemos) { _, _ in
@@ -646,6 +653,10 @@ struct TodoListView: View {
             Button("删除", systemImage: "trash", role: .destructive) {
                 delete(todo)
             }
+        }
+        .swipeActions(edge: .leading, allowsFullSwipe: false) {
+            Button("转备忘", systemImage: "note.text") { memoSource = todo }
+                .tint(Brand.color).accessibilityHint("打开备忘草稿，保留原待办")
         }
         .contextMenu {
             Button("复制为备忘", systemImage: "note.text") { memoSource = todo }

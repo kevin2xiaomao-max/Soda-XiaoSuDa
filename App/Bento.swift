@@ -164,7 +164,7 @@ struct BentoStatCard: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(.vertical, SodaSpacing.cardPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background {
             // 卡底两级：统一材质入口（液态 / 毛玻璃 / 实色）+ 可选水位层。水位在文字之下。
@@ -172,10 +172,6 @@ struct BentoStatCard: View {
                 if tone == .ink {
                     RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                         .fill(Paper.ink(for: scheme))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-                                .strokeBorder(Paper.inkLine, lineWidth: 1)
-                        }
                 } else {
                     Color.clear
                         .themeSurface(

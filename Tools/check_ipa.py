@@ -1,8 +1,16 @@
 """Structural check only. Not signature or entitlement verification."""
-import argparse,plistlib,re,zipfile
+import argparse,plistlib,re,zipfile,struct
 from pathlib import PurePosixPath
 def require(ok, reason):
     if not ok: raise ValueError(reason)
+def extension_header(header):
+    # The delivery pipeline targets a thin arm64 iPhone binary. Reject an
+    # unverified slice instead of patching Mach-O headers or an existing IPA.
+    require(len(header)>=32, 'truncated extension Mach-O')
+    magic,cpu,_,kind,_,_,flags,_=struct.unpack_from('<8I',header)
+    require(magic==0xfeedfacf and cpu==0x0100000c and kind==2,'expected arm64 MH_EXECUTE')
+    require(flags & 0x02000000,'missing MH_APP_EXTENSION_SAFE; relink extension')
+
 def verify(path,widgets,group=None):
     with zipfile.ZipFile(path) as z:
         names=z.namelist()
@@ -20,7 +28,8 @@ def verify(path,widgets,group=None):
             if group:require(p.get('AppGroupId')==group,'runtime group mismatch')
             return p
         host=read(prefix)
-        require(host['CFBundleShortVersionString']=='3.5.0','wrong version')
+        require(host['CFBundleVersion']=='3601','wrong build')
+        require(host['CFBundleShortVersionString']=='3.6.0','wrong version')
         require(all(host.get(k) for k in ['NSMicrophoneUsageDescription','NSSpeechRecognitionUsageDescription','NSLocationWhenInUseUsageDescription']),'permission strings')
         require(any('sodashop' in v.get('CFBundleURLSchemes',[]) for v in host.get('CFBundleURLTypes',[])),'route scheme')
         for n in names:
@@ -33,6 +42,10 @@ def verify(path,widgets,group=None):
             ext=next(iter(exts))
             require(ext.startswith(prefix+'PlugIns/'),'plugin path')
             w=read(ext)
+            require(w.get('AppGroupId')==host.get('AppGroupId'),'asymmetric AppGroupId')
+            require(w.get('CFBundlePackageType')=='XPC!', 'extension bundle type')
+            with z.open(ext+w['CFBundleExecutable']) as binary:
+                extension_header(binary.read(32))
             require(w['CFBundleIdentifier'].startswith(host['CFBundleIdentifier']+'.'),'bundle nesting')
             for key in ['CFBundleVersion','CFBundleShortVersionString']:require(w[key]==host[key],key)
             require(w['NSExtension']['NSExtensionPointIdentifier']=='com.apple.widgetkit-extension','extension point')

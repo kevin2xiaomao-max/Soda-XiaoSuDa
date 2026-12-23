@@ -70,7 +70,6 @@ struct SolidPanelModifier: ViewModifier {
         let depth = self.depth
         return content
             .background { shape.fill(ThemePalette.of(scheme).surface) }
-            .overlay { shape.strokeBorder(ThemePalette.of(scheme).separator.opacity(0.5), lineWidth: 0.5) }
             .compositingGroup()
             .shadow(
                 color: depth.opacity > 0 ? .black.opacity(depth.opacity) : .clear,
@@ -343,20 +342,22 @@ struct PaperEffects: ViewModifier {
     @AppStorage("soda.paper.glassSaver") private var adapt = true
     @AppStorage("soda.motion.simple") private var simple = false
     @Environment(\.accessibilityReduceMotion) private var reduced
-    @AppStorage("soda.paper.glass") private var enabled = false
+    @Environment(\.themeMaterial) private var requested
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.visualQuality) private var quality
     @Environment(\.scenePhase) private var phase
     @State private var saving = ProcessInfo.processInfo.isLowPowerModeEnabled
 
-    private var active: Bool {
-        if #available(iOS 26.0, *) { return FloatPolicy.active(enabled, opaque: reduceTransparency, saving: saving, adapt: adapt) }
-        return false
+    private var effective: ThemeMaterial {
+        guard FloatPolicy.active(true, opaque: reduceTransparency, saving: saving, adapt: adapt) else { return .solid }
+        if #available(iOS 26.0, *) { return requested }
+        return requested == .liquid ? .solid : requested
     }
 
     func body(content: Content) -> some View {
         content
-            .environment(\.paperGlass, active)
+            .environment(\.paperGlass, effective == .liquid)
+            .environment(\.themeMaterial, effective)
             .environment(\.visualQuality, saving || simple || reduced ? .economy : quality)
             .transaction { tx in
                 if simple || reduced { tx.animation = nil; tx.disablesAnimations = true }
@@ -375,20 +376,24 @@ private struct PaperFloat<S: InsettableShape>: ViewModifier {
     let solid: Color
     let tint: Color?
     let button: Bool
-    @Environment(\.paperGlass) private var enabled
+    @Environment(\.themeMaterial) private var material
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.visualQuality) private var controlQuality
     @Environment(\.accessibilityReduceTransparency) private var opaque
     @ViewBuilder func body(content: Content) -> some View {
-        if #available(iOS 26.0, *), enabled && !opaque {
+        if #available(iOS 26.0, *), material == .liquid && !opaque {
             if button && !reduced && controlQuality.animates {
                 content.glassEffect(.regular.tint(tint).interactive(), in: shape)
             } else {
                 content.glassEffect(.regular.tint(tint), in: shape)
             }
+        } else if material == .frosted && !opaque {
+            content.background {
+                shape.fill(.ultraThinMaterial)
+                    .overlay { shape.fill((tint ?? solid).opacity(tint == nil ? 0.55 : 0.92)) }
+            }
         } else {
             content.background(solid, in: shape)
-                .overlay { shape.strokeBorder(Paper.hairline.opacity(0.45), lineWidth: 0.6).allowsHitTesting(false) }
         }
     }
 }

@@ -289,9 +289,9 @@ enum Radius {
     /// 控件圆角（按钮、输入框）
     static let base: CGFloat = 16
     /// 分组卡 / 大卡：系统分组卡圆角
-    static let card: CGFloat = 24
+    static let card: CGFloat = SodaRadius.cardOuter
     /// 弹层（确认卡、放大的小卡）
-    static let sheet: CGFloat = 28
+    static let sheet: CGFloat = SodaRadius.sheetOuter
     /// 圆形小控件的直径（加号、设置这类圆钮）
     static let control: CGFloat = 44
     /// 分组之间的间距（系统 grouped 列表节奏）

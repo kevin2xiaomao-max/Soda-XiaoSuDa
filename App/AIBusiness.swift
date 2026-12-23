@@ -24,6 +24,10 @@ struct BusinessDigest {
     }
 
     var days: Int = 30
+    var scope: String?
+    var scopeTitle: String { scope ?? "近 30 天" }
+    var todayIncome = 0.0
+    var todayExpense = 0.0
     var income: Double = 0
     var expense: Double = 0
     var settledIncome: Double = 0
@@ -45,14 +49,16 @@ struct BusinessDigest {
     /// 拼给 AI 看的那段（也是界面上「发了什么出去」的预览，可以逐字核对）
     var prompt: String {
         var lines: [String] = []
-        lines.append("近 \(days) 天汇总（已脱敏：客户只用代号，没有店名、电话、地址）")
+        lines.append("\(scopeTitle)汇总（已脱敏：客户只用代号，没有店名、电话、地址）")
         lines.append("- 交易总额（含待收）\(Money.text(income))，收入仅指已收 \(Money.text(settledIncome))，未收 \(Money.text(outstanding))")
         lines.append("- 支出 \(Money.text(expense))")
-        lines.append("- 昨天：收款 \(Money.text(yesterdayIncome))、支出 \(Money.text(yesterdayExpense))、记账 \(yesterdayCount) 笔")
+        if scope == nil {
+            lines.append("- 昨天：收款 \(Money.text(yesterdayIncome))、支出 \(Money.text(yesterdayExpense))、记账 \(yesterdayCount) 笔")
+        }
 
         if !week.isEmpty {
             let text = week.map { "\($0.label) \(Money.text($0.income))" }.joined(separator: "；")
-            lines.append("- 近 7 天收款：" + text)
+            lines.append("- 区间末段收款：" + text)
         }
         if !topCategories.isEmpty {
             let text = topCategories.map { "\($0.name) \(Money.text($0.amount))" }.joined(separator: "、")
@@ -77,14 +83,27 @@ struct BusinessDigest {
 
     // MARK: 从账本算
 
-    static func build(entries: [LedgerEntry], now: Date = .now, calendar: Calendar = .current) -> BusinessDigest {
-        let start = calendar.startOfDay(for: calendar.date(byAdding: .day, value: -(30 - 1), to: now) ?? now)
-        let recent = entries.filter { $0.date >= start && $0.date <= now }
+    static func build(entries: [LedgerEntry], now: Date = .now, calendar: Calendar = .current,
+                      interval: Range<Date>? = nil) -> BusinessDigest {
+        let start = interval?.lowerBound ?? calendar.startOfDay(for: calendar.date(byAdding: .day, value: -29, to: now) ?? now)
+        let recent = entries.filter { row in
+            if let interval { return interval.contains(row.date) }
+            return row.date >= start && row.date <= now
+        }
 
         let incomeEntries = recent.filter { !$0.isExpense }
         let expenseEntries = recent.filter(\.isExpense)
 
         var digest = BusinessDigest()
+        if let interval {
+            let end = interval.upperBound.addingTimeInterval(-1)
+            digest.days = max(1, calendar.dateComponents([.day], from: start, to: interval.upperBound).day ?? 1)
+            digest.scope = start.formatted(date: .abbreviated, time: .omitted) + " 至 " + end.formatted(date: .abbreviated, time: .omitted)
+        }
+        for row in recent where calendar.isDate(row.date, inSameDayAs: now) {
+            if row.isExpense { digest.todayExpense += row.amount }
+            else if row.isSettled { digest.todayIncome += row.amount }
+        }
         digest.income = incomeEntries.reduce(0) { $0 + $1.amount }
         digest.expense = expenseEntries.reduce(0) { $0 + $1.amount }
         digest.settledIncome = incomeEntries.filter(\.isSettled).reduce(0) { $0 + $1.amount }
@@ -103,11 +122,12 @@ struct BusinessDigest {
         // 近 7 天：只放收款，够看节奏，也不至于太长
         var week: [DayRow] = []
         var byDay = [Date: Double]()
-        let first = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: now)) ?? start
+        let end = interval?.upperBound.addingTimeInterval(-1) ?? now
+        let first = max(start, calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: end)) ?? start)
         for entry in incomeEntries where entry.isSettled && entry.date >= first {
             byDay[calendar.startOfDay(for: entry.date), default: 0] += entry.amount
         }
-        for offset in 0..<7 {
+        for offset in 0..<min(7, digest.days) {
             guard let day = calendar.date(byAdding: .day, value: offset, to: first) else { continue }
             week.append(DayRow(label: day.shortDay, income: byDay[day] ?? 0))
         }
@@ -194,7 +214,7 @@ struct BusinessInsight {
             case .ai:
                 "只把上面那段脱敏汇总发了出去，回来的结论是建议、不是账。"
             case .local(let reason):
-                "\(reason)。下面的结论是本地按照 30 天的数字算出来的，没有联网。"
+                "\(reason)。这份结论按本机汇总计算。"
             }
         }
     }
@@ -226,12 +246,12 @@ enum BusinessAI {
         if let missing = config.missing { return .failed(missing) }
 
         let system = """
-        你是「\(Soda.name)」里帮小店老板看账的伙计。用户会给你近 30 天的脱敏汇总（客户只有代号）。
+        你是「\(Soda.name)」里帮小店老板看账的伙计。用户会给你指定日期范围的脱敏汇总（客户只有代号）。
         只根据汇总说话，不许编数字，不许猜行业。输出 JSON：
-        {"yesterday":"昨天的情况一句话","anomalies":["异常"],"debts":["欠款提醒"],"suggestion":"一条建议"}
+        {"yesterday":"所选期间概况一句话","anomalies":["异常"],"debts":["欠款提醒"],"suggestion":"一条建议"}
         要求：
         1. 全部中文，口语，像跟老板当面说。
-        2. yesterday 一句，≤40 字，带上昨天的收款、支出或笔数。
+        2. yesterday 一句，≤40 字，汇总包含昨天时概括昨天，否则概括所选区间，不要编造日期。
         3. anomalies 0～3 条，每条 ≤30 字，只说汇总里确实存在的现象（逾期、支出偏高、连续没开张、单笔过大）。
         4. debts 0～3 条，每条 ≤30 字，用「客户A」这样的代号和金额、逾期天数。
         5. suggestion 只给一条，≤40 字，能当天做的具体动作。
@@ -263,6 +283,7 @@ enum BusinessAI {
         question: String,
         digest: BusinessDigest,
         config: AISettingsSnapshot,
+        suggestCard: Bool = false,
         partial: (@MainActor @Sendable (String) -> Void)? = nil
     ) async -> Result<String, AIFailure> {
         if let missing = config.missing { return .failure(AIFailure(missing)) }
@@ -272,9 +293,15 @@ enum BusinessAI {
         只根据汇总回答；汇总里没有的就说「账上没这个数」。数字照抄，不许估算。
         中文口语，直接说结论，最多 3 句、总长不超过 120 字，不要列点，不要复述题目。
         """
+        let cardGuide = """
+        若用户适合继续查账或试算，可在正常答案后另起一行追加下列一种标记。否则只输出答案。
+        [SODA_CARD]{"v":1,"kind":"review","period":"month","blocks":["metrics","incomeTrend","simulationLink","quote"]}
+        [SODA_CARD]{"v":1,"kind":"estimate","blocks":["estimateTotal","parameters","compare","quote"]}
+        period 只允许 today、week、month。不要输出实收数字作为参数，不要添加操作。
+        """
         let user = digest.prompt + "\n\n老板问：" + question
 
-        switch await AIChat.complete(system: system, user: user, config: config, jsonMode: false, partial: partial) {
+        switch await AIChat.complete(system: suggestCard ? system + "\n" + cardGuide : system, user: user, config: config, jsonMode: false, partial: partial) {
         case .failure(let reason):
             return .failure(reason)
         case .success(let content):
@@ -350,7 +377,9 @@ enum BusinessAI {
         var insight = BusinessInsight()
         insight.source = .local(why)
 
-        if digest.yesterdayCount == 0 {
+        if digest.scope != nil {
+            insight.yesterday = "本期实收 \(Money.text(digest.settledIncome))，支出 \(Money.text(digest.expense))。"
+        } else if digest.yesterdayCount == 0 {
             insight.yesterday = "昨天没有记账。"
         } else {
             insight.yesterday = "昨天收 \(Money.text(digest.yesterdayIncome))、支 \(Money.text(digest.yesterdayExpense))，记了 \(digest.yesterdayCount) 笔。"
@@ -361,14 +390,14 @@ enum BusinessAI {
             insight.anomalies.append("有 \(digest.overdueCount) 笔逾期，最长 \(worst) 天。")
         }
         if digest.expense > 0, digest.settledIncome > 0, digest.expense > digest.settledIncome * 0.9 {
-            insight.anomalies.append("这 30 天支出快赶上收款了。")
+            insight.anomalies.append("本期支出超过实收的九成。")
         }
         if let big = digest.biggestExpense, digest.expense > 0, big.amount > digest.expense * 0.5 {
             insight.anomalies.append("单笔「\(big.category)」占了支出大半。")
         }
         let quietDays = digest.week.filter { $0.income == 0 }.count
         if quietDays >= 3 {
-            insight.anomalies.append("近 7 天有 \(quietDays) 天没收到钱。")
+            insight.anomalies.append("区间最后 \(digest.week.count) 天中有 \(quietDays) 天没有实收。")
         }
 
         for row in digest.debts.prefix(3) {
@@ -387,7 +416,7 @@ enum BusinessAI {
         } else if digest.settledIncome == 0 && digest.expense == 0 {
             insight.suggestion = "还没有账，先记今天的第一笔。"
         } else {
-            insight.suggestion = "收支还算稳，把这 30 天的对账核一遍再打算。"
+            insight.suggestion = "收支还算稳，把这段时间的账核一遍再打算。"
         }
 
         return insight
@@ -407,7 +436,10 @@ enum BusinessAI {
             return "待收共 \(Money.text(digest.outstanding))，其中逾期 \(digest.overdueCount) 笔 \(Money.text(digest.overdueTotal))。\(parts.joined(separator: "、"))。"
         }
 
-        if ["昨天", "今天"].contains(where: { text.contains($0) }) {
+        if text.contains("今天") {
+            return "今天实收 \(Money.text(digest.todayIncome))、支出 \(Money.text(digest.todayExpense))。"
+        }
+        if text.contains("昨天") {
             if digest.yesterdayCount == 0 { return "昨天没有记账，收款和支出都是 0。" }
             return "昨天收款 \(Money.text(digest.yesterdayIncome))、支出 \(Money.text(digest.yesterdayExpense))，共 \(digest.yesterdayCount) 笔。"
         }

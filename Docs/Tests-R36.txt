@@ -1,0 +1,56 @@
+Linux · Python 3.12.16
+21 Python checks passed. No iOS execution.
+
+python -B Tools/test_tools.py -v  PASS 10
+test_baseline (__main__.Checks.test_baseline) ... ok
+test_checklist (__main__.Checks.test_checklist) ... ok
+test_database_boundary_static (__main__.Checks.test_database_boundary_static) ... ok
+test_network_guards_static (__main__.Checks.test_network_guards_static) ... ok
+test_p1_static (__main__.Checks.test_p1_static) ... ok
+test_projects (__main__.Checks.test_projects) ... ok
+test_release_config (__main__.Checks.test_release_config) ... ok
+test_unsafe_paths (__main__.Checks.test_unsafe_paths) ... ok
+test_variants (__main__.Checks.test_variants) ... ok
+test_windows_order (__main__.Checks.test_windows_order) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.169s
+
+OK
+<temporary>/Core/Soda.xcodeproj 260 objects
+<temporary>/WithWidgets/Soda.xcodeproj 275 objects
+Structure OK. Verify actual signatures, profiles, groups and device behavior separately.
+Structure OK. Verify actual signatures, profiles, groups and device behavior separately.
+
+python -B Tools/test_ui351.py -v  PASS 3
+test_interactions (__main__.Wiring.test_interactions) ... ok
+test_layout (__main__.Wiring.test_layout) ... ok
+test_material (__main__.Wiring.test_material) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.002s
+
+OK
+
+python -B Tools/test_r36.py -v  PASS 8
+test_bad_binary (__main__.Checks.test_bad_binary) ... ok
+test_header_layout (__main__.Checks.test_header_layout) ... ok
+test_live_event_wiring (__main__.Checks.test_live_event_wiring) ... ok
+test_routes_and_versions (__main__.Checks.test_routes_and_versions) ... ok
+test_trial_isolation (__main__.Checks.test_trial_isolation) ... ok
+test_widget_boundaries (__main__.Checks.test_widget_boundaries) ... ok
+test_windows_copy (__main__.Checks.test_windows_copy) ... ok
+test_xcode_target (__main__.Checks.test_xcode_target) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.143s
+
+OK
+<temporary>/WithWidgets/Soda.xcodeproj 275 objects
+Models: 7 Queries: 50
+
+python -B Tools/test_foundation.py  NOT RUN (Swift host cases)
+FileNotFoundError: [Errno 2] No such file or directory: 'swiftc'
+
+python -B Tools/test_voice_host.py  NOT RUN (Swift host cases)
+FileNotFoundError: [Errno 2] No such file or directory: 'swiftc'

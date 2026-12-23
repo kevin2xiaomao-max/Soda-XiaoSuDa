@@ -19,11 +19,13 @@ struct BusinessSummaryCard: View {
     let net: Double
     /// 这个月多少笔（只进副文，不影响金额）
     let count: Int
+    let gross: Double?
+    let profitCaption: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: BusinessLayout.gap) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("收入")
+                Text("实收")
                     .font(.subheadline)
                     .foregroundStyle(Color.white.opacity(0.72))
 
@@ -36,9 +38,7 @@ struct BusinessSummaryCard: View {
             }
             .accessibilityElement(children: .combine)
 
-            Rectangle()
-                .fill(Color.white.opacity(0.12))
-                .frame(height: 0.5)
+
 
             VStack(alignment: .leading, spacing: 10) {
                 row("支出") {
@@ -52,13 +52,17 @@ struct BusinessSummaryCard: View {
                     )
                 }
 
+                row(profitCaption) {
+                    if let gross { PrivacyAmountText(value: gross, font: .subheadline, inkOverride: .white) }
+                    else { Text("暂无数据").font(.subheadline).foregroundStyle(.white) }
+                }
                 row("结余") {
                     PrivacyAmountText(value: net, font: .title3.weight(.semibold), inkOverride: .white)
                 }
             }
         }
-        .padding(.horizontal, BusinessLayout.paddingH)
-        .padding(.vertical, BusinessLayout.paddingV)
+        .padding(.horizontal, SodaSpacing.pageMargin)
+        .padding(.vertical, SodaSpacing.keyCardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .heroCard()
         .accessibilityElement(children: .contain)

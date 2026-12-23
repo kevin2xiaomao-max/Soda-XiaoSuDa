@@ -10,11 +10,16 @@ struct SodaCounts: Codable, Equatable, Sendable {
     let overdueTasks: Int
     let pendingDeliveries: Int
 
+    func cutoff(at now: Date, calendar: Calendar = .current) -> Date? {
+        guard schema == 1, capturedAt <= now,
+              todayTasks >= 0, overdueTasks >= 0, pendingDeliveries >= 0,
+              let day = calendar.dateInterval(of: .day, for: capturedAt) else { return nil }
+        let end = min(day.end, min(expiresAt, capturedAt.addingTimeInterval(3600)))
+        return now < end ? end : nil
+    }
+
     func usable(at now: Date, calendar: Calendar = .current) -> Bool {
-        schema == 1 && capturedAt <= now && now < expiresAt &&
-        now.timeIntervalSince(capturedAt) < 3600 &&
-        calendar.isDate(now, inSameDayAs: capturedAt) &&
-        min(todayTasks, min(overdueTasks, pendingDeliveries)) >= 0
+        cutoff(at: now, calendar: calendar) != nil
     }
 }
 

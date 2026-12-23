@@ -144,6 +144,8 @@ struct MemoListView: View {
                 Button("复制为待办", systemImage: "checkmark.circle") { taskSource = memo }
             }
             .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                Button("转待办", systemImage: "checkmark.circle") { taskSource = memo }
+                    .tint(Brand.color).accessibilityHint("打开待办草稿，保留原备忘")
                 Button(
                     memo.isPinned ? "取消置顶" : "置顶",
                     systemImage: memo.isPinned ? "pin.slash" : "pin"

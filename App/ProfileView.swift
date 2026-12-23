@@ -6,7 +6,7 @@ import SwiftData
 /// 设置首页能推开的二级页：AI 服务 / 隐私显示 / 周期提醒 / 声音与触感 / 外观。
 /// 首页只做入口与分组，全是系统原生分组列表，不再有 5×2 便当格、不再有 AI 余额大卡。
 enum SettingsPage: String, Hashable, Identifiable {
-    case ai, privacy, reminder, sound, appearance, homeLayout
+    case ai, privacy, reminder, sound, appearance, homeLayout, surfaces
 
     var id: String { rawValue }
 
@@ -17,6 +17,7 @@ enum SettingsPage: String, Hashable, Identifiable {
         case .reminder: "周期提醒"
         case .sound: "声音与触感"
         case .homeLayout: "自定义首页"
+        case .surfaces: "桌面与锁屏"
         case .appearance: "主题与外观"
         }
     }
@@ -224,8 +225,16 @@ struct ProfileView: View {
                     SettingsRowLabel(icon: "hand.tap", title: "声音与触感", value: feelSummary)
                 }.settingsRow()
                 NavigationLink(value: SettingsPage.homeLayout) {
-                    Label("自定义首页", systemImage: "rectangle.3.group")
+                    SettingsRowLabel(icon: "rectangle.3.group", title: "自定义首页")
                 }.settingsRow()
+                NavigationLink(value: SettingsPage.surfaces) {
+                    SettingsRowLabel(icon: "rectangle.grid.2x2", title: "桌面与锁屏",
+                                     value: SurfaceHub.installed ? "小组件与实时活动" : "检查扩展")
+                }.settingsRow()
+            } header: {
+                SettingsSectionTitle("外观与布局")
+            }
+            Section {
                 Toggle("精简动效", isOn: $simpleMotion).settingsRow()
                 Toggle("开屏动效", isOn: $launchMotion).settingsRow()
                 Picker("加号首选操作", selection: $firstAction) {
@@ -235,7 +244,7 @@ struct ProfileView: View {
                 }.pickerStyle(.menu).settingsRow()
                 SettingsHint("首选操作会放在加号面板最上方。关闭开屏动效或开启系统「减弱动态效果」后，账本准备好就进入首页。")
             } header: {
-                SettingsSectionTitle("使用偏好")
+                SettingsSectionTitle("动效与快捷操作")
             }
 
             Section {
@@ -286,7 +295,6 @@ struct ProfileView: View {
                 SettingsSectionTitle("数据管理")
             }
 
-            SurfacePreferences()
             Section {
                 SodaCheckPanel()
                 LabeledContent("版本") {
@@ -333,6 +341,7 @@ struct ProfileView: View {
             SoundHapticsPage()
 
         case .homeLayout: HomeLayoutSettings()
+        case .surfaces: List { SurfacePreferences() }.settingsListChrome()
         case .appearance:
             AppearanceSettingsPage()
         }
@@ -853,23 +862,14 @@ private struct SoundHapticsPage: View {
 
 // MARK: - 二级页：主题与外观
 
-/// T0 主题令牌底座的入口页：
-/// 外观三选（跟随系统 / 浅色 / 深色）+ 材质三选（液态 / 毛玻璃 / 纯白实色），
-/// 材质只做卡级小样张预览（不做整屏预览）；切换立刻生效、冷启动保持。
-/// 旧壁纸入口本批保留在同页下方，T1 再摘。
+/// 外观与浮动控件材质。
 private struct AppearanceSettingsPage: View {
     @AppStorage("soda.paper.glassSaver") private var adapt = true
     @Environment(\.accessibilityReduceTransparency) private var opaque
-    @AppStorage("soda.paper.glass") private var glassEnabled = false
-    @Environment(\.paperGlass) private var glassActive
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.themeMaterial) private var effectiveMaterial
     @Environment(\.colorScheme) private var inheritedScheme
 
     @State private var theme = ThemeSettingsStore.shared
-
-    private var resolution: ThemeSurfaceResolution {
-        theme.material.resolved(role: .keyCard, reduceTransparency: reduceTransparency)
-    }
 
     /// B-1：这一页直接按已选外观解析明暗，不读弹窗滞后的环境 trait
     private var scheme: ColorScheme { theme.appearance.resolved(in: inheritedScheme) }
@@ -892,29 +892,26 @@ private struct AppearanceSettingsPage: View {
                     .foregroundStyle(palette.textSecondary)
             }
             Section {
-                materialSample
                 ForEach(ThemeMaterial.allCases) { option in
-                    materialRow(option)
+                    if option == .liquid {
+                        Toggle("液态玻璃", isOn: Binding(
+                            get: { theme.material == .liquid },
+                            set: { theme.setMaterial($0 ? .liquid : .solid) }
+                        )).settingsRow()
+                    } else {
+                        materialRow(option)
+                    }
                 }
-                hint(materialHint)
-            } header: {
-                SettingsSectionTitle("材质")
-            }
-            Section {
-                Toggle("液态玻璃", isOn: $glassEnabled).settingsRow()
-                if glassEnabled {
+                if theme.material != .solid {
                     Toggle("低电量模式下使用实色", isOn: $adapt).settingsRow()
                 }
                 ZStack {
                     Capsule().fill(Brand.color.opacity(0.45)).frame(width: 46, height: 76).rotationEffect(.degrees(35))
-                    Label(glassActive ? "原生玻璃已生效" : "当前为实色", systemImage: "square.on.square")
-                        .font(.subheadline.bold()).padding(.horizontal, 20).frame(minHeight: 48)
+                    Label("当前效果 · " + effectiveMaterial.title, systemImage: "square.on.square")
+                        .font(.subheadline.bold()).padding(.horizontal, SodaSpacing.pageMargin).frame(minHeight: 48)
                         .paperFloat(Capsule(), solid: Paper.card)
                 }.frame(maxWidth: .infinity).settingsRow()
-                hint(glassEnabled && !glassActive
-                    ? (opaque ? "系统已开启「降低透明度」，优先使用实色。" :
-                       (adapt && ProcessInfo.processInfo.isLowPowerModeEnabled ? "低电量模式已暂停玻璃。关闭上方省电选项可立即恢复。" : "原生玻璃需要 iOS 26 或更高版本。"))
-                    : "仅用于底栏、加号、AI 输入栏和浮动按钮。列表、侧栏与卡片保持实色。")
+                hint(materialHint)
             } header: { SettingsSectionTitle("浮动控件") }
             Section {
                 accentRow("品牌绿", light: 0x146B52, dark: 0x2FBF71, isDefault: true)
@@ -928,11 +925,11 @@ private struct AppearanceSettingsPage: View {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("暖纸 · 石墨").font(PaperType.headline)
-                    Text(Privacy.money(2386)).font(PaperType.number).monospacedDigit()
-                    Text("示例收款 · 实色卡片").font(.caption).foregroundStyle(Color.white.opacity(0.72))
+                    Text("Soda 小苏打").font(PaperType.number)
+                    Text("内容卡片 · 实色").font(.caption).foregroundStyle(Color.white.opacity(0.72))
                 }
                 .foregroundStyle(Color.white)
-                .padding(18)
+                .padding(SodaSpacing.section)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .heroCard()
                 .listRowBackground(Color.clear)
@@ -1031,68 +1028,6 @@ private struct AppearanceSettingsPage: View {
 
     // MARK: 材质三档
 
-    /// 卡级小样张：小块品牌色底上放一张卡，按当前材质解析结果渲染（不做整屏预览）
-    private var materialSample: some View {
-        let palette = self.palette
-        let res = resolution
-        let scheme = self.scheme
-
-        return VStack(alignment: .leading, spacing: 10) {
-            ZStack {
-                RoundedRectangle(cornerRadius: Radius.base, style: .continuous)
-                    .fill(palette.background)
-
-                Circle()
-                    .fill((scheme == .dark ? ThemeSemantic.brandDark : ThemeSemantic.brandLight)
-                        .opacity(scheme == .dark ? 0.38 : 0.22))
-                    .frame(width: 120, height: 120)
-                    .offset(x: -70, y: -26)
-
-                Circle()
-                    .fill((scheme == .dark ? ThemeSemantic.warningDark : ThemeSemantic.warningLight)
-                        .opacity(scheme == .dark ? 0.22 : 0.14))
-                    .frame(width: 92, height: 92)
-                    .offset(x: 82, y: 30)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("本周流水")
-                        .font(.caption)
-                        .foregroundStyle(palette.textSecondary)
-                    Text(Privacy.money(1280))
-                        .font(.system(.title3, design: .rounded).weight(.semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(scheme == .dark ? ThemeSemantic.amountDark : ThemeSemantic.amountLight)
-                    Text("已收 3 笔")
-                        .font(.caption2)
-                        .foregroundStyle(palette.textSecondary)
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .frame(width: 190, alignment: .leading)
-                .themeSurface(
-                    RoundedRectangle(cornerRadius: Radius.base, style: .continuous),
-                    role: .keyCard,
-                    material: theme.material
-                )
-            }
-            .frame(height: 132)
-            .clipShape(RoundedRectangle(cornerRadius: Radius.base, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: Radius.base, style: .continuous)
-                    .strokeBorder(palette.separator, lineWidth: 0.75)
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("材质样张：\(res.effective.title)")
-
-            Text("当前样张：\(res.effective.title) · \(res.reason.note)")
-                .font(.caption)
-                .foregroundStyle(palette.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .listRowBackground(palette.surface)
-        .listRowSeparator(.hidden)
-    }
-
     private func materialRow(_ option: ThemeMaterial) -> some View {
         let isOn = theme.material == option
 
@@ -1102,7 +1037,7 @@ private struct AppearanceSettingsPage: View {
             theme.setMaterial(option)
         } label: {
             HStack(spacing: 12) {
-                ThemeMaterialSwatch(material: option, scheme: scheme)
+                Image(systemName: option.icon).frame(width: 28).accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(option.title)
@@ -1135,54 +1070,12 @@ private struct AppearanceSettingsPage: View {
     }
 
     private var materialHint: String {
-        if resolution.reason == .reduceTransparency {
-            return "手机已开启「降低透明度」：材质自动落纯白实色（深色为中性近黑），关掉系统选项后恢复所选材质。切换立刻生效，重启后保持。"
+        if theme.material != effectiveMaterial {
+            if opaque { return "已开启「降低透明度」，浮动控件暂时使用实色。" }
+            if adapt && ProcessInfo.processInfo.isLowPowerModeEnabled { return "低电量模式下暂时使用实色，退出后自动恢复。" }
+            return "当前系统暂不支持所选材质，已使用实色。"
         }
-        return "毛玻璃是默认档；液态只给重点卡片和浮动胶囊，列表行不套玻璃。切换立刻生效，重启后保持。"
-    }
-}
-
-/// 每一档材质的小样张（56×40）：品牌色小底 + 一张按该档材质渲染的小卡
-private struct ThemeMaterialSwatch: View {
-    let material: ThemeMaterial
-    /// B-1：外观页直接传入按已选外观解析的明暗，不读滞后 trait
-    let scheme: ColorScheme
-
-    var body: some View {
-        let palette = ThemePalette.of(scheme)
-
-        ZStack {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(palette.background)
-
-            Circle()
-                .fill((scheme == .dark ? ThemeSemantic.brandDark : ThemeSemantic.brandLight)
-                    .opacity(scheme == .dark ? 0.40 : 0.26))
-                .frame(width: 34, height: 34)
-                .offset(x: -12, y: -10)
-
-            Circle()
-                .fill((scheme == .dark ? ThemeSemantic.warningDark : ThemeSemantic.warningLight)
-                    .opacity(scheme == .dark ? 0.26 : 0.16))
-                .frame(width: 28, height: 28)
-                .offset(x: 14, y: 12)
-
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(.clear)
-                .frame(width: 38, height: 26)
-                .themeSurface(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous),
-                    role: .keyCard,
-                    material: material
-                )
-        }
-        .frame(width: 56, height: 40)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(palette.separator, lineWidth: 0.75)
-        }
-        .accessibilityHidden(true)
+        return "切换材质只影响底栏、加号、AI 输入栏和浮动按钮。内容卡片、列表和侧栏始终使用实色。"
     }
 }
 

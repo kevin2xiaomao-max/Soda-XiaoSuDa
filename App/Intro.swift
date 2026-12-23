@@ -9,25 +9,25 @@ struct IntroView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 PaperSodaMark(side: 64)
-                Text("Soda 3.5 新功能")
+                Text("Soda 3.6 新功能")
                     .font(PaperType.number)
                     .accessibilityAddTraits(.isHeader)
                 Text("从屏幕左边缘向右滑打开侧栏，向左滑收起。")
                     .font(.body).foregroundStyle(.secondary)
                 VStack(spacing: 0) {
                     if SurfaceHub.installed {
-                        item("rectangle.grid.2x2", "桌面与锁屏", "在桌面打开待办和记账，从配送列表主动开始实时活动。")
+                        item("rectangle.grid.2x2", "桌面与锁屏", "桌面新增大号组件。锁屏可直接进入记账、待办或配送，配送活动显示本批进度。")
                         Divider()
                     }
                     item("lock.shield", "先核对，再发送", "AI 请求前确认接收方与内容。锁屏提醒隐藏业务详情。")
                     Divider()
                     item("rectangle.3.group", "按习惯排列首页", "设置里可拖动排序、隐藏模块，也可以预览玻璃效果。")
                     Divider()
-                    item("sparkles", "AI 中心", "追问经营情况，批量识别小票，核对后再入账。")
+                    item("sparkles", "AI 中心", "用本机查账卡切换日期，试算增收、对比方案，再引用参数追问。")
                     Divider()
-                    item("chart.bar", "经营报告与每周复核", "查看上期对比、待收和未对账，预览后分享汇总。")
+                    item("chart.bar", "经营报告与每周复核", "拖动查看分段实收。AI 分析跟随所选日期，报告可预览后分享。")
                     Divider()
-                    item("checklist", "待办与备忘互通", "长按复制到另一页。在客户详情可直接安排配送。")
+                    item("checklist", "待办与备忘互通", "右滑打开另一种草稿，保存后保留原件。客户详情可直接安排配送。")
                 }
                 .padding(.horizontal, 18)
                 .background(Paper.card, in: RoundedRectangle(cornerRadius: Radius.card))

@@ -66,6 +66,9 @@ def stage(dst):
                 terms.append(f'PredicateExpressions.build_Equal(lhs: PredicateExpressions.build_KeyPath(root: item, keyPath: \\{t}.{key}), rhs: {rhs})')
             term = terms[0] if len(terms)==1 else f'PredicateExpressions.build_Conjunction(lhs: {terms[0]}, rhs: {terms[1]})'
             s=s.replace(f'#Predicate<{t}> {{ {expr} }}', f'Predicate<{t}> {{ item in {term} }}')
+        # Same half-open bounds as the date-range macro in ShopQuestionCard.
+        s=s.replace('#Predicate<LedgerEntry> { $0.date >= lower && $0.date < upper }',
+            r'Predicate<LedgerEntry> { item in PredicateExpressions.build_Conjunction(lhs: PredicateExpressions.build_Comparison(lhs: PredicateExpressions.build_KeyPath(root: item, keyPath: \LedgerEntry.date), rhs: PredicateExpressions.Value(lower), op: .greaterThanOrEqual), rhs: PredicateExpressions.build_Comparison(lhs: PredicateExpressions.build_KeyPath(root: item, keyPath: \LedgerEntry.date), rhs: PredicateExpressions.Value(upper), op: .lessThan)) }')
         if '#Predicate' in s: raise ValueError(f)
         def init(m):
             return m[0]+'\n        self.persistentBackingData = Self.createBackingData()'
@@ -83,7 +86,10 @@ def stage(dst):
         if re.search(r'^\s*@(Model|Relationship|Query)',s,re.M): raise ValueError(f)
         f.write_text(s,encoding='utf8')
     print('Models:',models,'Queries:',queries)
-    if models!=7 or queries!=52: raise ValueError('unexpected schema/query count')
+    # P1-02 removed the two unused queries from BriefSync. Match the exact input
+    # inventory AND the generated declarations; never accept an incomplete transform.
+    expected=sum(len(re.findall(r'^\s*@Query\b',p.read_text(encoding='utf8'),re.M)) for p in (BASE/'App').glob('*.swift'))
+    if models!=7 or expected!=50 or queries!=expected: raise ValueError('unexpected schema/query count')
 if __name__=='__main__':
     p=argparse.ArgumentParser()
     p.add_argument('out',type=Path)

@@ -109,6 +109,7 @@ struct ReportRail: View {
     let selected: ReportPeriod
     let historical: Bool
     let pick: (ReportPeriod) -> Void
+    @Namespace private var pill
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.visualQuality) private var quality
@@ -126,7 +127,14 @@ struct ReportRail: View {
                         .font(PaperType.action).padding(.horizontal, active ? 15 : 12)
                         .frame(minHeight: 44)
                         .foregroundStyle(active ? Brand.foreground(for: scheme) : Color.primary)
-                        .background(active ? Brand.tint(for: scheme) : Paper.card, in: Capsule())
+                        .background {
+                            if active {
+                                Capsule().fill(Brand.tint(for: scheme))
+                                    .matchedGeometryEffect(id: "period", in: pill)
+                            } else {
+                                Capsule().fill(Paper.card)
+                            }
+                        }
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(active ? [.isSelected] : [])
@@ -148,14 +156,13 @@ struct ReportDatePicker: View {
             SettingsDetailShell(title: "自定义日期") {
                 List {
                     Section {
-                        DatePicker("开始日期", selection: $first, displayedComponents: .date)
-                            .onChange(of: first) { _, value in if value > last { last = value } }
-                            .settingsRow()
-                        DatePicker("结束日期", selection: $last, in: Calendar.current.startOfDay(for: first)..., displayedComponents: .date).settingsRow()
-                        SettingsHint("包含开始和结束当天。返回或下滑取消，不会改变当前统计。")
+                        DatePicker("开始日期", selection: $first, displayedComponents: .date).settingsRow()
+                        DatePicker("结束日期", selection: $last, displayedComponents: .date).settingsRow()
+                        SettingsHint("统计 " + min(first, last).formatted(date: .abbreviated, time: .omitted) + " 至 " +
+                            max(first, last).formatted(date: .abbreviated, time: .omitted) + "，包含首尾两天。下滑取消。")
                     }
                     Button("应用日期范围") {
-                        apply(first, last)
+                        apply(min(first, last), max(first, last))
                         dismiss()
                     }.buttonStyle(.solidCapsule).listRowBackground(Color.clear)
                 }.settingsListChrome()
@@ -197,6 +204,7 @@ struct ReportIncomeBars: View {
     let rows: [LedgerEntry]
     let range: Range<Date>
     let calendar: Calendar
+    var snapshot: [ReportBucket]? = nil
     @State private var picked: Int?
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.visualQuality) private var quality
@@ -215,14 +223,14 @@ struct ReportIncomeBars: View {
             if Privacy.isHidden {
                 Label("金额已隐藏", systemImage: "eye.slash").foregroundStyle(.secondary)
             } else {
-                let buckets = ReportBucket.build(rows, range: range, calendar: calendar)
+                let buckets = snapshot ?? ReportBucket.build(rows, range: range, calendar: calendar)
                 let peak = buckets.map(\.total).max() ?? 0
-                let index = min(picked ?? (buckets.lastIndex { $0.total > 0 } ?? 0), buckets.count - 1)
+                let index = min(picked ?? (buckets.firstIndex(where: { $0.total == peak }) ?? 0), buckets.count - 1)
                 if peak > 0 {
                     Text(caption(buckets[index], index: index) + "  ·  " + Privacy.money(buckets[index].total))
                         .font(PaperType.action).monospacedDigit().fixedSize(horizontal: false, vertical: true)
                     bars(buckets, peak: peak, selected: index)
-                    Text("点按柱形查看分段收入").font(.caption).foregroundStyle(.secondary)
+                    Text("峰值 " + Privacy.money(peak) + " · 点按或拖动查看").font(.caption).foregroundStyle(.secondary)
                     HStack {
                         Text(caption(buckets[0], index: 0))
                         Spacer()
@@ -233,8 +241,8 @@ struct ReportIncomeBars: View {
                 }
             }
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Paper.card, in: RoundedRectangle(cornerRadius: Radius.card))
+        .padding(snapshot == nil ? SodaSpacing.cardPadding : 0).frame(maxWidth: .infinity, alignment: .leading)
+        .background(snapshot == nil ? Paper.card : Color.clear, in: RoundedRectangle(cornerRadius: Radius.card))
         .onChange(of: range) { _, _ in picked = nil }
         .onChange(of: Privacy.isHidden) { _, hidden in if hidden { picked = nil } }
     }
@@ -252,6 +260,11 @@ struct ReportIncomeBars: View {
                 }
             }
             .contentShape(Rectangle())
+            .simultaneousGesture(DragGesture(minimumDistance: 8).onChanged { value in
+                guard width > 0, abs(value.translation.width) > abs(value.translation.height) * 1.3 else { return }
+                let next = min(buckets.count - 1, max(0, Int(value.location.x / width)))
+                if picked != next { picked = next }
+            })
             .gesture(SpatialTapGesture().onEnded { value in
                 guard width > 0 else { return }
                 picked = min(buckets.count - 1, max(0, Int(value.location.x / width)))

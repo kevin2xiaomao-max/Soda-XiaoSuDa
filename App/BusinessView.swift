@@ -5,7 +5,7 @@ import UIKit
 /// 经营：V2 四层布局
 ///
 /// 1 首屏经营总览：月份切换（去玻璃的一行）+ 一张收入 / 支出 / 结余总览卡（首屏唯一焦点）
-/// 2 核心功能：收入趋势（近6月/近12月）、连续记账热力图（近16周）、AI 经营分析（看这 30 天的账）
+/// 2 核心功能：收入趋势（近6月/近12月）、连续记账热力图（近16周）、AI 经营分析（按所选期间分析）
 ///   —— 三件各自独立入口，不合并、不删
 /// 3 经营管理：毛利分析、月度预算、经营结果、现金流预测（+ 近 7 天洞察卡）
 /// 4 账务管理：周期记账、收款对账、本月明细、客户簿
@@ -16,7 +16,7 @@ import UIKit
 /// 这里只留状态、数据口径、动作和编排。
 ///
 /// V2 只重排「编排 + 表面」：数据查询、收支 / 毛利 / 净额口径、保存逻辑（SaveHelper / SwiftData）、
-/// AI 近 30 天分析与脱敏、收入趋势与热力图统计逻辑，一个字都没动。
+/// AI 分析使用所选期间，历史趋势与热力图保留独立周期。
 struct BusinessView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -312,7 +312,7 @@ struct BusinessView: View {
                 AddRecurringView()
             }
             .sheet(isPresented: $showingInsight) {
-                BusinessInsightSheet(entries: entries)
+                BusinessInsightSheet(entries: entries, interval: interval, since: sinceDate)
             }
             .sheet(isPresented: $showingVoice) {
                 VoiceSheet(
@@ -349,7 +349,10 @@ struct BusinessView: View {
 
         let rows = snap.scopedEntries
         let totals = snap.scopedSummary
-        BusinessSummaryCard(income: totals.income, expense: totals.expense, net: totals.net, count: rows.count)
+        let start = sinceDate.map { calendar.startOfDay(for: $0) } ?? interval.lowerBound
+        BusinessSummaryCard(income: totals.income, expense: totals.expense, net: totals.net, count: rows.count,
+                            gross: rows.contains(where: { $0.date >= start }) ? snap.profitSummary.grossProfit : nil,
+                            profitCaption: start > interval.lowerBound ? "估算毛利（启用日起）" : "估算毛利")
         .stagedEntrance(1, appeared: appeared)
     }
 
@@ -374,14 +377,14 @@ struct BusinessView: View {
             }.buttonStyle(.bordered)
         }
         ReportIncomeBars(rows: snap.scopedEntries, range: interval, calendar: calendar)
+        insightBlock.stagedEntrance(3, appeared: appeared)
         trendSlot
 
         // 连续记账热力图：16 周 × 7 天，统计与画法原样（HabitCard 未改）
         HabitCard(marks: HabitMarks.build(entries: entries))
             .stagedEntrance(4, appeared: appeared)
 
-        // AI 经营分析：看这 30 天的账（入口卡与整页未改）
-        insightBlock.stagedEntrance(5, appeared: appeared)
+
     }
 
     // MARK: 第三层：经营管理（毛利 / 预算 / 结果 / 现金流）
@@ -602,7 +605,7 @@ struct BusinessView: View {
     }
 
     private var insightBlock: some View {
-        BusinessInsightCard {
+        BusinessInsightCard(period: periodLabel) {
             Haptics.tap()
             showingInsight = true
         }

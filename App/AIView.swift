@@ -106,6 +106,10 @@ struct AIView: View {
     var preset: [AICard] = []
 
     @State private var input: String = ""
+    @State private var shopMessages: [ShopQuestion] = []
+    @State private var shopQuote: ShopQuote?
+    @State private var quoteExpanded = false
+    @State private var sendingQuote = false
     /// 键盘焦点：发出去就把键盘收起，让对话和确认卡整屏可读
     @FocusState private var inputFocused: Bool
     /// 日常助手（查一下 / 天气 / 翻译 / 提醒）：和记账解析互不干扰
@@ -177,6 +181,7 @@ struct AIView: View {
 
     private var completedStages: [String] {
         if ocrBusy { return imageReady ? ["读取图片"] : [] }
+        if sendingQuote { return [] }
         if replyBusy && digestReady && !parsing && !editBusy {
             return ["读取营业记录", "汇总近 30 天收支与待收"]
         }
@@ -203,7 +208,13 @@ struct AIView: View {
                 history = Array(history.prefix(20))
             }
             .onChange(of: Privacy.isHidden) { _, hidden in
-                if hidden { history.removeAll(); followUp = nil }
+                if hidden {
+                    history.removeAll()
+                    followUp = nil
+                    shopQuote = nil
+                    shopMessages.removeAll()
+                    if sendingQuote { cancelCurrent() }
+                }
             }
             .sheet(isPresented: $showingHistory) { ShopAnswerLog(items: $history) }
     }
@@ -370,6 +381,7 @@ struct AIView: View {
                     replyBlock(title: replyTitle, text: replyText, note: replyNote)
                     if readSummary != nil && !isBusy && !awaitingDecision && followUp == nil {
                         Button("追问这条经营回复") {
+                            shopQuote = nil
                             followUp = String(lastAsked.suffix(200))
                             armedMode = nil
                             inputFocused = true
@@ -390,6 +402,20 @@ struct AIView: View {
                 )
             }
 
+            if !Privacy.isHidden {
+                ForEach(shopMessages) { message in
+                    ShopQuestionCard(message: message, canQuote: !isBusy && !awaitingDecision,
+                                     attached: shopQuote, quote: attachQuote) {
+                        if shopQuote?.owner == message.id { shopQuote = nil }
+                        shopMessages.removeAll { $0.id == message.id }
+                        if message.question == lastAsked && replyText == nil {
+                            lastAsked = shopMessages.first?.question ?? ""
+                            if shopMessages.isEmpty { parsedOnce = false }
+                        }
+                    }
+                }
+            }
+
             if conversationEmpty {
                 welcome
             }
@@ -403,7 +429,7 @@ struct AIView: View {
     /// 空白对话：欢迎语 + 一句用途提示 + 四个快捷建议（开始对话后自动隐藏）
     private var conversationEmpty: Bool {
         guard seed == nil else { return false }
-        return lastAsked.isEmpty
+        return shopMessages.isEmpty && lastAsked.isEmpty
             && !parsedOnce
             && cards.isEmpty
             && editProposal == nil
@@ -425,7 +451,7 @@ struct AIView: View {
     }
 
     private var welcome: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: SodaSpacing.module) {
             Button {
                 Haptics.tap()
                 startBusinessAnalysis(said: "分析经营情况")
@@ -450,6 +476,16 @@ struct AIView: View {
                 .background(Paper.ink(for: paperScheme), in: RoundedRectangle(cornerRadius: Radius.card))
                 .contentShape(Rectangle())
             }.buttonStyle(.pressScale)
+            if !Privacy.isHidden {
+                HStack(spacing: 10) {
+                    Button { openShop("本月经营情况") } label: {
+                        Label("本机查账", systemImage: "chart.xyaxis.line").frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    Button { openShop("增收试算") } label: {
+                        Label("增收试算", systemImage: "slider.horizontal.3").frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                }.buttonStyle(.bordered)
+            }
             Text("常用操作").font(PaperType.headline).accessibilityAddTraits(.isHeader)
             VStack(spacing: 0) {
                 quickSuggestion(icon: "yensign.circle", title: "查看今天收入") {
@@ -550,6 +586,7 @@ struct AIView: View {
         if editBusy { return "正在账本里找那一笔…" }
         if parsing { return "正在让 AI 读这句…" }
         if replyBusy {
+            if sendingQuote { return "正在处理引用追问…" }
             guard digestReady else { return "正在汇总营业记录…" }
             return replyTitle == "经营分析" ? "正在生成经营分析…" : "正在生成经营回答…"
         }
@@ -659,6 +696,7 @@ struct AIView: View {
         parsing = false
         editBusy = false
         replyBusy = false
+        sendingQuote = false
         ocrBusy = false
         if !wasAssistant {
             notice = AINotice(
@@ -716,7 +754,7 @@ struct AIView: View {
     }
 
     private func ocrBlock(_ text: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: SodaSpacing.group) {
             HStack(spacing: 8) {
                 Image(systemName: "text.viewfinder")
                     .font(.system(size: 13, weight: .semibold))
@@ -885,7 +923,7 @@ struct AIView: View {
         HStack(alignment: .top, spacing: 10) {
             aiAvatar("sparkles", tint: Brand.color)
 
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: SodaSpacing.group) {
                 Text(Privacy.text(assistant.answer))
                     .font(.body)
                     .foregroundStyle(Color.primary)
@@ -925,7 +963,7 @@ struct AIView: View {
         HStack(alignment: .top, spacing: 10) {
             aiAvatar("bell.badge", tint: Brand.color)
 
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: SodaSpacing.group) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(preview.title)
                         .font(.subheadline.weight(.medium))
@@ -1281,11 +1319,24 @@ struct AIView: View {
         !trimmedInput.isEmpty && !isBusy && !awaitingDecision
     }
 
-    @Environment(\.paperGlass) private var glassEnabled
+    @Environment(\.themeMaterial) private var dockMaterial
     private var inputDock: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: SodaSpacing.group) {
             if awaitingDecision {
                 Text("请先确认或取消上方草稿，再开始下一次操作。").font(.footnote).padding(.horizontal)
+            } else if let item = shopQuote, !Privacy.isHidden {
+                HStack {
+                    Button { quoteExpanded.toggle() } label: {
+                        Label(item.label, systemImage: "text.quote").font(.footnote)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                    Button { shopQuote = nil } label: {
+                        Image(systemName: "xmark.circle").frame(width: 44, height: 44)
+                    }.accessibilityLabel("移除引用并保留草稿")
+                }.disabled(sendingQuote)
+                if quoteExpanded {
+                    Text(item.detail).font(.caption).foregroundStyle(.secondary).privacySensitive()
+                }
             } else if let followUp {
                 Button { self.followUp = nil } label: {
                     Label("追问将附上上一问题「\(followUp)」· 取消", systemImage: "xmark.circle")
@@ -1331,8 +1382,8 @@ struct AIView: View {
                 .padding(.horizontal, 10)
                 .accessibilityLabel("输入问题或收支")
             HStack(spacing: 4) {
-                plusButton.disabled(isBusy || awaitingDecision || followUp != nil)
-                photoButton.disabled(isBusy || awaitingDecision || followUp != nil)
+                plusButton.disabled(isBusy || awaitingDecision || followUp != nil || shopQuote != nil)
+                photoButton.disabled(isBusy || awaitingDecision || followUp != nil || shopQuote != nil)
                 micButton.disabled(isBusy && !voiceExpanded)
                 Spacer(minLength: 0)
                 if isBusy {
@@ -1353,12 +1404,17 @@ struct AIView: View {
         .padding(.top, 6)
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background { if !glassEnabled { PageBackgroundFill().ignoresSafeArea(edges: .bottom) } }
+        .background { if dockMaterial == .solid { PageBackgroundFill().ignoresSafeArea(edges: .bottom) } }
         .tint(.primary)
     }
 
     private var plusButton: some View {
         Menu {
+            if !Privacy.isHidden {
+                Button("本机查账", systemImage: "chart.xyaxis.line") { openShop("本月经营情况") }
+                Button("增收试算", systemImage: "slider.horizontal.3") { openShop("增收试算") }
+                Divider()
+            }
             Button {
                 Haptics.tap()
                 showPhotoPicker = true
@@ -1519,9 +1575,76 @@ struct AIView: View {
 
     // MARK: - 发送与意图分发（不新增解析规则、不改底层链，只在页面层把入口收成一个）
 
+    private func attachQuote(_ item: ShopQuote) {
+        guard !Privacy.isHidden, !isBusy, !awaitingDecision else { return }
+        armedMode = nil
+        followUp = nil
+        shopQuote = item
+        quoteExpanded = true
+        inputFocused = true
+    }
+
+    private func openShop(_ question: String) {
+        guard !isBusy, !awaitingDecision, let message = ShopQuestion.intent(question) else { return }
+        guard !Privacy.isHidden else { replyText = SodaCopy.blocked; return }
+        beginTurn(question)
+        armedMode = nil
+        lastTurn = nil
+        shopMessages.insert(message, at: 0)
+    }
+
+    private func sendQuote(_ item: ShopQuote, question: String) {
+        guard !Privacy.isHidden, !isBusy, !awaitingDecision else { return }
+        let config = AISettingsSnapshot.load()
+        beginTurn(question)
+        lastTurn = nil
+        replyTitle = "引用追问"
+        guard config.ready else {
+            replyNote = "本机试算 · 未联网"
+            replyText = "引用已保留。配置 AI 后可继续追问，也可以直接在卡片中调整参数。"
+            return
+        }
+        let token = generation
+        let draft = input
+        replyBusy = true
+        sendingQuote = true
+        quoteExpanded = false
+        replyTask?.cancel()
+        replyTask = Task { @MainActor in
+            defer { if token == generation { replyBusy = false; sendingQuote = false } }
+            let result = await AIChat.complete(
+                system: "只根据用户引用回答。试算与真实收支分开，不把新增毛利当净利润。没有依据请说明，不执行操作。",
+                user: "引用：" + item.detail + "\n追问：" + question, config: config, jsonMode: false)
+            guard !Task.isCancelled, token == generation, !Privacy.isHidden else { return }
+            switch result {
+            case .success(let answer) where !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty:
+                replyNote = "仅引用和问题 · " + config.model
+                replyText = answer
+                if input == draft { input = "" }
+                if shopQuote == item { shopQuote = nil }
+            default:
+                replyText = "未获得回答。草稿和引用已保留，可调整后重试。"
+            }
+        }
+    }
+
     private func sendCurrentInput() {
         let text = trimmedInput
         guard !text.isEmpty, !isBusy, !awaitingDecision else { return }
+        if let reference = shopQuote {
+            sendQuote(reference, question: text)
+            return
+        }
+        if armedMode == nil && followUp == nil && !EditDetector.wantsEdit(text),
+           ShopQuestion.intent(text) != nil {
+            guard !Privacy.isHidden else {
+                notice = AINotice(kind: .info, message: SodaCopy.blocked, secondary: .dismiss)
+                return
+            }
+            input = ""
+            openShop(text)
+            return
+        }
         if let previous = followUp {
             input = ""
             beginTurn(text)
@@ -1838,19 +1961,26 @@ struct AIView: View {
 
         let outcome: Result<String, AIFailure>
         if streamAnswers {
-            outcome = await BusinessAI.answer(question: question, digest: digest, config: config) { text in
+            outcome = await BusinessAI.answer(question: question, digest: digest, config: config, suggestCard: true) { text in
                 guard gen == generation, !Task.isCancelled else { return }
-                draftReply = text
+                draftReply = ShopCardEnvelope.preview(text)
             }
             if gen == generation { draftReply = "" }
         } else {
-            outcome = await BusinessAI.answer(question: question, digest: digest, config: config)
+            outcome = await BusinessAI.answer(question: question, digest: digest, config: config, suggestCard: true)
         }
         guard gen == generation, !Task.isCancelled else { return }
         switch outcome {
         case .success(let answer):
-            replyTitle = "经营问答"
-            replyText = answer
+            guard !Privacy.isHidden else { return }
+            replyTitle = "经营问答 · 近 30 天"
+            let body = ShopCardEnvelope.preview(answer).trimmingCharacters(in: .whitespacesAndNewlines)
+            if let card = ShopCardEnvelope.decode(answer, question: question) {
+                shopMessages.insert(card, at: 0)
+                replyText = body.isEmpty ? "可在下方卡片继续查看。" : body
+            } else {
+                replyText = body.isEmpty ? "没有可用的分析内容。可从加号打开本机查账。" : body
+            }
             replyNote = "AI 回答 · \(config.model)。只发出去近 30 天脱敏汇总和这个问题。"
             Haptics.success()
         case .failure(let reason):
@@ -2754,7 +2884,7 @@ private struct ShopAnswerLog: View {
                         else if items.isEmpty { Text("暂无问答记录") }
                         else {
                             ForEach($items) { item in
-                                VStack(alignment: .leading, spacing: 8) {
+                                VStack(alignment: .leading, spacing: SodaSpacing.group) {
                                     TextField("记录名称", text: item.name).font(.headline)
                                     Text(item.wrappedValue.question).font(.subheadline)
                                     Text(item.wrappedValue.answer).foregroundStyle(.secondary).textSelection(.enabled)
