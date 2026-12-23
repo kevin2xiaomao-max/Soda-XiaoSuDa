@@ -56,7 +56,7 @@ struct BusinessMonthCard: View {
                     } label: {
                         Text("本月")
                             .font(.caption.weight(.medium))
-                            .padding(.horizontal, 9)
+                            .padding(.horizontal, 8)
                             .frame(minHeight: 44)
                             .background(Capsule().fill(Color.primary.opacity(0.07)))
                             .contentShape(Capsule())

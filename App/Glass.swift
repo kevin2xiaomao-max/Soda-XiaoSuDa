@@ -189,7 +189,7 @@ struct GlassCapsuleButtonStyle: ButtonStyle {
             .font(PaperType.action)
             .foregroundStyle(solid ? Brand.foreground(for: scheme) : ThemePalette.of(scheme).textPrimary)
             .padding(.horizontal, 16)
-            .padding(.vertical, 9)
+            .padding(.vertical, 8)
             .frame(maxWidth: fullWidth ? .infinity : nil)
             .frame(minHeight: 44)
             .background(
@@ -252,7 +252,7 @@ struct GlassCapsuleLabel: View {
                 .font(.footnote.weight(.semibold))
         }
         .foregroundStyle(tinted ? Brand.onColor : Brand.color)
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .frame(minHeight: 44)
         .contentShape(Capsule(style: .continuous))
@@ -278,7 +278,7 @@ struct ShowcaseGlassCard: View {
     var action: () -> Void = {}
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: icon)
                     .font(.system(size: 18, weight: .semibold))
@@ -318,7 +318,7 @@ struct ShowcaseGlassCard: View {
             Button(actionTitle, action: action)
                 .buttonStyle(.solidCapsule)
         }
-        .padding(18)
+        .padding(20)
         .glassCard(.strong)
         .accessibilityElement(children: .contain)
     }

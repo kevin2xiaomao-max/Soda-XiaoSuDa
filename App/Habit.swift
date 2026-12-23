@@ -97,7 +97,7 @@ struct HabitCard: View {
     let marks: HabitMarks
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("连续记账")
                     .font(.caption.weight(.semibold))
@@ -132,7 +132,7 @@ struct HabitCard: View {
             legend
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(.vertical, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassCard(.light)
         .accessibilityElement(children: .ignore)

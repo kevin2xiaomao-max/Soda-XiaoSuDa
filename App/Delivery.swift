@@ -108,7 +108,7 @@ struct DeliveryRow: View {
                 if let dialURL { phoneButton(dialURL) }
             }
         } else if !delivery.address.isEmpty || dialURL != nil {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 if !delivery.address.isEmpty { addressButton }
                 if let dialURL { phoneButton(dialURL) }
             }

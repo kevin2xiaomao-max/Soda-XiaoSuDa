@@ -668,7 +668,7 @@ struct ContentView: View {
 
     /// 账本退回内存库时顶上那条：说清楚「现在能用、但不会留下」，可以手动收起。
     private func storeNotice(_ note: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 12) {
             Image(systemName: "externaldrive.badge.exclamationmark")
                 .font(.system(size: 15, weight: .regular))
                 .foregroundStyle(Warning.color)
@@ -698,8 +698,8 @@ struct ContentView: View {
             .buttonStyle(.pressScale)
             .accessibilityLabel("收起这条提示")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
         .solidPanel(radius: Radius.base)
         .padding(.horizontal, 16)
         .padding(.top, 6)
@@ -844,9 +844,9 @@ struct CreateMenuSheet: View {
                 }.buttonStyle(.pressScale).accessibilityLabel("关闭快捷操作")
             }
             ScrollView {
-                VStack(spacing: 10) {
+                VStack(spacing: 12) {
                     actionButton(primary, featured: true)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: size.isAccessibilitySize ? 240 : 132), spacing: 10)], spacing: 10) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: size.isAccessibilitySize ? 240 : 132), spacing: 12)], spacing: 12) {
                         ForEach(CreateAction.allCases.filter { $0 != primary }, id: \.self) { item in
                             actionButton(item, featured: false)
                         }
@@ -856,7 +856,7 @@ struct CreateMenuSheet: View {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
-        .padding(.horizontal, 18).padding(.top, 20)
+        .padding(.horizontal, 20).padding(.top, 20)
         .background { PageBackgroundFill().ignoresSafeArea() }
         .presentationDetents(size.isAccessibilitySize ? [.large] : [.height(414), .large])
         .presentationDragIndicator(.visible)
@@ -869,7 +869,7 @@ struct CreateMenuSheet: View {
             Haptics.tap()
             onPick(item)
         } label: {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Image(systemName: item.symbol).font(.title3.weight(.semibold))
                     .frame(width: 26).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 5) {

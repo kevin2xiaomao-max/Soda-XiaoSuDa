@@ -111,7 +111,7 @@ struct ReceivableBanner: View {
             }
             .foregroundStyle(log == nil ? Ink.tertiary : Brand.color)
 
-            HStack(alignment: .center, spacing: 10) {
+            HStack(alignment: .center, spacing: 12) {
                 Text(summary)
                     .font(PaperType.action)
                     .monospacedDigit()
@@ -131,7 +131,7 @@ struct ReceivableBanner: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(.vertical, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .glassCard(.light)
@@ -183,7 +183,7 @@ struct ReceivableBanner: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(.vertical, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassCard(.light)
         .accessibilityElement(children: .combine)
@@ -221,9 +221,9 @@ struct ReceivableNudgeSheet: View {
 
             footer
         }
-        .padding(.horizontal, 18)
+        .padding(.horizontal, 20)
         .padding(.top, 16)
-        .padding(.bottom, 14)
+        .padding(.bottom, 16)
         .frame(maxWidth: .infinity)
         // 弹层一律实色：玻璃卡会把今天页的字透上来，和这里的客户名叠成一片
         .solidPanel(radius: Radius.sheet)
@@ -232,7 +232,7 @@ struct ReceivableNudgeSheet: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("待收账目")
                     .font(.system(.title3, design: .rounded, weight: .bold))
@@ -292,7 +292,7 @@ struct ReceivableNudgeSheet: View {
         let isChecked = checked.contains(index)
         let name = entry.customer?.nameLine ?? entry.displayTitle
 
-        return HStack(spacing: 10) {
+        return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(name)
                     .font(PaperType.action)
@@ -315,7 +315,7 @@ struct ReceivableNudgeSheet: View {
 
             check(isChecked)
         }
-        .padding(.vertical, 9)
+        .padding(.vertical, 8)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(name)，\(Nudge.dayText(entry))，\(Privacy.money(entry.amount))\(isChecked ? "，已催" : "")")
     }

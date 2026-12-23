@@ -165,7 +165,7 @@ struct UnitsTool: View {
                             .font(.footnote.weight(.semibold))
                     }
                     .foregroundStyle(kind == option ? Color.primary : Ink.secondary)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 16)
                     .frame(maxWidth: .infinity, minHeight: 40)
                     .background(
                         (kind == option ? Color.primary.opacity(0.10) : Color.primary.opacity(0.04)),
@@ -190,7 +190,7 @@ struct UnitsTool: View {
     // MARK: 输入
 
     private var inputCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("数量")
                     .font(.caption.weight(.semibold))
@@ -263,7 +263,7 @@ struct UnitsTool: View {
         return Button {
             copy(value: value, unit: unit)
         } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(unit.name)
                     .font(.subheadline.weight(isSource ? .semibold : .regular))
                     .foregroundStyle(isSource ? Color.primary : Ink.secondary)

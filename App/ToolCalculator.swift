@@ -137,7 +137,7 @@ struct CalculatorTool: View {
             .frame(height: 62)
         }
         .padding(.horizontal, 12)
-        .padding(.top, 10)
+        .padding(.top, 12)
         .padding(.bottom, 12)
         .background {
             Paper.card

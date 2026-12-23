@@ -56,7 +56,7 @@ struct UndoReceipt: View {
     let onUndo: () -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             Image(systemName: icon)
                 .foregroundStyle(Brand.color)
                 .accessibilityHidden(true)
@@ -72,7 +72,7 @@ struct UndoReceipt: View {
                 .font(.footnote.weight(.semibold))
                 .frame(minHeight: 44)
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 16)
         .padding(.vertical, 4)
         .glassControl(Capsule(style: .continuous), interactive: false)
         .accessibilityElement(children: .contain)

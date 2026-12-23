@@ -139,7 +139,7 @@ struct MoneyTextTool: View {
     }
 
     private var inputCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Text("数字")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(Ink.tertiary)
@@ -243,7 +243,7 @@ struct MoneyTextTool: View {
                 chip("660")
             }
         }
-        .padding(14)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassCard(.light)
     }

@@ -886,7 +886,7 @@ struct SpeakButton: View {
             Haptics.tap()
             reader.toggle(text, id: id)
         } label: {
-            HStack(spacing: 9) {
+            HStack(spacing: 8) {
                 Image(systemName: speaking ? "stop.fill" : "speaker.wave.2.fill")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(speaking ? Brand.color : Ink.secondary)
@@ -973,7 +973,7 @@ struct VoiceSettingsSection: View {
                     Haptics.tap()
                     reader.toggle(VoiceSettings.preview, id: previewID)
                 } label: {
-                    HStack(spacing: 9) {
+                    HStack(spacing: 8) {
                         Image(systemName: previewing ? "stop.fill" : "play.circle")
                             .font(.system(size: 15, weight: .medium))
                             .foregroundStyle(previewing ? Brand.color : Ink.secondary)
@@ -1008,7 +1008,7 @@ struct VoiceSettingsSection: View {
 
     private var rateRow: some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 9) {
+            HStack(spacing: 8) {
                 Label("语速", systemImage: "hare")
                     .foregroundStyle(Color.primary)
                 Spacer(minLength: 8)
@@ -1038,7 +1038,7 @@ struct VoiceSettingsSection: View {
 
     private var pitchRow: some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 9) {
+            HStack(spacing: 8) {
                 Label("音调", systemImage: "tuningfork")
                     .foregroundStyle(Color.primary)
                 Spacer(minLength: 8)
@@ -1136,7 +1136,7 @@ struct DoubaoSettingsSection: View {
 
     private var engineRow: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 9) {
+            HStack(spacing: 8) {
                 Label("引擎", systemImage: "waveform")
                     .foregroundStyle(Color.primary)
 
@@ -1199,7 +1199,7 @@ struct DoubaoSettingsSection: View {
 
     private var tokenRow: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Label("Access Token", systemImage: "key")
                     .foregroundStyle(.primary)
 
@@ -1222,7 +1222,7 @@ struct DoubaoSettingsSection: View {
             .frame(minHeight: 44)
 
             if editingToken || savedToken == nil {
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     SecureField("粘贴 Token，存进本机钥匙串", text: $draftToken)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -1265,7 +1265,7 @@ struct DoubaoSettingsSection: View {
 
     private var voiceRow: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Text("音色 ID")
                     .foregroundStyle(.primary)
 
@@ -1295,7 +1295,7 @@ struct DoubaoSettingsSection: View {
             Haptics.tap()
             reader.toggle(VoiceSettings.preview, id: previewID)
         } label: {
-            HStack(spacing: 9) {
+            HStack(spacing: 8) {
                 Image(systemName: previewing ? "stop.fill" : "play.circle")
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(previewing ? Brand.color : Ink.secondary)

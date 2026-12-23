@@ -637,7 +637,7 @@ struct InkSolidButtonStyle: ButtonStyle {
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(Brand.onColor)
             .padding(.horizontal, 16)
-            .padding(.vertical, 9)
+            .padding(.vertical, 8)
             .frame(minHeight: 44)
             .background(
                 RoundedRectangle(cornerRadius: Radius.base, style: .continuous)
@@ -673,7 +673,7 @@ struct NameLineRow: View {
                 }
             } else {
                 VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
                         titleText
 
                         Spacer(minLength: 8)

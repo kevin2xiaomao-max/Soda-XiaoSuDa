@@ -70,12 +70,12 @@ struct TodoShareCard: View {
                         Capsule().fill(ink).frame(width: proxy.size.width * CGFloat(doneCount) / CGFloat(max(1, items.count)))
                     }
                 }
-                .padding(.top, 22)
+                .padding(.top, 24)
 
             Text(heading)
                 .font(.system(size: 40, weight: .heavy, design: .rounded))
                 .foregroundStyle(ink)
-                .padding(.top, 14)
+                .padding(.top, 16)
 
             Text("\(subtitle) · \(date.fullDayText)")
                 .font(.system(size: 18))
@@ -85,7 +85,7 @@ struct TodoShareCard: View {
             Rectangle()
                 .fill(line)
                 .frame(height: 1)
-                .padding(.top, 22)
+                .padding(.top, 24)
 
             VStack(spacing: 0) {
                 if items.isEmpty {
@@ -97,7 +97,7 @@ struct TodoShareCard: View {
                 }
 
                 ForEach(visibleItems) { item in
-                    HStack(alignment: .top, spacing: 14) {
+                    HStack(alignment: .top, spacing: 16) {
                         Image(systemName: item.isDone ? "checkmark.circle.fill" : "circle")
                             .font(.system(size: 21))
                             .foregroundStyle(item.isDone ? Brand.light : quiet)
@@ -120,7 +120,7 @@ struct TodoShareCard: View {
 
                         Spacer(minLength: 0)
                     }
-                    .padding(.vertical, 14)
+                    .padding(.vertical, 16)
                     .overlay(alignment: .bottom) {
                         Rectangle()
                             .fill(line)
@@ -133,7 +133,7 @@ struct TodoShareCard: View {
                         .font(.system(size: 17))
                         .foregroundStyle(quiet)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.top, 14)
+                        .padding(.top, 16)
                 }
             }
             .padding(.top, 4)
@@ -181,7 +181,7 @@ struct PaperSharePreview: View {
                         Image(uiImage: image).resizable().scaledToFit()
                             .clipShape(RoundedRectangle(cornerRadius: Radius.base))
                             .accessibilityLabel("分享图片预览")
-                    }.padding(18)
+                    }.padding(20)
                 }
                 .safeAreaInset(edge: .bottom) {
                     Button { systemSheet = true } label: {

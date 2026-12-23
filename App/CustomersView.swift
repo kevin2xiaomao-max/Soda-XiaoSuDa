@@ -123,7 +123,7 @@ struct CustomersView: View {
                         PrivacyAmountText(value: totalDebt, font: PaperType.number, inkOverride: .white)
                         Text("\(found.count) 位客户 · 当前筛选").font(.caption).foregroundStyle(Color.white.opacity(0.72))
                     }
-                    .padding(18)
+                    .padding(20)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .heroCard()
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))

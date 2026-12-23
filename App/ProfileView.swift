@@ -788,7 +788,7 @@ private struct SoundHapticsPage: View {
     /// 一行一个时机：打开时当场响一声，听完就知道这一声是什么
     private func feedbackRow(_ cue: FeedbackCue, isOn: Binding<Bool>) -> some View {
         Toggle(isOn: isOn) {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Image(systemName: cue.icon)
                     .font(.system(size: 15))
                     .foregroundStyle(ThemePalette.of(scheme).textSecondary)

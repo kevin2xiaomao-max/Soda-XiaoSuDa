@@ -268,7 +268,7 @@ struct LunarCalendarTool: View {
                 }
             }
 
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(info.shortText)
                     .font(.system(size: 40, weight: .bold))
                     .foregroundStyle(.primary)
@@ -374,7 +374,7 @@ struct LunarCalendarTool: View {
     private var adviceCard: some View {
         BentoPanel(title: "宜忌简版", note: "值日：\(advice.spirit)") {
             CardLine {
-                HStack(alignment: .top, spacing: 10) {
+                HStack(alignment: .top, spacing: 12) {
                     Text("宜")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(Brand.color)
@@ -400,7 +400,7 @@ struct LunarCalendarTool: View {
             }
 
             CardLine(showsDivider: false) {
-                HStack(alignment: .top, spacing: 10) {
+                HStack(alignment: .top, spacing: 12) {
                     Text("忌")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(Warning.color)
@@ -438,7 +438,7 @@ struct LunarCalendarTool: View {
             )
             .font(.subheadline)
 
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 pill("今天") { day = .now }
                 pill("明天") { day = Calendar.current.date(byAdding: .day, value: 1, to: .now) ?? .now }
                 pill("春节") {
@@ -448,7 +448,7 @@ struct LunarCalendarTool: View {
                 }
             }
         }
-        .padding(14)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassCard(.light)
     }

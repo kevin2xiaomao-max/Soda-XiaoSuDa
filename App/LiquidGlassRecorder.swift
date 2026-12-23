@@ -472,8 +472,8 @@ struct LiquidGlassRecorderDemo: View {
                     footer
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 14)
-                .padding(.bottom, 30)
+                .padding(.top, 16)
+                .padding(.bottom, 32)
             }
         }
         .ignoresSafeArea(edges: .bottom)

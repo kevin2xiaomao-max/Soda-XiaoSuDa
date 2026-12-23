@@ -29,13 +29,13 @@ struct IntroView: View {
                     Divider()
                     item("checklist", "待办与备忘互通", "右滑打开另一种草稿，保存后保留原件。客户详情可直接安排配送。")
                 }
-                .padding(.horizontal, 18)
+                .padding(.horizontal, 20)
                 .background(Paper.card, in: RoundedRectangle(cornerRadius: Radius.card))
                 Button("查看功能介绍") { showingGuide = true }
                     .font(PaperType.action).foregroundStyle(.primary)
                     .frame(minHeight: 44)
             }
-            .padding(22).padding(.top, 20)
+            .padding(24).padding(.top, 20)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .safeAreaInset(edge: .bottom) {
@@ -45,7 +45,7 @@ struct IntroView: View {
                     .foregroundStyle(Brand.foreground(for: scheme))
                     .background(Brand.tint(for: scheme), in: Capsule())
             }
-            .buttonStyle(.pressScale).padding(.horizontal, 20).padding(.vertical, 10)
+            .buttonStyle(.pressScale).padding(.horizontal, 20).padding(.vertical, 12)
             .background(Paper.background)
         }
         .paperBackground()
@@ -56,12 +56,12 @@ struct IntroView: View {
     }
 
     private func item(_ symbol: String, _ title: String, _ detail: String) -> some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .top, spacing: 16) {
             Image(systemName: symbol).font(.headline).frame(width: 24).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {
                 Text(title).font(PaperType.headline)
                 Text(detail).font(.subheadline).foregroundStyle(.secondary)
             }.frame(maxWidth: .infinity, alignment: .leading)
-        }.padding(.vertical, 18).accessibilityElement(children: .combine)
+        }.padding(.vertical, 20).accessibilityElement(children: .combine)
     }
 }

@@ -261,7 +261,7 @@ struct WorkbenchView: View {
 
     private var headerCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 10) {
+            HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Date.now.shortDay)
                         .font(.system(size: 26, weight: .bold))
@@ -283,7 +283,7 @@ struct WorkbenchView: View {
                 reader.stop()
                 route = .weather
             } label: {
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     Image(systemName: weatherSummary.icon)
                         .font(.system(size: 22, weight: .regular))
                         .foregroundStyle(weatherSummary.warns ? Warning.color : Brand.color)
@@ -447,7 +447,7 @@ struct WorkbenchView: View {
             .padding(.vertical, 12)
 
             if todoPicks.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 12) {
                     Text("今天还没有排到的事。")
                         .font(.subheadline)
                         .foregroundStyle(Ink.secondary)
@@ -463,7 +463,7 @@ struct WorkbenchView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 16)
-                .padding(.bottom, 14)
+                .padding(.bottom, 16)
                 .padding(.top, 2)
             } else {
                 VStack(spacing: 0) {
@@ -490,7 +490,7 @@ struct WorkbenchView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+                .padding(.vertical, 12)
         }
         .glassCard(.light)
     }
@@ -525,7 +525,7 @@ struct WorkbenchView: View {
                     .accessibilityHidden(true)
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 11)
+            .padding(.vertical, 12)
             .frame(minHeight: 48)
             .contentShape(Rectangle())
         }
@@ -595,7 +595,7 @@ struct WorkbenchView: View {
         ) {
             if feedPicks.isEmpty {
                 CardLine(showsDivider: false) {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 12) {
                         Text(reading.refreshing ? "正在拉取订阅…" : "还没有文章，请在 RSS 新闻里下拉刷新。")
                             .font(.subheadline)
                             .foregroundStyle(Ink.secondary)
@@ -619,7 +619,7 @@ struct WorkbenchView: View {
                             reader.stop()
                             route = .reading
                         } label: {
-                            HStack(alignment: .top, spacing: 10) {
+                            HStack(alignment: .top, spacing: 12) {
                                 SourceBadge(sourceName: article.sourceName, tint: nil, size: 30)
 
                                 VStack(alignment: .leading, spacing: 3) {
@@ -702,7 +702,7 @@ struct WorkbenchView: View {
     // MARK: 番茄钟
 
     private var pomodoroCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Label("番茄钟", systemImage: "timer")
                     .font(PaperType.action)
@@ -972,7 +972,7 @@ private struct WorkbenchBusinessHero: View {
                             .font(.system(size: 9, weight: .bold))
                     }
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 9)
+                    .padding(.horizontal, 8)
                     .padding(.vertical, 4)
                     .background(Color.white.opacity(0.16), in: Capsule(style: .continuous))
                     .overlay(Capsule(style: .continuous).strokeBorder(Color.white.opacity(0.20), lineWidth: 0.75))
@@ -1016,7 +1016,7 @@ private struct WorkbenchBusinessHero: View {
                     }
                 }
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 20)
             .padding(.vertical, 16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {

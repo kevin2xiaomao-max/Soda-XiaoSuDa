@@ -188,10 +188,10 @@ struct CustomerActionCard: View {
     private var actionGrid: some View {
         LazyVGrid(
             columns: [
-                GridItem(.flexible(), spacing: 10),
-                GridItem(.flexible(), spacing: 10)
+                GridItem(.flexible(), spacing: 12),
+                GridItem(.flexible(), spacing: 12)
             ],
-            spacing: 10
+            spacing: 12
         ) {
             tile("记一笔", icon: "square.and.pencil", primary: true) {
                 Haptics.tap()
@@ -290,8 +290,8 @@ struct CustomerActionCard: View {
     // MARK: 排期器
 
     private var scheduler: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
                 Button {
                     closeScheduler()
                 } label: {
@@ -302,7 +302,7 @@ struct CustomerActionCard: View {
                             .font(.footnote.weight(.semibold))
                     }
                     .foregroundStyle(Color.primary)
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, 12)
                     .frame(minHeight: 34)
                     .contentShape(Capsule(style: .continuous))
                     .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.06)))

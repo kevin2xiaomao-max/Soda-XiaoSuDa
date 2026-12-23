@@ -102,8 +102,8 @@ struct RestoreConfirmCard: View {
     let onConfirm: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 10) {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .top, spacing: 12) {
                 Image(systemName: "exclamationmark.triangle")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Warning.color)
@@ -156,7 +156,7 @@ struct RestoreConfirmCard: View {
             }
             .buttonStyle(.plain)
         }
-        .padding(18)
+        .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
         // 弹层统一实色：底下的备份文本不再透上来
         .solidPanel(radius: Radius.sheet)

@@ -179,7 +179,7 @@ struct TodayHeroActions: View {
     let onExpense: () -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             Button {
                 Haptics.tap()
                 onIncome()

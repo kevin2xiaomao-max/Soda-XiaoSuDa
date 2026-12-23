@@ -251,7 +251,7 @@ struct PrivacySurfacesPreview: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 10) {
+            HStack(alignment: .top, spacing: 12) {
                 widget
                 lock
             }
@@ -312,7 +312,7 @@ struct PrivacySurfacesPreview: View {
 
             Spacer(minLength: 0)
         }
-        .padding(10)
+        .padding(12)
         .frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
         .background {
             RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Paper.card)
@@ -351,7 +351,7 @@ struct PrivacySurfacesPreview: View {
             .lineLimit(1)
             .minimumScaleFactor(0.7)
         }
-        .padding(10)
+        .padding(12)
         .frame(maxWidth: .infinity, minHeight: 96)
         .background {
             RoundedRectangle(cornerRadius: 16, style: .continuous)

@@ -77,7 +77,7 @@ struct AISettingsSection: View {
                     Text("当前模型 · " + (model.isEmpty ? "未选择" : model))
                         .font(.footnote).lineLimit(2).truncationMode(.middle)
                 }
-                .foregroundStyle(Paper.onInk).padding(18)
+                .foregroundStyle(Paper.onInk).padding(20)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Paper.ink(for: scheme), in: RoundedRectangle(cornerRadius: Radius.card))
                 .listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden)
@@ -134,7 +134,7 @@ struct AISettingsSection: View {
                 Haptics.tap()
                 revealBalance = false
             } label: {
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     Label("收起余额", systemImage: "eye.slash")
                         .foregroundStyle(ThemePalette.of(scheme).textPrimary)
                     Spacer(minLength: 8)
@@ -153,7 +153,7 @@ struct AISettingsSection: View {
                     Task { await wallet.refresh(force: true) }
                 }
             } label: {
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     Label("AI 余额", systemImage: "creditcard")
                         .foregroundStyle(ThemePalette.of(scheme).textPrimary)
                     Spacer(minLength: 8)
@@ -193,7 +193,7 @@ struct AISettingsSection: View {
     // MARK: 服务商
 
     private var providerRow: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             Label("服务商", systemImage: "sparkles")
                 .foregroundStyle(ThemePalette.of(scheme).textPrimary)
 
@@ -259,7 +259,7 @@ struct AISettingsSection: View {
 
     private var baseURLRow: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Text("接口地址")
                     .foregroundStyle(ThemePalette.of(scheme).textPrimary)
 
@@ -294,7 +294,7 @@ struct AISettingsSection: View {
 
     private var keyRow: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Label("API Key", systemImage: "key")
                     .foregroundStyle(ThemePalette.of(scheme).textPrimary)
 
@@ -318,7 +318,7 @@ struct AISettingsSection: View {
             .frame(minHeight: 44)
 
             if editingKey || savedKey == nil {
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     SecureField("粘贴 Key，存进本机钥匙串", text: $draftKey)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -441,7 +441,7 @@ struct AISettingsSection: View {
 
     private var modelRow: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Label("模型", systemImage: "cpu")
                     .foregroundStyle(ThemePalette.of(scheme).textPrimary)
 
@@ -535,7 +535,7 @@ struct AISettingsSection: View {
             Button {
                 Task { await runTest() }
             } label: {
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     Image(systemName: "bolt.horizontal.circle")
                         .font(.system(size: 17))
                         .foregroundStyle(Brand.color)

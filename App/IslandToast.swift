@@ -188,7 +188,7 @@ struct IslandToastOverlay: View {
     }
 
     private func row(_ toast: IslandToast, maxWidth: CGFloat) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             Image(systemName: toast.icon)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Brand.color)

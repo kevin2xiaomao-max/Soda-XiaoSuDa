@@ -316,14 +316,14 @@ struct AIView: View {
             .buttonStyle(.pressScale)
             .accessibilityLabel("关闭 AI 中心")
         }
-        .padding(.horizontal, 16).padding(.vertical, 10)
+        .padding(.horizontal, 16).padding(.vertical, 12)
         .background { PageBackgroundFill().ignoresSafeArea(edges: .top) }
     }
 
     // MARK: - 对话区
 
     private var conversation: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             if let seed {
                 morningBanner(seed)
             }
@@ -364,7 +364,7 @@ struct AIView: View {
             if !Privacy.isHidden { assistantReply }
 
             if let digest = readSummary {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 12) {
                     Text("近 30 天 · 本机汇总").font(.headline)
                     LabeledContent("已收", value: Privacy.money(digest.settledIncome))
                     LabeledContent("支出", value: Privacy.money(digest.expense))
@@ -456,7 +456,7 @@ struct AIView: View {
                 Haptics.tap()
                 startBusinessAnalysis(said: "分析经营情况")
             } label: {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 16) {
                     HStack {
                         Image(systemName: "chart.bar.xaxis").font(.title2).accessibilityHidden(true)
                         Spacer()
@@ -477,7 +477,7 @@ struct AIView: View {
                 .contentShape(Rectangle())
             }.buttonStyle(.pressScale)
             if !Privacy.isHidden {
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     Button { openShop("本月经营情况") } label: {
                         Label("本机查账", systemImage: "chart.xyaxis.line").frame(maxWidth: .infinity, minHeight: 44)
                     }
@@ -520,7 +520,7 @@ struct AIView: View {
                 Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
                     .accessibilityHidden(true)
             }
-            .padding(.horizontal, 16).padding(.vertical, 10)
+            .padding(.horizontal, 16).padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
             .contentShape(Rectangle())
         }.buttonStyle(.pressScale).foregroundStyle(Color.primary)
@@ -565,8 +565,8 @@ struct AIView: View {
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
-                .padding(.horizontal, 13)
-                .padding(.vertical, 9)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
                 .background(
                     Color.primary.opacity(0.06),
                     in: RoundedRectangle(cornerRadius: Radius.base, style: .continuous)
@@ -730,7 +730,7 @@ struct AIView: View {
 
     /// AI 解析通道说明（本地规则 / AI / 退回规则）
     private var channelReply: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 12) {
             aiAvatar(channel.icon, tint: channel.tint)
 
             VStack(alignment: .leading, spacing: 4) {
@@ -806,13 +806,13 @@ struct AIView: View {
                 .foregroundStyle(Ink.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(14)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .themeSurface(RoundedRectangle(cornerRadius: Radius.card, style: .continuous), role: .listRow)
     }
 
     private func replyBlock(title: String?, text: String, note: String?) -> some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 12) {
             aiAvatar("sparkles", tint: Brand.color)
 
             VStack(alignment: .leading, spacing: 6) {
@@ -920,7 +920,7 @@ struct AIView: View {
     }
 
     private var assistantAnswerBlock: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 12) {
             aiAvatar("sparkles", tint: Brand.color)
 
             VStack(alignment: .leading, spacing: SodaSpacing.group) {
@@ -960,7 +960,7 @@ struct AIView: View {
     }
 
     private func reminderPreview(_ preview: ReminderParser.Parsed) -> some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 12) {
             aiAvatar("bell.badge", tint: Brand.color)
 
             VStack(alignment: .leading, spacing: SodaSpacing.group) {
@@ -1055,7 +1055,7 @@ struct AIView: View {
 
     /// 改前 → 改后 的确认卡（内容与原来逐字一致，只换成对话卡容器）
     private func editCard(_ proposal: EditProposal) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Text("确认卡 · 改账")
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(Ink.tertiary)
@@ -1152,7 +1152,7 @@ struct AIView: View {
                 style: .row
             )
         }
-        .padding(14)
+        .padding(16)
         .aiConfirmCardSurface()
     }
 
@@ -1170,7 +1170,7 @@ struct AIView: View {
                 )
         }
 
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             Button {
                 if possibleRepeat { checkRepeated = true } else { saveAll() }
             } label: {
@@ -1251,7 +1251,7 @@ struct AIView: View {
                 .contentShape(Rectangle())
             }
             .padding(.horizontal, 16)
-            .padding(.top, 10)
+            .padding(.top, 12)
             .padding(.bottom, 2)
 
             if value.kind == .entry {
@@ -1269,7 +1269,7 @@ struct AIView: View {
                     }
                 }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 11)
+                .padding(.vertical, 12)
             }
 
             if value.origin == .ai {
@@ -1284,7 +1284,7 @@ struct AIView: View {
                 .font(.caption)
                 .foregroundStyle(Ink.secondary)
                 .padding(.horizontal, 16)
-                .padding(.top, 10)
+                .padding(.top, 12)
 
             Text(cardFooter(value))
                 .font(.footnote)
@@ -1379,7 +1379,7 @@ struct AIView: View {
                 .font(.body)
                 .foregroundStyle(Color.primary)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 12)
                 .accessibilityLabel("输入问题或收支")
             HStack(spacing: 4) {
                 plusButton.disabled(isBusy || awaitingDecision || followUp != nil || shopQuote != nil)
@@ -1398,7 +1398,7 @@ struct AIView: View {
                 }
             }
         }
-        .padding(10)
+        .padding(12)
         .paperFloat(RoundedRectangle(cornerRadius: Radius.card), solid: Paper.card)
         .padding(.horizontal, 12)
         .padding(.top, 6)
@@ -1496,7 +1496,7 @@ struct AIView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("取消\(mode.title)")
         }
-        .padding(.leading, 10)
+        .padding(.leading, 12)
         .padding(.trailing, 2)
         .padding(.vertical, 2)
         .background(Color.primary.opacity(0.06), in: Capsule(style: .continuous))
@@ -2327,7 +2327,7 @@ struct AIView: View {
             content()
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 11)
+        .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 

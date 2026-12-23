@@ -375,7 +375,7 @@ struct AIWalletCard: View {
     @State private var wallet = AIWallet.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Label("DeepSeek 余额", systemImage: "creditcard")
                     .font(.subheadline)

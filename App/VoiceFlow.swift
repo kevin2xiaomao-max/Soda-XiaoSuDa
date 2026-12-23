@@ -55,7 +55,7 @@ struct VoiceRecordSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             header
 
             // 录音时不摆中间那些卡片：这一刻只有底边辉光、字幕条和药丸
@@ -78,7 +78,7 @@ struct VoiceRecordSheet: View {
         }
         .padding(.horizontal, 20)
         .padding(.top, 16)
-        .padding(.bottom, 14)
+        .padding(.bottom, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .pageBackground()
         .overlay(alignment: .bottom) { recordingDock }
@@ -130,7 +130,7 @@ struct VoiceRecordSheet: View {
     // MARK: 抬头
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("语音记一笔")
                     .font(.title3.weight(.semibold))
@@ -184,7 +184,7 @@ struct VoiceRecordSheet: View {
         case .parsed:
             retakeChip
         case .trouble:
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 retakeChip
                 if dictation.needsSettings {
                     SpeechSettingsButton(title: "打开设置，开启麦克风与语音识别")
@@ -195,7 +195,7 @@ struct VoiceRecordSheet: View {
 
     /// 处理态：同一颗药丸褪成中性玻璃，一条高光来回扫
     private var processingPill: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             Image(systemName: "sparkles")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(Ink.secondary)
@@ -230,7 +230,7 @@ struct VoiceRecordSheet: View {
                     .font(.footnote.weight(.semibold))
             }
             .foregroundStyle(Color.primary)
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 16)
             .frame(minHeight: 44)
             .contentShape(Capsule(style: .continuous))
             .glassControl(Capsule(style: .continuous))
@@ -253,7 +253,7 @@ struct VoiceRecordSheet: View {
                     .frame(height: 140)
                     .ignoresSafeArea(edges: .bottom)
 
-                VStack(spacing: 10) {
+                VStack(spacing: 12) {
                     VoiceCaptionBar(
                         text: typing,
                         placeholder: "说一句，比如「给王家阿婆送货一千二，还没收钱」",
@@ -278,7 +278,7 @@ struct VoiceRecordSheet: View {
                     .frame(height: GlassRecorder.height)
                 }
                 .padding(.horizontal, 16)
-                .padding(.bottom, 10)
+                .padding(.bottom, 12)
                 // 内容（字幕、药丸、完成）先淡出，辉光自己再收缩
                 .opacity(stage == .recording ? 1 : 0)
                 .allowsHitTesting(stage == .recording)
@@ -291,7 +291,7 @@ struct VoiceRecordSheet: View {
     // MARK: 转写
 
     private var transcriptCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             if stage == .processing && typing.isEmpty {
                 skeleton
             } else if typing.isEmpty {
@@ -337,7 +337,7 @@ struct VoiceRecordSheet: View {
 
     /// 整理中的三条骨架 + 一条扫过的光
     private var skeleton: some View {
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: 8) {
             ForEach(0..<3, id: \.self) { index in
                 RoundedRectangle(cornerRadius: 5, style: .continuous)
                     .fill(Color.primary.opacity(0.10))
@@ -391,7 +391,7 @@ struct VoiceRecordSheet: View {
     ) -> some View {
         let shown = index < rowsIn
         return VStack(spacing: 0) {
-            HStack(alignment: .center, spacing: 10) {
+            HStack(alignment: .center, spacing: 12) {
                 Image(systemName: icon)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(tint ?? Ink.secondary)
@@ -419,7 +419,7 @@ struct VoiceRecordSheet: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 11)
+            .padding(.vertical, 12)
 
             if index < 3 {
                 Rectangle()

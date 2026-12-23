@@ -156,7 +156,7 @@ struct PayCodeTool: View {
                     .resizable()
                     .scaledToFit()
                     .frame(maxWidth: .infinity, maxHeight: 180)
-                    .padding(10)
+                    .padding(12)
                     .background(Color.white, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .accessibilityLabel("\(kind.short)收款码")
 

@@ -869,7 +869,7 @@ private struct ShopReviewPage: View {
         NavigationStack {
             SettingsDetailShell(title: snapshot.title) {
                 ScrollView {
-                    VStack(spacing: 18) {
+                    VStack(spacing: 20) {
                         report
                         breakdown("收款渠道", snapshot.channels)
                         breakdown("支出分类", snapshot.expenses)
@@ -893,7 +893,7 @@ private struct ShopReviewPage: View {
         .alert("未能生成报告图片", isPresented: $failed) { Button("好", role: .cancel) {} }
     }
     private var report: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             Text("Soda · " + snapshot.title).font(.title2.bold())
             Text(snapshot.dates).font(.subheadline)
             Text("共 \(snapshot.count) 笔").font(.caption).foregroundStyle(.secondary)

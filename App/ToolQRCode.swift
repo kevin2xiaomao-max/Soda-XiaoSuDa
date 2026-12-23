@@ -100,7 +100,7 @@ struct QRCodeTool: View {
     }
 
     private var inputCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 6) {
                 Text("内容")
                     .font(.caption.weight(.semibold))
@@ -162,17 +162,17 @@ struct QRCodeTool: View {
     }
 
     private func codeCard(_ image: UIImage) -> some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 16) {
             Image(uiImage: image)
                 .interpolation(.none)
                 .resizable()
                 .scaledToFit()
                 .frame(maxWidth: 260)
-                .padding(10)
+                .padding(12)
                 .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .accessibilityLabel("二维码，内容是 \(trimmed)")
 
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 if let fileURL {
                     ShareLink(item: fileURL) {
                         HStack(spacing: 6) {

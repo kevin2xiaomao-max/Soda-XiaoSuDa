@@ -89,7 +89,7 @@ struct FestivalTool: View {
                     BentoPanel(title: "三个大节", note: festivals.isEmpty ? nil : "\(festivals.count) 个") {
                         if festivals.isEmpty {
                             CardLine(showsDivider: false) {
-                                HStack(spacing: 10) {
+                                HStack(spacing: 12) {
                                     ProgressView()
                                     Text("正在按农历算日子…")
                                         .font(.subheadline)
@@ -235,7 +235,7 @@ struct FestivalTodayCard: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(.vertical, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassCard(.light, radius: Radius.card)
         .accessibilityElement(children: .combine)

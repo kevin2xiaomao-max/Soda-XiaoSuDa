@@ -135,7 +135,7 @@ struct ClockTool: View {
     private var preview: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let moment = ClockMoment(context.date, hour24: hour24)
-            VStack(spacing: 10) {
+            VStack(spacing: 12) {
                 ClockFace(
                     moment: moment,
                     style: style,
@@ -511,7 +511,7 @@ struct FullScreenClock: View {
 
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     let moment = ClockMoment(context.date, hour24: hour24)
-                    VStack(spacing: 14) {
+                    VStack(spacing: 16) {
                         ClockFace(
                             moment: moment,
                             style: style,
@@ -547,7 +547,7 @@ struct FullScreenClock: View {
                             .accessibilityLabel("退出全屏时钟")
                         }
                     }
-                    .padding(.horizontal, 18)
+                    .padding(.horizontal, 20)
                     .padding(.top, 8)
 
                     Spacer(minLength: 0)
@@ -597,7 +597,7 @@ struct FullScreenClock: View {
                 }
             }
 
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Image(systemName: "textformat.size.smaller")
                     .font(.caption)
                     .foregroundStyle(Color(rgb: 0x9FB7A9))
@@ -649,14 +649,14 @@ struct FullScreenClock: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(14)
+        .padding(16)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                 .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.75)
         }
         .padding(.horizontal, 16)
-        .padding(.bottom, 18)
+        .padding(.bottom, 20)
     }
 
     /// 控制条里的一颗样式芯片（单独拿出来，表达式太长编译器算不动）
@@ -665,7 +665,7 @@ struct FullScreenClock: View {
         return Text(option.title)
             .font(.footnote.weight(.semibold))
             .foregroundStyle(selected ? Color(rgb: 0x06130E) : Color(rgb: 0xE8F2EC))
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: 38)
             .background(
                 selected ? AnyShapeStyle(Color(rgb: 0x9FE3C6)) : AnyShapeStyle(Color.white.opacity(0.10)),

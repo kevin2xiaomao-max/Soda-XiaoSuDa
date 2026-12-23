@@ -568,7 +568,7 @@ struct NoiseTool: View {
 
     private var playCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Image(systemName: player.isPlaying ? "speaker.wave.3.fill" : "speaker.slash")
                     .font(.system(size: 20))
                     .foregroundStyle(player.isPlaying ? Brand.color : Ink.tertiary)
@@ -686,7 +686,7 @@ struct NoiseTool: View {
     // MARK: 定时
 
     private var timerCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Text("定时关闭")
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(Ink.secondary)
@@ -770,7 +770,7 @@ struct NoiseTool: View {
     }
 
     private func volumeSlider(value: Binding<Double>, label: String) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             Image(systemName: "speaker.fill")
                 .font(.caption)
                 .foregroundStyle(Ink.tertiary)

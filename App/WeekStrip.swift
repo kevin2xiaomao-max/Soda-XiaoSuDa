@@ -72,7 +72,7 @@ struct WeekStrip: View {
                     } label: {
                         Text("今天")
                             .font(.caption.weight(.medium))
-                            .padding(.horizontal, 9)
+                            .padding(.horizontal, 8)
                             .frame(height: 28)
                             .background(Capsule().fill(Color.primary.opacity(0.07)))
                             .contentShape(Capsule())

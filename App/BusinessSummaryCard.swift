@@ -40,7 +40,7 @@ struct BusinessSummaryCard: View {
 
 
 
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 row("支出") {
                     PrivacyAmountText(
                         value: expense,

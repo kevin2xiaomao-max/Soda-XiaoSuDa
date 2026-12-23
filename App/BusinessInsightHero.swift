@@ -116,7 +116,7 @@ struct BusinessInsightHero: View {
 
     var body: some View {
         let snapshot = snapshot
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("近 7 天")
                     .font(.footnote.weight(.semibold))
@@ -133,7 +133,7 @@ struct BusinessInsightHero: View {
                         .minimumScaleFactor(0.85)
                 }
                 .foregroundStyle(.white)
-                .padding(.horizontal, 9)
+                .padding(.horizontal, 8)
                 .padding(.vertical, 4)
                 .background(Color.white.opacity(0.16), in: Capsule(style: .continuous))
                 .overlay(Capsule(style: .continuous).strokeBorder(Color.white.opacity(0.20), lineWidth: 0.75))
@@ -147,7 +147,7 @@ struct BusinessInsightHero: View {
 
             budgetBlock(snapshot)
         }
-        .padding(.horizontal, 18)
+        .padding(.horizontal, 20)
         .padding(.vertical, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {

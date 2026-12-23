@@ -22,7 +22,7 @@ struct BusinessDetailCard: View {
         ) {
             if entries.isEmpty {
                 CardLine(showsDivider: false) {
-                    VStack(spacing: 10) {
+                    VStack(spacing: 12) {
                         Text("所选日期暂无记录")
                             .font(PaperType.headline)
                         Text("添加记录前，请核对日期与金额。")

@@ -70,7 +70,7 @@ struct BusinessReconciliationPanel: View {
                         Button {
                             onMark(entry)
                         } label: {
-                            HStack(spacing: 10) {
+                            HStack(spacing: 12) {
                                 Image(systemName: "circle")
                                     .foregroundStyle(Ink.secondary)
                                 VStack(alignment: .leading, spacing: 2) {

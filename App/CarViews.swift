@@ -54,7 +54,7 @@ struct CarTile: View {
     // MARK: 抬头
 
     private var header: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             Image(systemName: "car.fill")
                 .font(.system(size: 17, weight: .medium))
                 .foregroundStyle(Brand.color)
@@ -214,7 +214,7 @@ struct CarPage: View {
                     Haptics.tap()
                     showingSettings = true
                 } label: {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 12) {
                         Image(systemName: "gearshape")
                             .font(.system(size: 15))
                             .foregroundStyle(Brand.color)
@@ -316,7 +316,7 @@ struct CarPage: View {
                 .accessibilityLabel("重新读一次车况")
             }
 
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(snapshot.batteryText)
                     .font(.system(size: 46, weight: .semibold, design: .rounded))
                     .monospacedDigit()
@@ -358,7 +358,7 @@ struct CarPage: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(18)
+        .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassCard(.strong)
         .accessibilityElement(children: .contain)
@@ -384,7 +384,7 @@ struct CarPage: View {
     }
 
     private func row(_ title: String, _ value: String, icon: String) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             Image(systemName: icon)
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(Ink.secondary)
@@ -421,7 +421,7 @@ struct CarPage: View {
                         GridItem(.flexible(), spacing: Radius.gap),
                         GridItem(.flexible(), spacing: Radius.gap)
                     ],
-                    spacing: 10
+                    spacing: 12
                 ) {
                     ForEach(Array(snapshot.tpmsCells.enumerated()), id: \.offset) { _, cell in
                         VStack(alignment: .leading, spacing: 2) {
@@ -464,7 +464,7 @@ struct CarPage: View {
     // MARK: 失败
 
     private func failureCard(_ failure: CarFailure) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: failure.unauthorized ? "key.slash" : "exclamationmark.triangle.fill")
                     .font(.system(size: 13, weight: .semibold))
@@ -558,7 +558,7 @@ struct CarSettingsSection: View {
                 Haptics.tap()
                 Task { await car.refresh() }
             } label: {
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 15))
                         .foregroundStyle(Brand.color)
@@ -599,7 +599,7 @@ struct CarSettingsSection: View {
 
     private var regionRow: some View {
         VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Label("接口区域", systemImage: "globe.asia.australia")
                     .foregroundStyle(.primary)
 
@@ -645,7 +645,7 @@ struct CarSettingsSection: View {
 
     private var tokenRow: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Label("Fleet API 令牌", systemImage: "key")
                     .foregroundStyle(.primary)
 
@@ -668,7 +668,7 @@ struct CarSettingsSection: View {
             .frame(minHeight: 44)
 
             if editing || savedToken == nil {
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     SecureField("粘贴令牌，存进本机钥匙串", text: $draftToken)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -718,7 +718,7 @@ struct CarSettingsSection: View {
 
     private var statusRow: some View {
         VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Text("现在")
                     .foregroundStyle(.primary)
 

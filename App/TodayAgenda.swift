@@ -20,7 +20,7 @@ struct TodayZoomRow<Content: View>: View {
         VStack(spacing: 0) {
             content
                 .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+                .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             if showsDivider {

@@ -154,7 +154,7 @@ struct CalendarView: View {
 
     /// 空状态（V4 简洁版）：一句标题、一句说明、一颗「加一件」，没有大图标和 30pt 的上下留白
     private func emptyCard(title: String, message: String) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Text(title)
                 .font(PaperType.headline)
 
@@ -376,7 +376,7 @@ struct MonthGrid: View {
                 } label: {
                     Text("今天")
                         .font(.caption.weight(.medium))
-                        .padding(.horizontal, 9)
+                        .padding(.horizontal, 8)
                         .frame(height: 28)
                         .background(Capsule().fill(Color.primary.opacity(0.07)))
                         .contentShape(Capsule())

@@ -262,7 +262,7 @@ private struct ShopTrial: View {
         return "\(sales)，假设毛利率 \(rate(plan))，预计新增毛利 \(money(plan.gross))。未扣新增费用。"
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             Label("仅试算，不计入账本", systemImage: "function").font(.subheadline.bold())
             if let basis { Text("起算依据 · " + basis + "。增量可修改。").font(.caption).foregroundStyle(.secondary) }
             field(basis == nil ? "每日新增销售额（元）" : "期间新增销售额（元）", value: $draft.amount,

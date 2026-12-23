@@ -142,7 +142,7 @@ struct VoiceCaptionBar: View {
     private var isEmpty: Bool { text.isEmpty }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 12) {
             Image(systemName: listening ? "waveform" : "ellipsis")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(isEmpty ? Ink.tertiary : Brand.color)
@@ -168,8 +168,8 @@ struct VoiceCaptionBar: View {
 
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 11)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             RoundedRectangle(cornerRadius: Radius.base, style: .continuous)

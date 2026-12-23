@@ -16,9 +16,9 @@ struct GuideView: View {
                     Image(systemName: "xmark").font(.headline)
                         .frame(width: 44, height: 44).background(Paper.card, in: Circle())
                 }.buttonStyle(.pressScale).accessibilityLabel("关闭功能介绍")
-            }.padding(.horizontal, 20).padding(.top, asPage ? 8 : 18).padding(.bottom, 10)
+            }.padding(.horizontal, 20).padding(.top, asPage ? 8 : 18).padding(.bottom, 12)
             ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("从底栏加号开始").font(PaperType.pageTitle)
                         Text("记账、加待办或新建配送。常用的操作可以放在第一位。")

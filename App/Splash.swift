@@ -42,7 +42,7 @@ struct SplashView: View {
     var body: some View {
         ZStack {
             PageBackgroundFill().ignoresSafeArea()
-            VStack(spacing: 14) {
+            VStack(spacing: 16) {
                 PaperSodaMark(side: 86)
                 Text(Soda.mark)
                     .font(.system(size: 48, weight: .black, design: .rounded))

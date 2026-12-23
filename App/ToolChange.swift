@@ -90,7 +90,7 @@ struct ChangeTool: View {
             Haptics.tap()
             active = field
         } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(field.title)
                     .font(PaperType.headline)
                     .foregroundStyle(.primary)

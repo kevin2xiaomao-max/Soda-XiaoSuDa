@@ -302,7 +302,7 @@ struct SidebarView: View {
         VStack(alignment: .leading, spacing: 12) {
             if !typeSize.isAccessibilitySize { header }
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 20) {
                     if typeSize.isAccessibilitySize { header }
                     searchField
                     group("常用", [.ai, .workbench])
@@ -318,7 +318,7 @@ struct SidebarView: View {
         }
         .padding(.top, safeTop + 8)
         .padding(.leading, 18 + windowInsets.leading)
-        .padding(.trailing, 18)
+        .padding(.trailing, 20)
         .padding(.bottom, safeBottom + 8)
         .frame(width: width, alignment: .leading)
         .frame(maxHeight: .infinity, alignment: .top)
@@ -396,7 +396,7 @@ struct SidebarView: View {
 
     private func menuRow(_ title: String, icon: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Image(systemName: icon)
                     .font(.system(size: 17, weight: .bold))
                     .frame(width: 22)
@@ -407,8 +407,8 @@ struct SidebarView: View {
                 Spacer(minLength: 0)
             }
             .foregroundStyle(selected ? onAccent : Paper.onInk.opacity(0.90))
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
             .frame(minHeight: 48)
             .background(selected ? accent : Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 16))
@@ -418,7 +418,7 @@ struct SidebarView: View {
     }
 
     private var footer: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             menuRow("设置", icon: "gearshape", selected: shell?.lastOpened == .settings) {
                 reader.stop()
                 shell?.open(.settings)

@@ -436,7 +436,7 @@ struct CurrencyTool: View {
                 if copied == currency.id { withAnimation(Motion.fade) { copied = nil } }
             }
         } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(currency.flag)
                     .font(.body)
                     .accessibilityHidden(true)

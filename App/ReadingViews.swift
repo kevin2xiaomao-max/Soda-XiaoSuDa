@@ -146,7 +146,7 @@ struct ReadingView: View {
 
     private var todayFeed: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 20) {
                 titleBlock
                 filterChips
 
@@ -486,7 +486,7 @@ struct ReadingView: View {
                     Haptics.tap()
                     adding = true
                 } label: {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 12) {
                         Image(systemName: "plus.circle")
                             .font(.system(size: 17, weight: .medium))
                             .foregroundStyle(Brand.color)
@@ -690,7 +690,7 @@ struct FocusCard: View {
 
     var body: some View {
         Button(action: onTap) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 6) {
                     Text(article.sourceName)
                         .font(.system(size: 11, weight: .semibold))
@@ -799,7 +799,7 @@ struct ChannelCard: View {
                     }
                 }
             }
-            .padding(14)
+            .padding(16)
             .frame(width: 168, height: height, alignment: .topLeading)
             .glassCard(.light)
             .contentShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
@@ -861,7 +861,7 @@ struct ReadingArticleRow: View {
 
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 16)
         .padding(.vertical, 12)
         // 已读的文章整行退一档（标题变次要墨 + 轻一点的不透明度），一眼分得出读没读
         .opacity(article.isRead ? 0.72 : 1)
@@ -1045,7 +1045,7 @@ struct ArticleReadingPage: View {
                     .font(.system(size: 12))
                     .foregroundStyle(Ink.tertiary)
                     .monospacedDigit()
-                    .padding(.bottom, 10)
+                    .padding(.bottom, 12)
 
                 Text(article.title)
                     .font(appearance.headingFont)
@@ -1053,7 +1053,7 @@ struct ArticleReadingPage: View {
                     .lineSpacing(CGFloat(appearance.titleSize * 0.16))
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
-                    .padding(.bottom, 14)
+                    .padding(.bottom, 16)
 
                 summaryBlock
 
@@ -1074,7 +1074,7 @@ struct ArticleReadingPage: View {
                                 .overlay { ProgressView() }
                         }
                     }
-                    .padding(.bottom, 18)
+                    .padding(.bottom, 20)
                     .accessibilityLabel("配图")
                 }
 
@@ -1090,7 +1090,7 @@ struct ArticleReadingPage: View {
                             .lineSpacing(appearance.lineSpacing)
                             .fixedSize(horizontal: false, vertical: true)
                             .textSelection(.enabled)
-                            .padding(.bottom, 18)
+                            .padding(.bottom, 20)
                     }
                 }
 
@@ -1104,9 +1104,9 @@ struct ArticleReadingPage: View {
                 Rectangle()
                     .fill(Paper.hairline)
                     .frame(height: 0.5)
-                    .padding(.vertical, 18)
+                    .padding(.vertical, 20)
 
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     Button {
                         Haptics.tap()
                         store.toggleFavorite(articleID)
@@ -1158,7 +1158,7 @@ struct ArticleReadingPage: View {
                     .font(.footnote)
                     .foregroundStyle(Ink.secondary)
             }
-            .padding(.bottom, 14)
+            .padding(.bottom, 16)
         } else if let summary {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
@@ -1176,7 +1176,7 @@ struct ArticleReadingPage: View {
                     .fixedSize(horizontal: false, vertical: true)
 
 
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     Button {
                         UIPasteboard.general.string = summary
                         copied = true
@@ -1196,7 +1196,7 @@ struct ArticleReadingPage: View {
                     .foregroundStyle(Ink.secondary)
                 }
             }
-            .padding(14)
+            .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: Radius.base, style: .continuous))
             .padding(.bottom, 16)
@@ -1214,7 +1214,7 @@ struct ArticleReadingPage: View {
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Warning.color.opacity(0.10), in: RoundedRectangle(cornerRadius: Radius.base, style: .continuous))
-            .padding(.bottom, 14)
+            .padding(.bottom, 16)
         }
     }
 
@@ -1366,7 +1366,7 @@ struct ReadingAppearancePage: View {
                         .padding(.horizontal, 4)
                 }
 
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .firstTextBaseline) {
                         Text("字号")
                             .font(.subheadline)
@@ -1457,7 +1457,7 @@ struct AddSourceSheet: View {
     @State private var busy = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             HStack {
                 Text("添加订阅源")
                     .font(.system(.title3, design: .rounded, weight: .bold))
@@ -1516,7 +1516,7 @@ struct AddSourceSheet: View {
                             Text(option.title)
                                 .font(.footnote.weight(category == option ? .semibold : .regular))
                                 .foregroundStyle(category == option ? Color(uiColor: .systemBackground) : Color.primary)
-                                .padding(.horizontal, 14)
+                                .padding(.horizontal, 16)
                                 .frame(minHeight: 34)
                                 .background(
                                     category == option ? Color.primary : Color.primary.opacity(0.07),

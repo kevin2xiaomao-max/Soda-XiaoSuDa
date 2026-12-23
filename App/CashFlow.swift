@@ -267,7 +267,7 @@ struct BusinessForecastCard: View {
         ) {
             if !data.hasData {
                 CardLine(showsDivider: false) {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 12) {
                         Image(systemName: "chart.line.uptrend.xyaxis")
                             .font(.system(size: 18))
                             .foregroundStyle(Ink.tertiary)

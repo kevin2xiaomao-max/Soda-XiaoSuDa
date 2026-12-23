@@ -110,7 +110,7 @@ struct AssistantSection: View {
                                 .lineLimit(1)
                         }
                         .foregroundStyle(selected ? Brand.color : Color.primary)
-                        .padding(.horizontal, 11)
+                        .padding(.horizontal, 12)
                         .padding(.vertical, 8)
                         .frame(minHeight: 36)
                         .background(

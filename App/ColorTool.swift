@@ -246,7 +246,7 @@ struct ColorTool: View {
     // MARK: 大色块
 
     private var swatch: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                 .fill(color.color)
                 .frame(height: 132)
@@ -254,7 +254,7 @@ struct ColorTool: View {
                     Text(color.hex6)
                         .font(.system(size: 22, weight: .bold, design: .monospaced))
                         .foregroundStyle(color.readableInk)
-                        .padding(14)
+                        .padding(16)
                 }
                 .overlay {
                     RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
@@ -273,7 +273,7 @@ struct ColorTool: View {
                     .autocorrectionDisabled()
                     .submitLabel(.done)
                     .onSubmit(applyHex)
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, 12)
                     .frame(height: 36)
                     .background(Color.primary.opacity(0.06), in: Capsule(style: .continuous))
                     .accessibilityLabel("输入 HEX 色值")
@@ -346,7 +346,7 @@ struct ColorTool: View {
     }
 
     private func channel(_ name: String, value: Binding<Double>, detail: String) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             Text(name)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(Ink.secondary)
@@ -373,7 +373,7 @@ struct ColorTool: View {
                     Button {
                         copy(row.value)
                     } label: {
-                        HStack(spacing: 10) {
+                        HStack(spacing: 12) {
                             Text(row.title)
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(Ink.tertiary)
@@ -417,7 +417,7 @@ struct ColorTool: View {
     private var photoCard: some View {
         BentoPanel(title: "照片取色", note: pickingPhoto ? "算着呢" : "选张图") {
             CardLine(showsDivider: false) {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 12) {
                     Text("从相册挑一张，算它的平均色，再提一点饱和。招牌、布料、菜、墙，什么都能取。")
                         .font(.caption)
                         .foregroundStyle(Ink.secondary)
@@ -463,7 +463,7 @@ struct ColorTool: View {
     private var accentCard: some View {
         BentoPanel(title: "主题强调色", note: accent.custom == nil ? "品牌绿" : "自定义") {
             CardLine {
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     Circle()
                         .fill(Brand.color)
                         .frame(width: 26, height: 26)

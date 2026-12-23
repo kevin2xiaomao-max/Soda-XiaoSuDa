@@ -187,14 +187,14 @@ struct TodayReceivableRow: View {
         if stacks {
             VStack(alignment: .leading, spacing: 8) {
                 title(status: status)
-                HStack(alignment: .center, spacing: 10) {
+                HStack(alignment: .center, spacing: 12) {
                     AmountText(value: entry.amount, font: .subheadline, weight: .medium, muted: true)
                     Spacer(minLength: 8)
                     settleControl
                 }
             }
         } else {
-            HStack(alignment: .top, spacing: 10) {
+            HStack(alignment: .top, spacing: 12) {
                 title(status: status)
 
                 Spacer(minLength: 6)

@@ -185,7 +185,7 @@ struct IncomeTrendDetail: View {
             .padding(.top, 8)
 
             periodSwitch
-                .padding(.top, 14)
+                .padding(.top, 16)
 
             VStack(alignment: .leading, spacing: 5) {
                 Text(headlineLabel)
@@ -197,7 +197,7 @@ struct IncomeTrendDetail: View {
                 deltaLine
                     .padding(.top, 2)
             }
-            .padding(.top, 18)
+            .padding(.top, 20)
 
             TrendBarChart(
                 points: points,
@@ -207,15 +207,15 @@ struct IncomeTrendDetail: View {
                 onPick: pick
             )
             .frame(minHeight: 240, maxHeight: .infinity)
-            .padding(.top, 18)
+            .padding(.top, 20)
 
             Text("按住图表横滑看每个月，往下拖收起。")
                 .font(.caption)
                 .foregroundStyle(Ink.tertiary)
-                .padding(.top, 10)
+                .padding(.top, 12)
         }
         .padding(.horizontal, 20)
-        .padding(.bottom, 18)
+        .padding(.bottom, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
@@ -230,7 +230,7 @@ struct IncomeTrendDetail: View {
                         .foregroundStyle(
                             period == item ? Color(uiColor: .systemBackground) : Ink.secondary
                         )
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, 16)
                         .frame(height: 32)
                         .background {
                             if period == item {
@@ -541,7 +541,7 @@ struct TrendBarChart: View {
                 .foregroundStyle(Color(uiColor: .systemBackground))
                 .lineLimit(1)
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 12)
         .padding(.vertical, 6)
         .background(Color.primary, in: Capsule())
         .position(x: min(max(centerX, 52), size.width - 52), y: max(topY - 26, 22))

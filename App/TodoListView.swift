@@ -518,7 +518,7 @@ struct TodoListView: View {
 
     /// 一条都没记：图标、标题、说明、按钮在同一张卡里竖排
     private var emptyCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Image(systemName: "checklist")
                 .font(.title2)
                 .foregroundStyle(Ink.secondary)
@@ -542,7 +542,7 @@ struct TodoListView: View {
 
     /// 全部做完了
     private var doneCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Image(systemName: "checkmark.circle")
                 .font(.title2)
                 .foregroundStyle(Ink.secondary)

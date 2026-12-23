@@ -60,7 +60,7 @@ struct BusinessTrendEntryCard: View {
                 Button {
                     onOpen()
                 } label: {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 12) {
                         Image(systemName: "chart.bar.xaxis")
                             .font(.system(size: 16))
                             .foregroundStyle(Brand.color)
@@ -147,7 +147,7 @@ struct BusinessCustomerCard: View {
                 NavigationLink {
                     CustomersView()
                 } label: {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 12) {
                         Label("客户簿", systemImage: "person.2")
                             .foregroundStyle(.primary)
                         Spacer(minLength: 8)
@@ -175,7 +175,7 @@ struct BusinessInsightCard: View {
                 Button {
                     onOpen()
                 } label: {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 12) {
                         Image(systemName: "sparkles")
                             .font(.system(size: 16))
                             .foregroundStyle(Brand.color)

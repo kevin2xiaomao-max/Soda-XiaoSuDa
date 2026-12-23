@@ -224,7 +224,7 @@ struct ToolsHubView: View {
             Haptics.tap()
             open = .car
         } label: {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Image(systemName: "car.fill")
                     .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(Brand.color)
@@ -252,7 +252,7 @@ struct ToolsHubView: View {
                     .foregroundStyle(Ink.tertiary)
                     .accessibilityHidden(true)
             }
-            .padding(14)
+            .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .glassCard(.light, radius: Radius.card)
             .contentShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
@@ -339,7 +339,7 @@ struct ToolTile: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, minHeight: 118, alignment: .topLeading)
-        .padding(14)
+        .padding(16)
         .glassCard(.light, radius: Radius.card)
         .contentShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
     }

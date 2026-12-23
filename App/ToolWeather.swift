@@ -524,7 +524,7 @@ struct WeatherTool: View {
                     } else if isWaiting {
                         BentoPanel {
                             CardLine(showsDivider: false) {
-                                HStack(spacing: 10) {
+                                HStack(spacing: 12) {
                                     ProgressView()
                                     Text("正在查天气…")
                                         .font(.subheadline)
@@ -588,7 +588,7 @@ struct WeatherTool: View {
     // MARK: 现在
 
     private func nowCard(_ snapshot: WeatherSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(snapshot.city)
                     .font(PaperType.headline)
@@ -602,7 +602,7 @@ struct WeatherTool: View {
                     .foregroundStyle(Ink.tertiary)
             }
 
-            HStack(alignment: .center, spacing: 14) {
+            HStack(alignment: .center, spacing: 16) {
                 Image(systemName: WeatherCode.icon(snapshot.code))
                     .font(.system(size: 44, weight: .regular))
                     .foregroundStyle(Brand.color)

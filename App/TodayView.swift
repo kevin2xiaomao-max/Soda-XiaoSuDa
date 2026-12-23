@@ -526,7 +526,7 @@ struct TodayView: View {
         case .loading:
             BentoPanel {
                 CardLine(showsDivider: false) {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 12) {
                         ProgressView()
                         Text("正在核对这天的账…")
                             .font(.subheadline)
@@ -599,7 +599,7 @@ struct TodayView: View {
     private func priorityButton(_ title: String, icon: String, warning: Bool = false,
                                 action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Image(systemName: icon).foregroundStyle(warning ? Color.orange : Color.secondary)
                 Text(title).font(.subheadline.weight(.medium)).multilineTextAlignment(.leading)
                 Spacer(minLength: 4)
@@ -636,7 +636,7 @@ struct TodayView: View {
                         Spacer(minLength: 4)
                         Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Ink.secondary)
                     }
-                    .padding(14)
+                    .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .glassCard()
                 }
@@ -1015,7 +1015,7 @@ struct TodayView: View {
                     .accessibilityAddTraits(.isButton)
 
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack(alignment: .top, spacing: 10) {
+                    HStack(alignment: .top, spacing: 12) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(card == .agenda ? "要做的事" : "当天明细")
                                 .font(.system(.title3, design: .rounded, weight: .bold))
@@ -1124,7 +1124,7 @@ struct TodayView: View {
     private func entriesZoomRows(_ snap: TodaySnapshot) -> some View {
         if snap.dayEntries.isEmpty {
             TodayZoomRow(showsDivider: false) {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 12) {
                     Text(isToday ? "今天还没有记账。" : "这天还没有记账。")
                         .font(.subheadline)
                         .foregroundStyle(Ink.secondary)

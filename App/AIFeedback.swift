@@ -147,7 +147,7 @@ struct AIInlineNotice: View {
                             Text(secondaryTitle)
                                 .font(.footnote)
                                 .foregroundStyle(Ink.secondary)
-                                .padding(.horizontal, 10)
+                                .padding(.horizontal, 12)
                                 .frame(minHeight: 44)
                                 .contentShape(Rectangle())
                         }
@@ -157,7 +157,7 @@ struct AIInlineNotice: View {
 
                     Spacer(minLength: 0)
                 }
-                .padding(.leading, 26)
+                .padding(.leading, 28)
             }
         }
         .padding(.horizontal, 12)
@@ -208,7 +208,7 @@ struct AIProcessingRow: View {
             .font(.subheadline.weight(.semibold))
             if expanded {
                 ForEach(finished, id: \.self) { step in
-                    HStack(spacing: 10) {
+                    HStack(spacing: 12) {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.green)
                             .frame(width: 22).accessibilityHidden(true)
                         Text(step)
@@ -221,7 +221,7 @@ struct AIProcessingRow: View {
                     .accessibilityLabel(Text(step + "，已完成"))
                 }
             }
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 if reduced || !quality.animates {
                     Image(systemName: "hourglass").frame(width: 22).accessibilityHidden(true)
                 } else {
@@ -231,7 +231,7 @@ struct AIProcessingRow: View {
             }
             .font(.body.weight(.medium))
         }
-        .padding(.horizontal, 14).padding(.bottom, 14)
+        .padding(.horizontal, 16).padding(.bottom, 16)
         .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: Radius.base))
     }
 }

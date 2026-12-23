@@ -325,7 +325,7 @@ struct EmptyStateView<Actions: View>: View {
                 .padding(.top, 6)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 30)
+        .padding(.vertical, 32)
         .padding(.horizontal, 24)
     }
 }

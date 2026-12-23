@@ -399,7 +399,7 @@ struct ReconcileTool: View {
                 }
                 .font(PaperType.action)
                 .foregroundStyle(Color.primary)
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 16)
                 .frame(minHeight: 48)
                 .frame(maxWidth: .infinity)
                 .background(Color.primary.opacity(0.06), in: Capsule(style: .continuous))
@@ -498,7 +498,7 @@ struct ReconcileTool: View {
     // MARK: 概览
 
     private var summaryCard: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             stat(title: "已对上", value: "\(report.pairs.count)", unit: "笔", tone: .success)
             stat(title: "账本缺", value: "\(report.missingInLedger.count)", unit: "笔", tone: report.missingInLedger.isEmpty ? .neutral : .warning)
             stat(title: "流水缺", value: "\(report.missingInStatement.count)", unit: "笔", tone: .neutral)
@@ -548,7 +548,7 @@ struct ReconcileTool: View {
             ) {
                 ForEach(Array(report.missingInLedger.enumerated()), id: \.element.id) { index, row in
                     CardLine(showsDivider: index < report.missingInLedger.count - 1) {
-                        HStack(alignment: .center, spacing: 10) {
+                        HStack(alignment: .center, spacing: 12) {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(row.dayLine)
                                     .font(PaperType.action)
@@ -588,7 +588,7 @@ struct ReconcileTool: View {
             ) {
                 ForEach(Array(report.missingInStatement.enumerated()), id: \.element.persistentModelID) { index, entry in
                     CardLine(showsDivider: index < report.missingInStatement.count - 1) {
-                        HStack(alignment: .center, spacing: 10) {
+                        HStack(alignment: .center, spacing: 12) {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(entry.displayTitle)
                                     .font(PaperType.action)
@@ -630,7 +630,7 @@ struct ReconcileTool: View {
             ) {
                 ForEach(Array(report.pairs.enumerated()), id: \.element.id) { index, pair in
                     CardLine(showsDivider: index < report.pairs.count - 1) {
-                        HStack(alignment: .center, spacing: 10) {
+                        HStack(alignment: .center, spacing: 12) {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(pair.entry.displayTitle)
                                     .font(PaperType.action)
@@ -737,7 +737,7 @@ struct ReconcileConfirmCard: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text("补记这一笔")
                         .font(PaperType.headline)
@@ -820,7 +820,7 @@ struct ReconcileConfirmCard: View {
                         .fill(Paper.hairline)
                         .frame(height: 0.5)
 
-                    HStack(spacing: 10) {
+                    HStack(spacing: 12) {
                         Text("备注")
                             .font(.subheadline)
                             .foregroundStyle(Ink.secondary)
@@ -837,7 +837,7 @@ struct ReconcileConfirmCard: View {
                         .fill(Paper.hairline)
                         .frame(height: 0.5)
 
-                    HStack(spacing: 10) {
+                    HStack(spacing: 12) {
                         Text("日期")
                             .font(.subheadline)
                             .foregroundStyle(Ink.secondary)
@@ -857,7 +857,7 @@ struct ReconcileConfirmCard: View {
                     .foregroundStyle(Ink.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     Button {
                         dismiss()
                     } label: {
@@ -893,7 +893,7 @@ struct ReconcileConfirmCard: View {
     }
 
     private func menuRow(title: String, value: String) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             Text(title)
                 .font(.subheadline)
                 .foregroundStyle(Ink.secondary)

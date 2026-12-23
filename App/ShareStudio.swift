@@ -73,7 +73,7 @@ struct BusinessShareCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text("今日经营")
                     .font(.system(size: 28, weight: .heavy, design: .rounded))
                     .foregroundStyle(chalk)
@@ -89,7 +89,7 @@ struct BusinessShareCard: View {
             Text("今日已收")
                 .font(.system(size: 18))
                 .foregroundStyle(quiet)
-                .padding(.top, 30)
+                .padding(.top, 32)
 
             Text(Privacy.money(stats.income))
                 .font(.system(size: 60, weight: .bold, design: .rounded))
@@ -109,15 +109,15 @@ struct BusinessShareCard: View {
                 Text("今日结余").foregroundStyle(quiet)
                 Spacer()
                 Text(Privacy.money(stats.income - stats.expense)).monospacedDigit().foregroundStyle(chalk)
-            }.font(.system(size: 25, weight: .bold, design: .rounded)).padding(.top, 22)
+            }.font(.system(size: 25, weight: .bold, design: .rounded)).padding(.top, 24)
 
             Rectangle()
                 .fill(Color.white.opacity(0.14))
                 .frame(height: 1)
-                .padding(.top, 30)
+                .padding(.top, 32)
 
             footer
-                .padding(.top, 22)
+                .padding(.top, 24)
         }
         .padding(.horizontal, 44)
         .padding(.vertical, 42)
@@ -146,7 +146,7 @@ struct BusinessShareCard: View {
                 .minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(18)
+        .padding(20)
         .background(panel, in: RoundedRectangle(cornerRadius: Radius.base, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: Radius.base, style: .continuous)
@@ -190,7 +190,7 @@ struct TodoShareCardStyle: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text("今日待办")
                     .font(.system(size: 30, weight: .bold))
                     .foregroundStyle(ink)
@@ -212,7 +212,7 @@ struct TodoShareCardStyle: View {
             Rectangle()
                 .fill(line)
                 .frame(height: 1)
-                .padding(.top, 22)
+                .padding(.top, 24)
 
             VStack(spacing: 0) {
                 if items.isEmpty {
@@ -220,11 +220,11 @@ struct TodoShareCardStyle: View {
                         .font(.system(size: 20))
                         .foregroundStyle(quiet)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 26)
+                        .padding(.vertical, 28)
                 }
 
                 ForEach(items) { item in
-                    HStack(alignment: .top, spacing: 14) {
+                    HStack(alignment: .top, spacing: 16) {
                         Image(systemName: item.isDone ? "checkmark.circle.fill" : "circle")
                             .font(.system(size: 22))
                             .foregroundStyle(item.isDone ? Brand.light : quiet)
@@ -247,7 +247,7 @@ struct TodoShareCardStyle: View {
 
                         Spacer(minLength: 0)
                     }
-                    .padding(.vertical, 15)
+                    .padding(.vertical, 16)
                     .overlay(alignment: .bottom) {
                         Rectangle().fill(line).frame(height: 1)
                     }
@@ -258,7 +258,7 @@ struct TodoShareCardStyle: View {
                         .font(.system(size: 16))
                         .foregroundStyle(quiet)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.top, 14)
+                        .padding(.top, 16)
                 }
             }
             .padding(.top, 2)
@@ -363,7 +363,7 @@ struct DeliveryShareCard: View {
                             .font(.system(size: 20))
                             .foregroundStyle(quiet)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.vertical, 26)
+                            .padding(.vertical, 28)
                     }
 
                     ForEach(items) { item in
@@ -398,7 +398,7 @@ struct DeliveryShareCard: View {
                                     .background(item.tone.fill, in: Capsule())
                             }
                         }
-                        .padding(.vertical, 15)
+                        .padding(.vertical, 16)
                         .overlay(alignment: .bottom) {
                             Rectangle().fill(line).frame(height: 1)
                         }
@@ -409,7 +409,7 @@ struct DeliveryShareCard: View {
                             .font(.system(size: 16))
                             .foregroundStyle(quiet)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.top, 14)
+                            .padding(.top, 16)
                     }
                 }
                 .padding(.top, 2)
@@ -479,7 +479,7 @@ struct ShareStudioTool: View {
                     stylePicker
                     if style == .delivery {
                         Toggle("显示客户称呼", isOn: $revealNames)
-                            .font(.subheadline).padding(14)
+                            .font(.subheadline).padding(16)
                             .background(Paper.card, in: RoundedRectangle(cornerRadius: Radius.base))
                     }
                     HStack {
@@ -514,7 +514,7 @@ struct ShareStudioTool: View {
     // MARK: 样式选择
 
     private var stylePicker: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Picker("样式", selection: $style) {
                 ForEach(ShareStyle.allCases) { item in
                     Text(item.title).tag(item)
@@ -537,7 +537,7 @@ struct ShareStudioTool: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(14)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassCard(.light, radius: Radius.card)
     }
@@ -560,7 +560,7 @@ struct ShareStudioTool: View {
                     .transition(.identity)
                     .accessibilityLabel("\(style.title)分享卡片预览")
             } else {
-                VStack(spacing: 10) {
+                VStack(spacing: 12) {
                     if rendering || !current { ProgressView() }
                     Text(rendering || !current ? "正在生成预览…" : "预览生成失败，请点刷新预览")
                         .font(.footnote)
@@ -578,7 +578,7 @@ struct ShareStudioTool: View {
     // MARK: 按钮
 
     private func actionButtons(canShare: Bool) -> some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             Button {
                 share()
             } label: {
