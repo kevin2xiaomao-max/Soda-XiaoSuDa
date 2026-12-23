@@ -172,11 +172,11 @@ struct VoiceCaptionBar: View {
         .padding(.vertical, 11)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
+            RoundedRectangle(cornerRadius: Radius.base, style: .continuous)
                 .fill(scrim)
         }
         .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
+            RoundedRectangle(cornerRadius: Radius.base, style: .continuous)
                 .strokeBorder(Color.primary.opacity(scheme == .dark ? 0.16 : 0.08), lineWidth: 0.75)
         }
         // 转写是在玻璃/辉光上面的一层实底：字始终落在 ≥4.5:1 的底上

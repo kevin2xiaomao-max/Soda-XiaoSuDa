@@ -179,7 +179,7 @@ struct PaperSharePreview: View {
                     VStack(alignment: .leading, spacing: 16) {
                         Text(hint).font(.subheadline).foregroundStyle(.secondary)
                         Image(uiImage: image).resizable().scaledToFit()
-                            .clipShape(RoundedRectangle(cornerRadius: 20))
+                            .clipShape(RoundedRectangle(cornerRadius: Radius.base))
                             .accessibilityLabel("分享图片预览")
                     }.padding(18)
                 }

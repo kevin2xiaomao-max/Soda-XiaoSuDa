@@ -867,7 +867,7 @@ struct CreateMenuSheet: View {
             .foregroundStyle(featured ? Paper.onInk : Color.primary)
             .padding(.horizontal, 14).padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: featured ? 96 : 76, alignment: .leading)
-            .background(featured ? Paper.ink(for: scheme) : Paper.card, in: RoundedRectangle(cornerRadius: 22))
+            .background(featured ? Paper.ink(for: scheme) : Paper.card, in: RoundedRectangle(cornerRadius: Radius.card))
             .contentShape(Rectangle())
         }.buttonStyle(.pressScale)
     }
@@ -924,7 +924,7 @@ private struct PaperTabDock: View {
                         .padding(.vertical, 2)
                         .background {
                             if selected == tab {
-                                RoundedRectangle(cornerRadius: 19)
+                                RoundedRectangle(cornerRadius: Radius.base)
                                     .fill(accent.opacity(scheme == .dark ? 0.16 : 0.10))
                             }
                         }
@@ -937,7 +937,7 @@ private struct PaperTabDock: View {
             }
             .animation(dockReduced || !dockQuality.animates ? nil : .easeOut(duration: 0.16), value: selected)
             .padding(4)
-            .paperFloat(RoundedRectangle(cornerRadius: 24), solid: palette.surface)
+            .paperFloat(RoundedRectangle(cornerRadius: Radius.card), solid: palette.surface)
 
             Button(action: onCreate) {
                 Image(systemName: "plus")

@@ -302,12 +302,7 @@ private struct ThemeSurfaceModifier<S: InsettableShape>: ViewModifier {
         .overlay {
             if let tint { shape.fill(tint) }
         }
-        .overlay {
-            if role != .listRow {
-                shape.strokeBorder(palette.separator.opacity(scheme == .dark ? 0.55 : 0.40), lineWidth: 1)
-                    .allowsHitTesting(false)
-            }
-        }
+        // 十条规范·克制边框：背景色差/描边/阴影三选一，此处只用背景色差，不再叠描边
     }
 
     /// 液态玻璃的样式：默认就是原来的 `Glass.regular`；
@@ -584,4 +579,27 @@ struct WindowAppearanceSync: UIViewRepresentable {
             // Presentations explicitly inherit the app appearance at their SwiftUI boundary.
         }
     }
+}
+
+// MARK: - Soda 全局设计系统（十条规范，2026-12-23，方向 B）
+
+/// 间距体系（pt）：亲密性 + 留白纪律。相关内容紧凑，模块拉开。
+enum SodaSpacing {
+    static let iconText: CGFloat = 4
+    static let titleSubtitle: CGFloat = 8
+    static let group: CGFloat = 8
+    static let actions: CGFloat = 12
+    static let cardPadding: CGFloat = 16
+    static let pageMargin: CGFloat = 20
+    static let keyCardPadding: CGFloat = 24
+    static let section: CGFloat = 28
+}
+
+/// 同心圆角：内圆角 = 外圆角 − 内边距，最低 0。
+enum SodaRadius {
+    static func inner(outer: CGFloat, padding: CGFloat) -> CGFloat { max(0, outer - padding) }
+    static let cardOuter: CGFloat = 24
+    static let cardInner: CGFloat = 16
+    static let sheetOuter: CGFloat = 28
+    static let sheetInner: CGFloat = 20
 }

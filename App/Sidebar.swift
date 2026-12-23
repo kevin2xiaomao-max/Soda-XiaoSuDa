@@ -431,8 +431,8 @@ struct SidebarView: View {
                     .foregroundStyle(onAccent)
                     .padding(.vertical, 12)
                     .frame(maxWidth: .infinity, minHeight: 52)
-                    .background(accent, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .contentShape(RoundedRectangle(cornerRadius: 18))
+                    .background(accent, in: RoundedRectangle(cornerRadius: Radius.base, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: Radius.base))
             }
             .buttonStyle(.pressScale)
 

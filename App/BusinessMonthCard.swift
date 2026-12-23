@@ -234,7 +234,7 @@ struct ReportIncomeBars: View {
             }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Paper.card, in: RoundedRectangle(cornerRadius: 22))
+        .background(Paper.card, in: RoundedRectangle(cornerRadius: Radius.card))
         .onChange(of: range) { _, _ in picked = nil }
         .onChange(of: Privacy.isHidden) { _, hidden in if hidden { picked = nil } }
     }

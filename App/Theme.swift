@@ -284,12 +284,12 @@ struct CountBadge: View {
     }
 }
 
-/// 全 App 统一的圆角：卡片、选中行底、搜索框、新建菜单一律 12，不许再另写数值
+/// 全 App 统一圆角（十条规范·同心圆角）：外24/内边距8→内16；弹层28→内20。不许另写数值
 enum Radius {
     /// 控件圆角（按钮、输入框）
     static let base: CGFloat = 16
     /// 分组卡 / 大卡：系统分组卡圆角
-    static let card: CGFloat = 26
+    static let card: CGFloat = 24
     /// 弹层（确认卡、放大的小卡）
     static let sheet: CGFloat = 28
     /// 圆形小控件的直径（加号、设置这类圆钮）

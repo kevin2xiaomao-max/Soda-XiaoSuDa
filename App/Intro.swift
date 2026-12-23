@@ -30,7 +30,7 @@ struct IntroView: View {
                     item("checklist", "待办与备忘互通", "长按复制到另一页。在客户详情可直接安排配送。")
                 }
                 .padding(.horizontal, 18)
-                .background(Paper.card, in: RoundedRectangle(cornerRadius: 24))
+                .background(Paper.card, in: RoundedRectangle(cornerRadius: Radius.card))
                 Button("查看功能介绍") { showingGuide = true }
                     .font(PaperType.action).foregroundStyle(.primary)
                     .frame(minHeight: 44)

@@ -232,7 +232,7 @@ struct AIProcessingRow: View {
             .font(.body.weight(.medium))
         }
         .padding(.horizontal, 14).padding(.bottom, 14)
-        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 20))
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: Radius.base))
     }
 }
 

@@ -464,7 +464,7 @@ struct AIView: View {
                     showPhotoPicker = true
                 }
             }
-            .background(Paper.card, in: RoundedRectangle(cornerRadius: 22))
+            .background(Paper.card, in: RoundedRectangle(cornerRadius: Radius.card))
             Label("记账前会先显示确认卡。核对金额和日期后，再保存到账本。", systemImage: "checkmark.shield")
                 .font(.footnote).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

@@ -79,7 +79,7 @@ struct AISettingsSection: View {
                 }
                 .foregroundStyle(Paper.onInk).padding(18)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Paper.ink(for: scheme), in: RoundedRectangle(cornerRadius: 24))
+                .background(Paper.ink(for: scheme), in: RoundedRectangle(cornerRadius: Radius.card))
                 .listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden)
             }
             Section {

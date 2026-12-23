@@ -26,7 +26,7 @@ struct GuideView: View {
                     }
                     .foregroundStyle(Paper.onInk).padding(20)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Paper.ink(for: scheme), in: RoundedRectangle(cornerRadius: 25))
+                    .background(Paper.ink(for: scheme), in: RoundedRectangle(cornerRadius: Radius.card))
                     topic("记账与查账", "square.and.pencil", "加号 → 记一笔", "选择收入或支出，核对金额和日期后保存。到「今天」查看当天明细，点一笔记录就能修改。")
                     topic("待办与日历", "calendar", "加号 → 添加待办", "在「待办」顶部切换待办和备忘，搜索词会保留。长按可复制到另一页，保存后才会创建新记录。写下要做的事并选好日期。在「待办」勾选完成，也可以在「日历」里点日期查看当天安排。")
                     topic("经营分析", "chart.bar", "底栏 → 经营", "选择今日、本周、本月或自定义日期，查看收支、结余和毛利。点趋势柱查看分段收入。经营报告可分享汇总；本周复核固定检查本周待收和对账状态。结余是收入减支出，和毛利的计算口径不同。")
@@ -53,6 +53,6 @@ struct GuideView: View {
             Label(title, systemImage: icon).font(PaperType.headline).frame(minHeight: 58)
         }
         .tint(.primary).padding(.horizontal, 16)
-        .background(Paper.card, in: RoundedRectangle(cornerRadius: 20))
+        .background(Paper.card, in: RoundedRectangle(cornerRadius: Radius.base))
     }
 }

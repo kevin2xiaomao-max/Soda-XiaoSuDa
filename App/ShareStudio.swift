@@ -147,9 +147,9 @@ struct BusinessShareCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
-        .background(panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(panel, in: RoundedRectangle(cornerRadius: Radius.base, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
+            RoundedRectangle(cornerRadius: Radius.base, style: .continuous)
                 .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.75)
         }
     }
@@ -480,7 +480,7 @@ struct ShareStudioTool: View {
                     if style == .delivery {
                         Toggle("显示客户称呼", isOn: $revealNames)
                             .font(.subheadline).padding(14)
-                            .background(Paper.card, in: RoundedRectangle(cornerRadius: 18))
+                            .background(Paper.card, in: RoundedRectangle(cornerRadius: Radius.base))
                     }
                     HStack {
                         Text("分享预览").font(PaperType.headline)
