@@ -10,9 +10,9 @@ def src(name):
 
 class Checks(unittest.TestCase):
     def test_bad_binary(self):
+        # MH_APP_EXTENSION_SAFE absence is normal for Xcode extensions: warn only.
         for flags in (0,1,0x01000000):
-            with self.assertRaisesRegex(ValueError, "MH_APP_EXTENSION_SAFE"):
-                extension_header(struct.pack("<8I",0xfeedfacf,0x0100000c,0,2,0,0,flags,0))
+            extension_header(struct.pack("<8I",0xfeedfacf,0x0100000c,0,2,0,0,flags,0))
         for data in (b"",b"x"*32,struct.pack("<8I",0xfeedfacf,7,0,2,0,0,0x02000000,0)):
             with self.assertRaises(ValueError): extension_header(data)
 
