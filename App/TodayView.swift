@@ -1319,33 +1319,6 @@ enum HomeSection: String, CaseIterable {
     }
 }
 struct HomeLayoutSettings: View {
-    @ViewBuilder private func priorityLine(_ snap: TodaySnapshot, hidden: Set<HomeSection>) -> some View {
-        if !hidden.contains(.deliveries), snap.dayDeliveries.contains(where: { $0.lateMinutes != nil }) {
-            priorityButton("有配送已超过约定时间", icon: "bicycle", warning: true) { showingDeliveries = true }
-        } else if !hidden.contains(.tasks), snap.agendaOverdueCount > 0 {
-            priorityButton("\(snap.agendaOverdueCount) 项待办已逾期", icon: "clock", warning: true) { openZoom(.agenda) }
-        } else if !hidden.contains(.money), snap.overdueCount > 0 {
-            priorityButton("\(snap.overdueCount) 笔款项已逾期", icon: "wallet.bifold", warning: true) { openNudge() }
-        } else if !hidden.contains(.deliveries), !snap.dayDeliveries.isEmpty {
-            priorityButton("今天还有 \(snap.dayDeliveries.count) 单待送", icon: "bicycle") { showingDeliveries = true }
-        } else if !hidden.contains(.tasks), !snap.agenda.isEmpty {
-            priorityButton("今天还有 \(snap.agenda.count) 项待办", icon: "checklist") { openZoom(.agenda) }
-        }
-    }
-
-    private func priorityButton(_ title: String, icon: String, warning: Bool = false,
-                                action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: icon).foregroundStyle(warning ? Color.orange : Color.secondary)
-                Text(title).font(.subheadline.weight(.medium)).multilineTextAlignment(.leading)
-                Spacer(minLength: 4)
-                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 4).frame(minHeight: 44).contentShape(Rectangle())
-        }.buttonStyle(.pressScale)
-    }
-
     @AppStorage("soda.home.order") private var layout = ""
     @AppStorage("soda.home.hidden") private var hidden = ""
     var body: some View {
