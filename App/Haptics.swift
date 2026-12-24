@@ -26,16 +26,31 @@ enum Haptics {
     /// 撤掉：删除、撤销
     static func soft() { impact(.soft) }
 
-    private static func impact(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {
-        // 生成器要预热一下，第一下才不会等一帧
-        let generator = UIImpactFeedbackGenerator(style: style)
-        generator.prepare()
-        generator.impactOccurred()
+    static func impact(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {
+        emit(.impact(style))
     }
-
-    private static func notify(_ type: UINotificationFeedbackGenerator.FeedbackType) {
-        let generator = UINotificationFeedbackGenerator()
-        generator.prepare()
-        generator.notificationOccurred(type)
+    static func notify(_ type: UINotificationFeedbackGenerator.FeedbackType) {
+        emit(.notice(type))
+    }
+    static func snap() { emit(.selection) }
+    private enum Pulse {
+        case selection
+        case impact(UIImpactFeedbackGenerator.FeedbackStyle)
+        case notice(UINotificationFeedbackGenerator.FeedbackType)
+    }
+    private static func emit(_ pulse: Pulse) {
+        let work = {
+            guard Feedback.hapticOn else { return }
+            switch pulse {
+            case .selection:
+                UISelectionFeedbackGenerator().selectionChanged()
+            case .notice(let type):
+                UINotificationFeedbackGenerator().notificationOccurred(type)
+            case .impact(let style):
+                UIImpactFeedbackGenerator(style: style).impactOccurred()
+            }
+        }
+        if Thread.isMainThread { work() }
+        else { DispatchQueue.main.async(execute: work) }
     }
 }

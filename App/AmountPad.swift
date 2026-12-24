@@ -172,6 +172,7 @@ struct AmountKeypad: View {
 
     /// 键帽：按住时浅底 + 缩一点，用的是同一档 response 0.4 / damping 0.82
     private struct KeyStyle: ButtonStyle {
+        @Environment(\.limber) private var limber
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         func makeBody(configuration: Configuration) -> some View {
@@ -180,8 +181,8 @@ struct AmountKeypad: View {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(Color.primary.opacity(configuration.isPressed ? 0.09 : 0))
                 )
-                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.94 : 1)
-                .animation(Motion.snappy(reduceMotion), value: configuration.isPressed)
+                .scaleEffect(configuration.isPressed && !reduceMotion && limber != .simple ? 0.97 : 1)
+                .animation(reduceMotion ? nil : limber.press(configuration.isPressed), value: configuration.isPressed)
         }
     }
 }

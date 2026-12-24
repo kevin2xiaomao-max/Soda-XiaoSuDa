@@ -38,6 +38,8 @@ extension EntryDraft {
 }
 
 struct AddEntryView: View {
+    @Environment(\.limber) private var limber
+    @State private var entryPhase: SodaOperationPhase = .idle
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -193,7 +195,7 @@ struct AddEntryView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(editingEntry == nil ? "记上" : "存下") { save() }
-                        .disabled(amount == nil)
+                        .disabled(amount == nil || !entryPhase.canStart)
                 }
             }
             .onChange(of: isExpense) { _, newValue in
@@ -211,6 +213,8 @@ struct AddEntryView: View {
     /// 每按一位：数字弹簧弹一下、金额滚一下；删一位反向收缩。
     /// 只管把字改对，动画只是跟着变——连按不会排队
     private func pressKey(_ key: AmountKey) {
+        guard entryPhase.canStart else { return }
+        let old = amountText
         switch key {
         case .digit(let digit):
             append("\(digit)")
@@ -222,6 +226,7 @@ struct AddEntryView: View {
             amountText.removeLast()
         }
 
+        guard old != amountText else { return }
         Haptics.tap()
         pulse(up: key != .delete)
     }
@@ -238,20 +243,20 @@ struct AddEntryView: View {
 
     private func pulse(up: Bool) {
         pulseTask?.cancel()
-        guard !reduceMotion else { return }
-
-        withAnimation(Motion.snappy) {
-            amountPulse = up ? 1.06 : 0.94
-        }
+        guard !reduceMotion, limber != .simple else { amountPulse = 1; return }
+        let delta: CGFloat = limber == .lively ? 0.05 : 0.025
+        withAnimation(limber.press(true)) { amountPulse = up ? 1 + delta : 1 - delta }
 
         pulseTask = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(90))
-            withAnimation(Motion.snappy) { amountPulse = 1 }
+            guard !Task.isCancelled else { return }
+            withAnimation(limber.press(false)) { amountPulse = 1 }
         }
     }
 
     private func save() {
-        guard let amount else { return }
+        guard let amount, entryPhase.canStart else { return }
+        entryPhase = .working
         let cleanNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
         let settled = isExpense ? true : !isUnpaid
         let due = (!isExpense && isUnpaid) ? dueDate : nil
@@ -288,7 +293,11 @@ struct AddEntryView: View {
             }
 
             // 写不进去就停在原地：金额、备注、客户都还在，改完再按一次
-        }), let saved else { return }
+        }), let saved else {
+            entryPhase = .failed
+            return
+        }
+        entryPhase = .succeeded
         Feedback.play(.saved)
 
         // 新记的一笔：等弹层收完再播灵动岛提示条（已记账 + 客户名）和那段小卡回执。

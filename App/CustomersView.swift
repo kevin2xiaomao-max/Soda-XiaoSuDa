@@ -4,6 +4,7 @@ import SwiftData
 // MARK: - 客户簿
 
 struct CustomersView: View {
+    @State private var returnCustomer: PersistentIdentifier?
     /// 从侧边栏整屏打开时走页眉制（App 自己的大标题 + 加客户 + 关闭）
     var asPage: Bool = false
 
@@ -73,6 +74,7 @@ struct CustomersView: View {
     }
 
     var body: some View {
+        ScrollViewReader { reader in
         List {
             // 搜索入口统一：列表头一格，筛本页这一份数据
             ModuleSearchField(prompt: "搜店名、地址、结算约定、电话", query: $query, label: "搜索客户")
@@ -169,6 +171,14 @@ struct CustomersView: View {
             .listStyle(.insetGrouped)
             .listSectionSpacing(Radius.gap)
             .paperBackground()
+            .onAppear {
+                guard let key = returnCustomer else { return }
+                returnCustomer = nil
+                if found.contains(where: { $0.persistentModelID == key }) {
+                    reader.scrollTo(key)
+                }
+            }
+        }
             .navigationTitle(asPage ? "" : "客户")
             // 四个 Tab 页自己画标题、收了系统导航栏；这一页是推入的，得把导航栏要回来
             .toolbar(asPage ? .hidden : .visible, for: .navigationBar)
@@ -219,9 +229,11 @@ struct CustomersView: View {
         ForEach(Array(items.enumerated()), id: \.element.id) { index, customer in
             NavigationLink {
                 CustomerDetailView(customer: customer)
+                    .onAppear { returnCustomer = customer.persistentModelID }
             } label: {
                 customerRow(customer)
             }
+            .id(customer.persistentModelID)
             .cardRow(top: index == 0, bottom: index == items.count - 1)
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                 Button("删除户头", systemImage: "trash", role: .destructive) {
@@ -355,6 +367,7 @@ struct CustomerDetailView: View {
                 Section {
                     ForEach(Array(sortedEntries.enumerated()), id: \.element.id) { index, entry in
                         entryRow(entry)
+                            .id(entry.persistentModelID)
                             .cardRow(top: index == 0, bottom: index == sortedEntries.count - 1)
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 Button("删除", systemImage: "trash", role: .destructive) {
@@ -396,6 +409,11 @@ struct CustomerDetailView: View {
         // 从「今天」或客户簿推入：上层收起了导航栏，这里要把返回按钮要回来
         .toolbar(.visible, for: .navigationBar)
         .sheet(isPresented: $arranging) { DeliveryEditorView(sourceCustomer: customer) }
+        .onChange(of: draft?.editingEntry?.persistentModelID) { previous, current in
+            guard current == nil, let previous,
+                  customer.entries.contains(where: { $0.persistentModelID == previous }) else { return }
+            proxy.scrollTo(previous)
+        }
         .sheet(item: $draft) { item in
             AddEntryView(draft: item)
         }
@@ -441,6 +459,7 @@ struct CustomerDetailView: View {
 // MARK: - 新建客户
 
 struct AddCustomerView: View {
+    @State private var submitPhase: SodaOperationPhase = .idle
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
 
@@ -491,7 +510,7 @@ struct AddCustomerView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("记上") { save() }
-                        .disabled(!canSave)
+                        .disabled(!canSave || !submitPhase.canStart)
                 }
             }
             .onAppear { nameFocused = true }
@@ -499,13 +518,17 @@ struct AddCustomerView: View {
     }
 
     private func save() {
+        guard canSave, submitPhase.canStart else { return }
+        submitPhase = .working
         let customer = Customer(
             name: name.trimmingCharacters(in: .whitespacesAndNewlines),
             term: term.trimmingCharacters(in: .whitespacesAndNewlines),
             phone: phone.trimmingCharacters(in: .whitespacesAndNewlines)
         )
-        context.insert(customer)
-        guard SaveHelper.save(context, "这位客户") else { context.delete(customer); return }
+        guard SaveHelper.transaction(context, "这位客户", change: {
+            context.insert(customer)
+        }) else { submitPhase = .failed; return }
+        submitPhase = .succeeded
         Haptics.success()
         dismiss()
     }

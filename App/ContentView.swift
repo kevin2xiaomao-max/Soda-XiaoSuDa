@@ -5,7 +5,8 @@ struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @AppStorage("soda.motion.simple") private var simpleMotion = false
-    private var reduceMotion: Bool { systemReduceMotion || simpleMotion }
+    @Environment(\.limber) private var limber
+    private var reduceMotion: Bool { systemReduceMotion || simpleMotion || !motionQuality.animates }
     @Environment(\.colorScheme) private var scheme
 
     /// 账本降级时那条提示（`LaunchGate` 把 `StoreBootstrap.note` 传进来）
@@ -82,7 +83,8 @@ struct ContentView: View {
     }
     /// 只有从屏幕最左这一小条起手才算「边缘滑出」：
     /// 周条、趋势图这些横滑区域就算贴着左边，手也不是从边缘起手的，不会误触
-    private let edgeBand: CGFloat = 21
+    private let edgeBand = LimberDrag.edge
+    @State private var axisRejected = false
 
     private var rootStack: some View {
         ZStack {
@@ -167,19 +169,19 @@ struct ContentView: View {
                 quickPanel.navigationTransition(.zoom(sourceID: "new-entry", in: quickSource))
             }
         }
-        .sheet(item: $createDraft) { item in
+        .sheet(item: $createDraft, onDismiss: finishQuickAction) { item in
             AddEntryView(draft: item).paperPresentation(inherited: scheme)
         }
-        .sheet(isPresented: $createTodo) {
+        .sheet(isPresented: $createTodo, onDismiss: finishQuickAction) {
             TodoEditorView(defaultDate: .now).paperPresentation(inherited: scheme)
         }
-        .sheet(isPresented: $createDelivery) {
+        .sheet(isPresented: $createDelivery, onDismiss: finishQuickAction) {
             DeliveryEditorView().paperPresentation(inherited: scheme)
         }
-        .sheet(isPresented: $showingDeliveries) {
+        .sheet(isPresented: $showingDeliveries, onDismiss: finishQuickAction) {
             DeliveryListView().paperPresentation(inherited: scheme)
         }
-        .sheet(isPresented: $createAI) {
+        .sheet(isPresented: $createAI, onDismiss: finishQuickAction) {
             AIView(mode: .assistant, seed: nil).paperPresentation(inherited: scheme)
         }
         // 账本降级（磁盘库打不开、退回内存库）就在顶上说明一句。
@@ -236,7 +238,10 @@ struct ContentView: View {
             shell.clearRecentSidebarEntry()
         }
         .onChange(of: sidebarGestureLive) { _, live in
-            if !live { finishSidebarDrag() }
+            if !live {
+                axisRejected = false
+                if sidebarDragging { finishSidebarDrag(cancelled: true) }
+            }
         }
         // 侧边栏开合：滑出一点就建菜单，关到底之后延后拆（开合动画里还得看得见）
         .onChange(of: reveal) { _, _ in updateSidebarMount() }
@@ -325,7 +330,7 @@ struct ContentView: View {
         }
         guard sidebarMounted, sidebarUnmount == nil else { return }
         sidebarUnmount = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(reduceMotion || !motionQuality.animates ? 120 : 320))
+            try? await Task.sleep(for: .milliseconds(reduceMotion ? 40 : 410))
             guard !Task.isCancelled else { return }
             if !sidebarWanted { sidebarMounted = false }
             sidebarUnmount = nil
@@ -344,7 +349,7 @@ struct ContentView: View {
     /// 左边缘右滑开：必须「从边缘起手 + 横向为主 + 向右」三样都对才接管，
     /// 所以列表纵滚、待办左滑删除、周条和趋势图的横滑都不会把侧边栏带出来
     private var openDrag: some Gesture {
-        DragGesture(minimumDistance: 10)
+        DragGesture(minimumDistance: LimberDrag.minimum)
             .updating($sidebarGestureLive) { _, live, _ in live = true }
             .onChanged { value in
                 guard !shell.sidebarOpen, !showIntro, pendingCreate == nil, !shell.hiddenTabBars.contains(shell.tab), sidebarDragKind != .close,
@@ -353,7 +358,9 @@ struct ContentView: View {
                 let dx = value.translation.width
                 let dy = value.translation.height
                 if !sidebarDragging {
-                    guard sidebarWidth > 1, value.startLocation.x <= edgeBand, dx > 14, dx > abs(dy) * 1.8 else { return }
+                    guard !axisRejected, sidebarWidth > 1, value.startLocation.x <= edgeBand else { return }
+                    if LimberDrag.rejected(dx: dx, dy: dy, closing: false) { axisRejected = true; return }
+                    guard dx > LimberDrag.start, dx > abs(dy) * 1.8 else { return }
                     sidebarDragging = true
                     sidebarDragKind = .open
                 }
@@ -364,9 +371,11 @@ struct ContentView: View {
                 directProgress(dx / sidebarWidth)
             }
             .onEnded { value in
+                axisRejected = false
+                guard sidebarDragging else { return }
                 sidebarDragX = value.translation.width
                 sidebarProjection = value.predictedEndTranslation.width
-                finishSidebarDrag()
+                finishSidebarDrag(speed: value.velocity.width)
             }
     }
 
@@ -374,14 +383,16 @@ struct ContentView: View {
     /// 纵滚、右滑都不算，避免和卡片/页面自身的滚动抢手势。
     /// 拖动中直接按位移写 `shell.progress`（1 + dx / sidebarWidth），跟手连续。
     private var closeDrag: some Gesture {
-        DragGesture(minimumDistance: 10)
+        DragGesture(minimumDistance: LimberDrag.minimum)
             .updating($sidebarGestureLive) { _, live, _ in live = true }
             .onChanged { value in
                 guard shell.sidebarOpen, sidebarDragKind != .open else { return }
                 let dx = value.translation.width
                 let dy = value.translation.height
                 if !sidebarDragging {
-                    guard dx < -14, abs(dx) > abs(dy) * 1.8 else { return }
+                    guard !axisRejected, sidebarWidth > 1 else { return }
+                    if LimberDrag.rejected(dx: dx, dy: dy, closing: true) { axisRejected = true; return }
+                    guard dx < -LimberDrag.start, abs(dx) > abs(dy) * 1.8 else { return }
                     sidebarDragging = true
                     sidebarDragKind = .close
                 }
@@ -392,9 +403,11 @@ struct ContentView: View {
                 directProgress(1 + dx / sidebarWidth)
             }
             .onEnded { value in
+                axisRejected = false
+                guard sidebarDragging else { return }
                 sidebarDragX = value.translation.width
                 sidebarProjection = value.predictedEndTranslation.width
-                finishSidebarDrag()
+                finishSidebarDrag(speed: value.velocity.width)
             }
     }
 
@@ -406,50 +419,26 @@ struct ContentView: View {
         withTransaction(tx) { shell.progress = min(max(value, 0), 1) }
     }
 
-    private func finishSidebarDrag() {
+    private func finishSidebarDrag(speed: CGFloat = 0, cancelled: Bool = false) {
         guard sidebarDragging else { return }
+        let closing = sidebarDragKind == .close
+        let open = cancelled ? closing : LimberDrag.opens(
+            closing: closing, dx: sidebarDragX,
+            projection: reduceMotion ? sidebarDragX : sidebarProjection, width: sidebarWidth)
         sidebarDragging = false
-        let kind = sidebarDragKind
         sidebarDragKind = nil
-        let dragged = sidebarDragX
-        defer {
-            sidebarDragX = 0
-            sidebarProjection = 0
-        }
-
-        // 减弱动效：拖动时没有跟手位移，用拖了多远来判过不过半
-        if reduceMotion {
-            let open: Bool
-            if kind == .close {
-                open = dragged > -sidebarWidth / 2
-            } else {
-                open = dragged > sidebarWidth / 2
-            }
-            settleSidebar(open: open)
-            return
-        }
-
-        // Project only part of the remaining travel. A short vertical swipe never flips the drawer.
-        let projected = (sidebarProjection - dragged) / max(1, sidebarWidth)
-        let adjustment = abs(dragged) > 32 ? min(0.30, max(-0.30, projected * 0.42)) : 0
-        let target = shell.progress + adjustment
-        let open: Bool
-        if kind == .close {
-            open = target >= 0.48
-        } else {
-            open = target > 0.5
-        }
-        settleSidebar(open: open)
+        sidebarDragX = 0
+        sidebarProjection = 0
+        if !cancelled && open != closing { Haptics.tap() }
+        settleSidebar(open: open, speed: cancelled ? 0 : speed)
     }
 
-    private func settleSidebar(open: Bool) {
-        if open {
-            shell.sidebarOpen = true
-            withAnimation(Motion.sidebar(reduceMotion)) { shell.progress = 1 }
-        } else {
-            withAnimation(Motion.sidebar(reduceMotion)) { shell.progress = 0 }
-            shell.sidebarOpen = false
-        }
+    private func settleSidebar(open: Bool, speed: CGFloat = 0) {
+        let target: CGFloat = open ? 1 : 0
+        let remaining = (target - shell.progress) * sidebarWidth
+        let animation = reduceMotion ? nil : limber.settle(speed: speed, remaining: remaining)
+        shell.sidebarOpen = open
+        withAnimation(animation) { shell.progress = target }
     }
 
     // MARK: 四个 Tab
@@ -479,7 +468,7 @@ struct ContentView: View {
         .tint(Brand.tint(for: scheme))
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !shell.hiddenTabBars.contains(shell.tab) {
-                PaperTabDock(selected: shell.tab, expanded: showingCreate, quickSource: quickSource, onSelect: { tab in
+                PaperTabDock(selected: shell.tab, expanded: showingCreate, returnFocus: createReturn, quickSource: quickSource, onSelect: { tab in
                     guard !drawerBlocking, !showingCreate, tab != shell.tab else { return }
                     Haptics.tap()
                     mountedTabs.insert(tab)
@@ -567,9 +556,20 @@ struct ContentView: View {
         }
     }
 
+    @State private var createReturn = 0
+    @State private var returnToPlus = false
+    private func finishQuickAction() {
+        guard returnToPlus else { return }
+        returnToPlus = false
+        if !showIntro && !drawerBlocking && !showingCreate { createReturn &+= 1 }
+    }
     private func runPendingCreate() {
-        guard let action = pendingCreate else { return }
+        guard let action = pendingCreate else {
+            if !showIntro && !drawerBlocking { createReturn &+= 1 }
+            return
+        }
         pendingCreate = nil
+        returnToPlus = true
         switch action {
         case .entry: createDraft = EntryDraft(date: .now)
         case .todo: createTodo = true
@@ -585,10 +585,7 @@ struct ContentView: View {
     private func closeSidebar() {
         // 已完全关闭（或根本没开）时不做：关闭动画中重复点露出区不会反复触发
         guard shell.sidebarOpen || reveal > 0.001 else { return }
-        withAnimation(Motion.sidebar(reduceMotion)) {
-            shell.progress = 0
-        }
-        shell.sidebarOpen = false
+        settleSidebar(open: false)
     }
 
     /// 弹整屏页 / 版本介绍之前把侧边栏**直接**收掉（不插值）。
@@ -893,7 +890,7 @@ struct CreateMenuSheet: View {
             .padding(.horizontal, SodaSpacing.cardPadding).padding(.vertical, SodaSpacing.actions)
             .frame(maxWidth: .infinity, minHeight: featured ? 96 : 76, alignment: .leading)
             .background(featured ? Paper.ink(for: scheme) : Paper.card, in: RoundedRectangle(cornerRadius: Radius.card))
-            .contentShape(Rectangle())
+            .contentShape(RoundedRectangle(cornerRadius: Radius.card))
         }.buttonStyle(.pressScale)
     }
 }
@@ -901,8 +898,11 @@ struct CreateMenuSheet: View {
 // MARK: - Paper bottom navigation
 
 private struct PaperTabDock: View {
+    @AccessibilityFocusState private var createFocused: Bool
+    @Environment(\.limber) private var limber
     let selected: AppTab
     let expanded: Bool
+    let returnFocus: Int
     let quickSource: Namespace.ID
     @Namespace private var dockPill
     let onSelect: (AppTab) -> Void
@@ -952,7 +952,7 @@ private struct PaperTabDock: View {
                         .padding(.vertical, 2)
                         .background {
                             if selected == tab {
-                                RoundedRectangle(cornerRadius: SodaRadius.inner(outer: Radius.card, padding: SodaSpacing.iconText))
+                                RoundedRectangle(cornerRadius: SodaRadius.inner(outer: Radius.card, padding: SodaSpacing.iconText), style: .continuous)
                                     .fill(accent.opacity(scheme == .dark ? 0.16 : 0.10))
                                     .matchedGeometryEffect(id: "active-tab", in: dockPill)
                                     .allowsHitTesting(false)
@@ -965,28 +965,34 @@ private struct PaperTabDock: View {
                     .accessibilityAddTraits(selected == tab ? [.isSelected] : [])
                 }
             }
-            .animation(dockReduced || !dockQuality.animates ? nil : .easeOut(duration: 0.16), value: selected)
+            .animation(dockReduced || !dockQuality.animates ? nil : limber.selection, value: selected)
             .padding(SodaSpacing.iconText)
-            .paperFloat(RoundedRectangle(cornerRadius: Radius.card), solid: palette.surface)
+            .paperFloat(RoundedRectangle(cornerRadius: Radius.card, style: .continuous), solid: palette.surface)
 
             Button(action: onCreate) {
                 Image(systemName: "plus")
                     .font(.system(size: 24, weight: .semibold))
                     .foregroundStyle(Brand.foreground(for: scheme))
                     .rotationEffect(.degrees(expanded ? 45 : 0))
-                    .animation(dockReduced || !dockQuality.animates ? nil : .easeInOut(duration: 0.20), value: expanded)
+                    .animation(dockReduced || !dockQuality.animates ? nil : limber.panel, value: expanded)
                     .frame(width: 54, height: 54)
                     .paperFloat(Circle(), solid: accent, tint: accent, button: true)
                     .contentShape(Circle())
             }
             .buttonStyle(.pressScale)
             .matchedTransitionSource(id: "new-entry", in: quickSource)
+            .accessibilityFocused($createFocused)
+            .onChange(of: expanded) { _, up in
+                if up { createFocused = false }
+            }
+            .onChange(of: returnFocus) { _, _ in createFocused = true }
             .accessibilityLabel(expanded ? "收起快捷操作" : "新建")
             .accessibilityHint(expanded ? "返回当前页面" : "打开快捷操作，选择记账、待办、配送或 AI 中心")
         }
         .padding(.horizontal, 16)
-        .padding(.top, 7)
-        .padding(.bottom, 5)
+        .padding(.top, 8)
+        .padding(.bottom, 4)
+        .background(alignment: .top) { FloatingEdgeFade() }
         .background { if dockMaterial == .solid { palette.background.ignoresSafeArea(edges: .bottom) } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("底部导航")

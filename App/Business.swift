@@ -110,6 +110,9 @@ enum Business {
 // MARK: - 周期记账：同一个月只生成一次（启动时补齐漏掉的月份）
 
 enum RecurringRunner {
+    private struct PendingEdit: LocalizedError {
+        var errorDescription: String? { "还有未保存的修改" }
+    }
     /// 一次最多往前补多少个月：到了就停，但会告诉用户（以前是静默截断）
     static let maxMonthsPerRun = 36
 
@@ -147,6 +150,12 @@ enum RecurringRunner {
     static func run(context: ModelContext, rules: [RecurringRule]) -> Outcome {
         var outcome = Outcome()
         guard !rules.isEmpty else { return outcome }
+        // Shared context may still hold an edit from another screen.
+        guard !context.hasChanges else {
+            outcome.failure = PendingEdit()
+            AlertPresenter.present(title: "周期记账已暂停", message: "还有未保存的修改，请完成后再补记。")
+            return outcome
+        }
 
         let calendar = Calendar.current
         let now = Date.now
@@ -168,7 +177,7 @@ enum RecurringRunner {
             }
 
             for rule in rules {
-                if rule.uid?.isEmpty ?? true { rule.uid = UUID().uuidString }
+                if rule.uid?.isEmpty ?? true { rule.uid = UUID().uuidString; dirty = true }
                 let uid = rule.uid ?? ""
 
                 let createdMonth = monthStart(of: rule.createdAt, calendar: calendar)

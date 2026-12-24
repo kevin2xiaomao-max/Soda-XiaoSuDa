@@ -4,6 +4,7 @@ import SwiftData
 // MARK: - 一行待办
 
 struct TodoRowView: View {
+    @Environment(\.limber) private var limber
     let todo: TodoItem
     var onEdit: (() -> Void)? = nil
     let onToggle: () -> Void
@@ -71,13 +72,14 @@ struct TodoRowView: View {
             .buttonStyle(.plain)
             .disabled(onEdit == nil)
         }
-        .animation(Motion.rows(reduceMotion), value: todo.isDone)
+        .animation(reduceMotion ? nil : limber.selection, value: todo.isDone)
     }
 }
 
 // MARK: - 待办页
 
 struct TodoListView: View {
+    @Environment(\.limber) private var limber
     @Environment(\.modelContext) private var context
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -311,6 +313,7 @@ struct TodoListView: View {
     }
 
     private var taskList: some View {
+        ScrollViewReader { reader in
             List {
                 ModuleSearchField(prompt: "搜待办或标签，切换到备忘可继续搜索", query: $memoQuery, label: "搜索待办")
                 let term = memoQuery.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -386,6 +389,12 @@ struct TodoListView: View {
             .listStyle(.insetGrouped)
             .listSectionSpacing(Radius.gap)
             .paperBackground()
+            .onChange(of: editTarget?.persistentModelID) { old, current in
+                guard current == nil, let old,
+                      todos.contains(where: { $0.persistentModelID == old }) else { return }
+                reader.scrollTo(old)
+            }
+        }
     }
 
     // MARK: V3 分组小件（标题 + 件数 / 快速添加 / 今天 / 已完成折叠）
@@ -649,6 +658,7 @@ struct TodoListView: View {
         TodoRowView(todo: todo, onEdit: { editTarget = todo }) {
             toggle(todo)
         }
+        .id(todo.persistentModelID)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button("删除", systemImage: "trash", role: .destructive) {
                 delete(todo)
@@ -674,18 +684,18 @@ struct TodoListView: View {
         let id = todo.persistentModelID
 
         if todo.isDone {
-            guard withAnimation(Motion.snappy(reduceMotion), {
+            guard withAnimation(reduceMotion ? nil : limber.selection, {
                 SaveHelper.setDone(todo, to: false, in: context)
             }) else { return }
             sinkTokens[id] = nil
-            withAnimation(Motion.snappy(reduceMotion)) { sinking.remove(id) }
+            withAnimation(reduceMotion ? nil : limber.selection) { sinking.remove(id) }
             Haptics.tap()
             return
         }
         guard !sinking.contains(id) else { return }
         // 先加入暂留集合，保存成功才开始完成动画。
         sinking.insert(id)
-        guard withAnimation(Motion.snappy(reduceMotion), {
+        guard withAnimation(reduceMotion ? nil : limber.selection, {
             SaveHelper.setDone(todo, to: true, in: context)
         }) else { sinking.remove(id); return }
         Feedback.play(.checked)
@@ -693,16 +703,17 @@ struct TodoListView: View {
         sinkCounter += 1
         let token = sinkCounter
         sinkTokens[id] = token
-        withAnimation(Motion.snappy(reduceMotion)) {
+        withAnimation(reduceMotion ? nil : limber.selection) {
             sinking.insert(id)
         }
 
         // 停 260ms 让勾画完，再把这一行从原分组抽走：列表弹簧把它送到「已完成」，
         // 后面的行上移补位。等待链只认最后一次点击（连点不排队）。
+        let hold = !reduceMotion && limber != .simple
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(260))
+            if hold { try? await Task.sleep(for: .milliseconds(260)) }
             guard sinkTokens[id] == token else { return }
-            withAnimation(Motion.snappy(reduceMotion)) {
+            withAnimation(reduceMotion ? nil : limber.selection) {
                 sinking.remove(id)
                 sinkTokens[id] = nil
             }
@@ -733,12 +744,12 @@ struct TodoListView: View {
     }
 
     private func undoCompletion(_ todo: TodoItem) -> Bool {
-        guard withAnimation(Motion.snappy(reduceMotion), {
+        guard withAnimation(reduceMotion ? nil : limber.selection, {
             SaveHelper.setDone(todo, to: false, in: context)
         }) else { return false }
         let id = todo.persistentModelID
         sinkTokens[id] = nil
-        withAnimation(Motion.snappy(reduceMotion)) { sinking.remove(id) }
+        withAnimation(reduceMotion ? nil : limber.selection) { sinking.remove(id) }
         return true
     }
 

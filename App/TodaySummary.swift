@@ -52,6 +52,7 @@ struct TodayDayCaption: View {
 /// 收款大卡：今日收款、藏金额的折角、当日支出。
 /// 藏/显金额由外面（`Privacy`）持有，这里只把动作转出去，状态还是同一个开关。
 struct TodayHeroCard: View {
+    @Environment(\.limber) private var limber
     let income: Double
     let expense: Double
     let isToday: Bool
@@ -64,6 +65,9 @@ struct TodayHeroCard: View {
     @Binding var selected: Date
     let isMarked: (Date) -> Bool
     let weeklyIncome: (Date) -> Double
+    @State private var showsMonth = false
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.visualQuality) private var quality
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -77,24 +81,52 @@ struct TodayHeroCard: View {
             .foregroundStyle(Color.white.opacity(0.74))
             PrivacyAmountText(value: income, font: PaperType.number, inkOverride: .white)
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 28) { cashBreakdown }.fixedSize(horizontal: true, vertical: false)
+                HStack(alignment: .firstTextBaseline, spacing: SodaSpacing.module) { cashBreakdown }
                 VStack(alignment: .leading, spacing: 8) { cashBreakdown }
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, SodaSpacing.group)
             // Keep useful comparisons; don't repeat the zero directly below the amount.
             if amountHidden || income > 0 {
                 Text(subtitle).font(.caption).foregroundStyle(Color.white.opacity(0.72))
                     .fixedSize(horizontal: false, vertical: true)
             }
             if !amountHidden && monthCaption.hasPrefix("本月比上月") {
-                Text(monthCaption).font(.caption).foregroundStyle(Color.white.opacity(0.72))
+                VStack(alignment: .leading, spacing: 4) {
+                    Button {
+                        Haptics.tap()
+                        withAnimation(reduce || !quality.animates ? nil : limber.panel) {
+                            showsMonth.toggle()
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            Text("本月收款对比").font(.subheadline.weight(.medium))
+                            Image(systemName: "chevron.down").font(.caption.weight(.semibold))
+                                .rotationEffect(.degrees(showsMonth ? 180 : 0))
+                                .accessibilityHidden(true)
+                        }
+                        .foregroundStyle(Color.white.opacity(0.88))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.pressScale)
+                    .accessibilityValue(showsMonth ? "已展开" : "已收起")
+                    if showsMonth {
+                        Text(monthCaption).font(.footnote).foregroundStyle(Color.white.opacity(0.80))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .transition(.opacity)
+                    }
+                }
+                .transition(.identity)
             }
 
-            PaperWeekSelector(selected: $selected, isMarked: isMarked, income: weeklyIncome)
+            PaperWeekSelector(selected: $selected, isMarked: isMarked, income: weeklyIncome, hidden: amountHidden)
         }
         .padding(.horizontal, SodaSpacing.pageMargin).padding(.vertical, SodaSpacing.keyCardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .heroCard()
+        .onChange(of: amountHidden) { _, hidden in
+            if hidden { showsMonth = false }
+        }
         .accessibilityAction(named: amountHidden ? "显示收款金额" : "隐藏收款金额") {
             Haptics.tap()
             onSetHidden(!amountHidden)
@@ -104,12 +136,14 @@ struct TodayHeroCard: View {
     @ViewBuilder private var cashBreakdown: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("支出").font(.caption).foregroundStyle(Color.white.opacity(0.72))
-            PrivacyAmountText(value: expense, font: .subheadline, weight: .medium, inkOverride: .white)
+            PrivacyAmountText(value: expense, font: .headline, weight: .medium, inkOverride: .white)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         VStack(alignment: .leading, spacing: 4) {
             Text("结余").font(.caption).foregroundStyle(Color.white.opacity(0.72))
-            PrivacyAmountText(value: income - expense, font: .subheadline, weight: .semibold, inkOverride: .white)
+            PrivacyAmountText(value: income - expense, font: .headline, weight: .semibold, inkOverride: .white)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -208,15 +242,42 @@ struct TodayHeroActions: View {
 
 // MARK: Paper weekly chart — a single accessible date selector
 private struct PaperWeekSelector: View {
+    @Environment(\.limber) private var limber
     @Binding var selected: Date
     let isMarked: (Date) -> Bool
     let income: (Date) -> Double
     @Environment(\.dynamicTypeSize) private var typeSize
+    let hidden: Bool
+    @Namespace private var weekPill
+    @GestureState private var scrub = LimberScrub()
+    @State private var stripSize = CGSize.zero
+    @Environment(\.layoutDirection) private var layoutDirection
+    private func dayDrag(_ week: [Date]) -> some Gesture {
+        DragGesture(minimumDistance: LimberDrag.start)
+            .updating($scrub) { value, state, _ in
+                let x = layoutDirection == .rightToLeft ? stripSize.width - value.location.x : value.location.x
+                state.track(dx: value.translation.width, dy: value.translation.height, x: x,
+                            width: stripSize.width, count: week.count)
+            }
+            .onEnded { value in
+                guard !scrub.rejected, let i = scrub.index, week.indices.contains(i),
+                      CGRect(origin: .zero, size: stripSize).contains(value.location) else { return }
+                let day = calendar.startOfDay(for: week[i])
+                if !calendar.isDate(day, inSameDayAs: selected) { selected = day }
+            }
+    }
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.visualQuality) private var quality
     private let calendar = Calendar.current
+    private func select(_ day: Date) {
+        guard !calendar.isDate(day, inSameDayAs: selected) else { return }
+        Haptics.tap()
+        selected = calendar.startOfDay(for: day)
+    }
     private var accent: Color { Color(rgb: ThemeAccent.shared.hexes.dark) }
     private var days: [Date] { WeekMath.days(inWeekOf: selected, calendar: calendar) }
     private func shift(_ delta: Int) {
-        if let date = calendar.date(byAdding: .day, value: delta, to: selected) { selected = calendar.startOfDay(for: date) }
+        if let date = calendar.date(byAdding: .day, value: delta, to: selected) { select(date) }
     }
     var body: some View {
         VStack(spacing: 4) {
@@ -231,22 +292,26 @@ private struct PaperWeekSelector: View {
                     Image(systemName: "chevron.right").frame(width: 44, height: 44).contentShape(Rectangle())
                 }.accessibilityLabel("下一周")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressScale)
             .foregroundStyle(Color.white.opacity(0.78))
-            let peak = max(days.map(income).filter { $0.isFinite }.max() ?? 0, 1)
-            HStack(alignment: .bottom, spacing: 4) {
-                ForEach(days, id: \.self) { day in
-                    let isSelected = calendar.isDate(day, inSameDayAs: selected)
-                    let amount = income(day)
-                    let hidden = Privacy.isHidden
+            let week = days
+            let values = week.map { hidden ? 0.0 : income($0) }
+            let peak = max(values.filter { $0.isFinite }.max() ?? 0, 1)
+            HStack(alignment: .bottom, spacing: 0) {
+                ForEach(week.indices, id: \.self) { index in
+                    let day = week[index]
+                    let committed = calendar.isDate(day, inSameDayAs: selected)
+                    let isSelected = scrub.index.map { $0 == index } ?? committed
+                    let amount = values[index]
                     let height: CGFloat = hidden ? 12 : (amount.isFinite && amount > 0 ? max(5, 34 * CGFloat(min(amount / peak, 1))) : 4)
                     Button {
-                        selected = calendar.startOfDay(for: day)
+                        guard scrub.index == nil else { return }
+                        select(day)
                     } label: {
                         VStack(spacing: 5) {
-                            RoundedRectangle(cornerRadius: 7).fill(isSelected ? accent : Color.white.opacity(0.18))
+                            Capsule().fill(isSelected ? accent : Color.white.opacity(0.26))
                                 .frame(height: height)
-                                .frame(maxWidth: 32)
+                                .frame(maxWidth: 18)
                                 .frame(height: 34, alignment: .bottom)
                             if !typeSize.isAccessibilitySize {
                                 Text(WeekMath.weekdayLetter(day)).font(.caption2)
@@ -258,18 +323,37 @@ private struct PaperWeekSelector: View {
                         }
                         .foregroundStyle(isSelected ? Color.white : Color.white.opacity(0.72))
                         .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background {
+                            if isSelected {
+                                Capsule().fill(accent.opacity(0.18))
+                                    .padding(.horizontal, 2)
+                                    .matchedGeometryEffect(id: "day", in: weekPill)
+                                    .allowsHitTesting(false)
+                            }
+                        }
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressScale)
                     .accessibilityLabel("\(day.shortDay)，周\(WeekMath.weekdayLetter(day))，\(hidden ? "金额已隐藏" : Privacy.money(amount))")
-                    .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+                    .accessibilityAddTraits(committed ? [.isSelected] : [])
                 }
             }
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { stripSize = $0 }
+            .simultaneousGesture(dayDrag(week))
+            .onChange(of: scrub.index) { previous, next in
+                guard let next, week.indices.contains(next),
+                      previous != nil || !calendar.isDate(week[next], inSameDayAs: selected) else { return }
+                Haptics.snap()
+            }
+            .animation(reduced || !quality.animates ? nil : limber.selection, value: scrub.index)
+            .animation(reduced || !quality.animates ? nil : limber.selection, value: selected)
             if !calendar.isDateInToday(selected) {
-                Button("回到今天") { selected = calendar.startOfDay(for: .now) }
-                    .font(.caption.weight(.semibold)).foregroundStyle(accent)
-                    .frame(minHeight: 44)
-                    .buttonStyle(.plain)
+                Button { select(.now) } label: {
+                    Text("回到今天").font(.caption.weight(.semibold)).foregroundStyle(accent)
+                        .frame(minWidth: 88, minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.pressScale)
             }
         }
     }

@@ -7,6 +7,7 @@ import SwiftData
 /// 状态胶囊单独占一行、紧贴在名字下面：扫读时先看到「待送还是已送达」，再看货品和地址。
 /// 已送达整行降为次要灰，金额也灰掉（绿只留在对勾和胶囊上）。
 struct DeliveryRow: View {
+    @Environment(\.limber) private var limber
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.openURL) private var openURL
 
@@ -29,7 +30,7 @@ struct DeliveryRow: View {
         .contentShape(Rectangle())
         .onTapGesture { onEdit?() }
         // 送达那一刻：对勾、金额变灰、胶囊换绿，一起走同一个弹簧
-        .animation(Motion.pill(reduceMotion), value: delivery.isDone)
+        .animation(reduceMotion ? nil : limber.selection, value: delivery.isDone)
         // VoiceOver：整行当一个元素一次读完（名字、状态、货品、金额），
         // 地址/电话/编辑改成自定义动作，不会在列表里多出三四个零碎元素
         .accessibilityElement(children: .ignore)
@@ -273,6 +274,7 @@ struct DeliveryListView: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { reader in
             List {
                 DeliveryActivityControl(rows: pending)
                 // 搜索入口统一：列表头一格，筛本页这一份数据
@@ -412,6 +414,11 @@ struct DeliveryListView: View {
             }
             // 只在侧边栏停靠后收导航栏/底栏，拖拽过程中不改安全区
             .toolbar(asPage || shell?.sidebarOpen == true ? .hidden : .visible, for: .navigationBar)
+            .onChange(of: editing?.persistentModelID) { old, current in
+                guard current == nil, let old, found.contains(where: { $0.persistentModelID == old }) else { return }
+                reader.scrollTo(old)
+            }
+            }
             .sheet(isPresented: $adding) {
                 DeliveryEditorView()
             }
@@ -438,6 +445,7 @@ struct DeliveryListView: View {
         DeliveryRow(delivery: delivery) {
             editing = delivery
         }
+        .id(delivery.persistentModelID)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button("删除", systemImage: "trash", role: .destructive) {
                 delete(delivery)
@@ -466,12 +474,10 @@ struct DeliveryListView: View {
     }
 
     private func markDelivered(_ delivery: Delivery) {
-        let previous = delivery.deliveredAt
-        delivery.deliveredAt = .now
-        guard SaveHelper.save(context, "标为已送达") else {
-            delivery.deliveredAt = previous
-            return
-        }
+        guard !delivery.isDone else { return }
+        guard SaveHelper.transaction(context, "标为已送达", change: {
+            delivery.deliveredAt = .now
+        }) else { return }
         Haptics.success()
     }
 
@@ -494,6 +500,7 @@ struct DeliveryListView: View {
 // MARK: - 新建 / 编辑一单
 
 struct DeliveryEditorView: View {
+    @State private var submitPhase: SodaOperationPhase = .idle
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Environment(\.openURL) private var openURL
@@ -697,7 +704,7 @@ struct DeliveryEditorView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("记上") { save() }
-                        .disabled(!canSave)
+                        .disabled(!canSave || !submitPhase.canStart)
                 }
             }
             .onAppear {
@@ -736,6 +743,8 @@ struct DeliveryEditorView: View {
     }
 
     private func save() {
+        guard canSave, submitPhase.canStart else { return }
+        submitPhase = .working
         let guest = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let addr = address.trimmingCharacters(in: .whitespacesAndNewlines)
         let itemText = items.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -769,7 +778,8 @@ struct DeliveryEditorView: View {
             }
 
             // 写不进去就留在编辑页：电话、地址、反馈都还在
-        }) else { return }
+        }) else { submitPhase = .failed; return }
+        submitPhase = .succeeded
         Haptics.success()
         dismiss()
     }

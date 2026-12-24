@@ -62,7 +62,7 @@ struct BusinessInsightSheet: View {
                             Text(running ? "正在算…" : (config.ready ? "让 AI 分析" : "用本地规则分析"))
                             if running {
                                 Spacer(minLength: 8)
-                                ProgressView().controlSize(.small)
+                                LimberWait().controlSize(.small)
                             }
                         }
                     }
@@ -386,7 +386,7 @@ struct BusinessAskSection: View {
                     Text(asking ? "正在问…" : (config.ready ? "问一下" : "用本地规则答"))
                     if asking {
                         Spacer(minLength: 8)
-                        ProgressView().controlSize(.small)
+                        LimberWait().controlSize(.small)
                     }
                 }
             }
@@ -529,7 +529,7 @@ struct DunningSheet: View {
                             Text(busy ? "正在润色…" : "让 AI 改得更客气")
                             if busy {
                                 Spacer(minLength: 8)
-                                ProgressView().controlSize(.small)
+                                LimberWait().controlSize(.small)
                             }
                         }
                     }

@@ -52,7 +52,8 @@ struct BusinessDetailCard: View {
                                 isExpense: entry.isExpense
                             )
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pressScale)
+                        .id(entry.persistentModelID)
                         .accessibilityHint("点开可以改这一笔")
                         .contextMenu {
                             Button("删除这笔", systemImage: "trash", role: .destructive) {

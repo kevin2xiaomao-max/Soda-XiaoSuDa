@@ -181,6 +181,7 @@ enum SodaOperationPhase {
 }
 
 struct AIProcessingRow: View {
+    @Environment(\.limber) private var limber
     let text: String
     let finished: [String]
     @State private var expanded = true
@@ -193,13 +194,15 @@ struct AIProcessingRow: View {
             HStack {
                 if !finished.isEmpty {
                     Button {
-                        expanded.toggle()
+                        Haptics.tap()
+                        withAnimation(limber.panel) { expanded.toggle() }
                     } label: {
                         Label(expanded ? "收起进度" : "已完成 \(finished.count) 步",
                               systemImage: expanded ? "chevron.up" : "chevron.down")
                             .frame(minHeight: 44)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressScale)
+                    .accessibilityValue(expanded ? "已展开" : "已收起")
                 } else {
                     Text("处理中").foregroundStyle(.secondary).frame(minHeight: 36)
                 }
@@ -225,7 +228,7 @@ struct AIProcessingRow: View {
                 if reduced || !quality.animates {
                     Image(systemName: "hourglass").frame(width: 22).accessibilityHidden(true)
                 } else {
-                    ProgressView().controlSize(.small).frame(width: 22).accessibilityHidden(true)
+                    LimberWait().controlSize(.small).frame(width: 22).accessibilityHidden(true)
                 }
                 Text(text).fixedSize(horizontal: false, vertical: true)
             }

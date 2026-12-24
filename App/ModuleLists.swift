@@ -102,6 +102,7 @@ struct ModuleSearchEmptyCard: View {
 
 // Paper R3.2 — 筛选由调用页持有，列表和汇总共用一个结果集。
 struct SodaFilterRail<Option: Hashable>: View {
+    @Environment(\.limber) private var limber
     let options: [Option]
     @Binding var selection: Option
     let title: (Option) -> String
@@ -136,13 +137,13 @@ struct SodaFilterRail<Option: Hashable>: View {
                             .background(active ? Brand.tint(for: scheme) : Color.primary.opacity(0.075), in: Capsule())
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pressScale)
                         .accessibilityLabel(Text(title(item)))
                         .accessibilityAddTraits(active ? [.isSelected] : [])
                         .id(item)
                     }
                 }
-                .animation(reduced || !quality.animates ? nil : .easeInOut(duration: 0.18), value: selection)
+                .animation(reduced || !quality.animates ? nil : limber.selection, value: selection)
             }
             .onChange(of: selection) { _, value in proxy.scrollTo(value, anchor: .center) }
         }

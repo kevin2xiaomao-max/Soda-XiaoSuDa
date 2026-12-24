@@ -121,6 +121,7 @@ struct AIView: View {
     @State private var clearedByUser = false
     /// 这次是本地规则还是 AI 读的（只影响标注与提示，不影响落账）
     @State private var channel: ParseChannel = .idle
+    @State private var preparingParse = false
     @State private var parsing = false
     /// 这句话是用户这次让 Soda 读的原文：只用于对话区用户气泡展示
     @State private var lastAsked = ""
@@ -213,7 +214,7 @@ struct AIView: View {
                     followUp = nil
                     shopQuote = nil
                     shopMessages.removeAll()
-                    if sendingQuote { cancelCurrent() }
+                    if isBusy { cancelCurrent() }
                 }
             }
             .sheet(isPresented: $showingHistory) { ShopAnswerLog(items: $history) }
@@ -267,10 +268,14 @@ struct AIView: View {
             photoItems = []
             guard !isBusy, !awaitingDecision else { return }
             ocrTask?.cancel()
-            ocrTask = Task { await runOCR(items) }
+            let token = generation
+            ocrTask = Task { @MainActor in
+                guard token == generation, !Task.isCancelled else { return }
+                await runOCR(items)
+            }
         }
         .onChange(of: dictation.transcript) { _, newValue in
-            guard !newValue.isEmpty else { return }
+            guard voiceExpanded, !newValue.isEmpty else { return }
             input = TextJoin.append(voiceBase, newValue)
         }
         // 打开这页就刷一次余额；AI 调用后各服务会再刷一次（低余额提示逻辑原样）
@@ -585,6 +590,7 @@ struct AIView: View {
         if ocrBusy { return photoProgress + (imageReady ? " 正在本机识字…" : " 正在读取图片…") }
         if editBusy { return "正在账本里找那一笔…" }
         if parsing { return "正在让 AI 读这句…" }
+        if preparingParse { return "正在核对输入…" }
         if replyBusy {
             if sendingQuote { return "正在处理引用追问…" }
             guard digestReady else { return "正在汇总营业记录…" }
@@ -666,11 +672,11 @@ struct AIView: View {
         case .parse(let text):
             generation += 1
             parseTask?.cancel()
-            parseTask = Task { await runParse(text, fromImage: ocrText == text) }
+            scheduleParse(text, fromImage: ocrText == text)
         case .edit(let text):
             generation += 1
             editTask?.cancel()
-            editTask = Task { await runEdit(text) }
+            scheduleEdit(text)
         case .assistant:
             assistant.run()
         case .businessAsk(let question):
@@ -693,6 +699,7 @@ struct AIView: View {
         replyTask?.cancel(); replyTask = nil
         ocrTask?.cancel(); ocrTask = nil
         if wasAssistant { assistant.cancel() }
+        preparingParse = false
         parsing = false
         editBusy = false
         replyBusy = false
@@ -1046,7 +1053,7 @@ struct AIView: View {
                 lastTurn = .parse(text)
                 generation += 1
                 parseTask?.cancel()
-                parseTask = Task { await runParse(text) }
+                scheduleParse(text)
             },
             secondaryTitle: "知道了",
             secondaryAction: { editNote = nil }
@@ -1312,7 +1319,7 @@ struct AIView: View {
     }
 
     private var isBusy: Bool {
-        parsing || editBusy || replyBusy || ocrBusy || assistant.running
+        preparingParse || parsing || editBusy || replyBusy || ocrBusy || assistant.running
     }
 
     private var canSend: Bool {
@@ -1398,12 +1405,14 @@ struct AIView: View {
                 }
             }
         }
-        .padding(12)
-        .paperFloat(RoundedRectangle(cornerRadius: Radius.card), solid: Paper.card)
-        .padding(.horizontal, 12)
-        .padding(.top, 6)
+        // 44pt 操作钮半径 22 + 12pt 内距。发送图形为 18 + 4 + 12。
+        .padding(SodaSpacing.actions)
+        .paperFloat(RoundedRectangle(cornerRadius: 22 + SodaSpacing.actions, style: .continuous), solid: Paper.card)
+        .padding(.horizontal, SodaSpacing.actions)
+        .padding(.top, 8)
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background(alignment: .top) { FloatingEdgeFade() }
         .background { if dockMaterial == .solid { PageBackgroundFill().ignoresSafeArea(edges: .bottom) } }
         .tint(.primary)
     }
@@ -1529,7 +1538,7 @@ struct AIView: View {
         } label: {
             Group {
                 if ocrBusy {
-                    ProgressView().controlSize(.mini)
+                    LimberWait().controlSize(.mini)
                 } else {
                     Image(systemName: "text.viewfinder")
                         .font(.system(size: 17, weight: .medium))
@@ -1612,6 +1621,7 @@ struct AIView: View {
         replyTask?.cancel()
         replyTask = Task { @MainActor in
             defer { if token == generation { replyBusy = false; sendingQuote = false } }
+            guard token == generation, !Task.isCancelled, !Privacy.isHidden else { return }
             let result = await AIChat.complete(
                 system: "只根据用户引用回答。试算与真实收支分开，不把新增毛利当净利润。没有依据请说明，不执行操作。",
                 user: "引用：" + item.detail + "\n追问：" + question, config: config, jsonMode: false)
@@ -1867,7 +1877,11 @@ struct AIView: View {
         replyBusy = true
         lastTurn = .businessAnalysis
         replyTask?.cancel()
-        replyTask = Task { await performBusinessAnalysis() }
+        let token = generation
+        replyTask = Task { @MainActor in
+            guard token == generation, !Task.isCancelled else { return }
+            await performBusinessAnalysis()
+        }
     }
 
     @MainActor
@@ -1931,7 +1945,12 @@ struct AIView: View {
         replyBusy = true
         lastTurn = .businessAsk(question)
         replyTask?.cancel()
-        replyTask = Task { await performBusinessAsk(question) }
+        generation += 1
+        let token = generation
+        replyTask = Task { @MainActor in
+            guard token == generation, !Task.isCancelled else { return }
+            await performBusinessAsk(question)
+        }
     }
 
     @MainActor
@@ -2340,6 +2359,26 @@ struct AIView: View {
 
     // MARK: 解析（规则优先，拿不准才问 AI）——原链接回
 
+    // Capture identity before scheduling. Enter busy state before another tap can submit.
+    private func scheduleParse(_ text: String, fromImage: Bool = false) {
+        let token = generation
+        preparingParse = true
+        parseTask = Task { @MainActor in
+            guard !Task.isCancelled, token == generation else { return }
+            defer { if token == generation { preparingParse = false } }
+            await runParse(text, fromImage: fromImage)
+        }
+    }
+
+    private func scheduleEdit(_ text: String) {
+        let token = generation
+        editBusy = true
+        editTask = Task { @MainActor in
+            guard !Task.isCancelled, token == generation else { return }
+            await runEdit(text)
+        }
+    }
+
     private func parseLedger(_ text: String) {
         parsedOnce = true
         clearedByUser = false
@@ -2351,7 +2390,7 @@ struct AIView: View {
             editNote = nil
             lastTurn = .edit(text)
             editTask?.cancel()
-            editTask = Task { await runEdit(text) }
+            scheduleEdit(text)
             return
         }
 
@@ -2359,7 +2398,7 @@ struct AIView: View {
         editNote = nil
         lastTurn = .parse(text)
         parseTask?.cancel()
-        parseTask = Task { await runParse(text) }
+        scheduleParse(text)
     }
 
     // MARK: 改账（定位 → 对比 → 确认 → 可撤销）
@@ -2442,6 +2481,7 @@ struct AIView: View {
 
     @MainActor
     private func applyEdit(_ proposal: EditProposal) {
+        guard !Privacy.isHidden, !isBusy, editProposal?.id == proposal.id else { return }
         guard let entry = context.model(for: proposal.entryID) as? LedgerEntry else {
             withAnimation(Motion.slide(reduceMotion)) { editProposal = nil }
             editNote = "这一笔已经不在了，可能刚被删掉。"
@@ -2449,9 +2489,9 @@ struct AIView: View {
         }
 
         let before = EditApplier.snapshot(of: entry)
-        EditApplier.apply(proposal, to: entry)
-        guard SaveHelper.save(context, "改这一笔") else {
-            EditApplier.restore(before, to: entry)
+        guard SaveHelper.transaction(context, "改这一笔", change: {
+            EditApplier.apply(proposal, to: entry)
+        }) else {
             editNote = "没写进账本，改动没生效。"
             return
         }

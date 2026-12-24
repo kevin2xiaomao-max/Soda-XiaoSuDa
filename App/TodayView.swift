@@ -527,7 +527,7 @@ struct TodayView: View {
             BentoPanel {
                 CardLine(showsDivider: false) {
                     HStack(spacing: 12) {
-                        ProgressView()
+                        LimberWait()
                         Text("正在核对这天的账…")
                             .font(.subheadline)
                             .foregroundStyle(Ink.secondary)

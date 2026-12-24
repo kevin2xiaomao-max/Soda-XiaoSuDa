@@ -3,6 +3,13 @@ import SwiftUI
 /// 全 App 统一的动效参数：spring response 0.35 / damping 0.85。
 /// 开启「减弱动态效果」时一律退回无动画或淡入淡出，不做位移。
 enum Motion {
+    // 只驱动本地控件。不要把 spring 放在整页或数据事务上。
+    static let selection = Animation.spring(response: 0.26, dampingFraction: 0.90)
+    static let revealDetail = Animation.spring(response: 0.31, dampingFraction: 0.94)
+    static func contact(_ down: Bool) -> Animation {
+        down ? .easeOut(duration: 0.085) : .spring(response: 0.23, dampingFraction: 1)
+    }
+
     /// 主滑动（底栏胶囊、周条选中块、列表增删、行移动到别的分组）
     static let spring = Animation.spring(response: 0.35, dampingFraction: 0.85)
     /// 按钮按压回弹：和主滑动同一套参数（response 0.35 / damping 0.85）
@@ -60,6 +67,7 @@ enum Motion {
 /// 普通按钮轻微按压、快速无弹跳恢复；减弱动效时不缩放。
 /// 替代 `.plain`：不带系统高亮，只有这一点缩放
 struct PressScaleStyle: ButtonStyle {
+    @Environment(\.limber) private var limber
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @Environment(\.visualQuality) private var pressQuality
@@ -69,7 +77,7 @@ struct PressScaleStyle: ButtonStyle {
         configuration.label
             .scaleEffect(configuration.isPressed && !reduceMotion && pressQuality.animates ? scale : 1)
             .opacity(configuration.isPressed ? 0.82 : 1)
-            .animation(reduceMotion || !pressQuality.animates ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
+            .animation(reduceMotion || !pressQuality.animates ? nil : limber.press(configuration.isPressed), value: configuration.isPressed)
     }
 }
 
@@ -77,8 +85,9 @@ extension ButtonStyle where Self == PressScaleStyle {
     static var pressScale: PressScaleStyle { PressScaleStyle() }
 }
 
-/// 催款按钮、滑块这类「按下去压得比较狠」的动作：缩到 0.965，用 response 0.4 / damping 0.82
+/// 强调按钮沿用更深的按压幅度，回位与普通按钮一致。
 struct SnappyPressStyle: ButtonStyle {
+    @Environment(\.limber) private var limber
     @Environment(\.visualQuality) private var pressQuality
     var scale: CGFloat = 0.965
 
@@ -88,7 +97,7 @@ struct SnappyPressStyle: ButtonStyle {
         configuration.label
             .scaleEffect(configuration.isPressed && !reduceMotion && pressQuality.animates ? scale : 1)
             .opacity(configuration.isPressed ? 0.85 : 1)
-            .animation(reduceMotion || !pressQuality.animates ? nil : .easeOut(duration: 0.15), value: configuration.isPressed)
+            .animation(reduceMotion || !pressQuality.animates ? nil : limber.press(configuration.isPressed), value: configuration.isPressed)
     }
 }
 

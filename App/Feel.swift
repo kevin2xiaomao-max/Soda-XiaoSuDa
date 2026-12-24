@@ -114,36 +114,14 @@ enum ClickHaptic: String, CaseIterable, Identifiable {
 
     /// 当场震一下（试听、以及全 App 的点击都走这里）
     func fire() {
-        let work = {
-            switch self {
-            case .off:
-                return
-            case .select:
-                let generator = UISelectionFeedbackGenerator()
-                generator.prepare()
-                generator.selectionChanged()
-            case .light:
-                Self.impact(.light)
-            case .soft:
-                Self.impact(.soft)
-            case .standard:
-                Self.impact(.medium)
-            case .strong:
-                Self.impact(.heavy)
-            }
+        switch self {
+        case .off: return
+        case .select: Haptics.snap()
+        case .light: Haptics.impact(.light)
+        case .soft: Haptics.impact(.soft)
+        case .standard: Haptics.impact(.medium)
+        case .strong: Haptics.impact(.heavy)
         }
-
-        if Thread.isMainThread {
-            work()
-        } else {
-            DispatchQueue.main.async(execute: work)
-        }
-    }
-
-    private static func impact(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {
-        let generator = UIImpactFeedbackGenerator(style: style)
-        generator.prepare()
-        generator.impactOccurred()
     }
 }
 

@@ -2,6 +2,8 @@ import SwiftUI
 
 /// 周一起始的 7 格周条带：今日标记、选中反白、状态点、上下周 ±7 天
 struct WeekStrip: View {
+    @Environment(\.limber) private var limber
+    @Namespace private var activeDay
     @Binding var selected: Date
     var isMarked: (Date) -> Bool = { _ in false }
     /// 传了金额就把小胶囊柱画在日期下面，否则画状态点
@@ -75,7 +77,8 @@ struct WeekStrip: View {
                             .padding(.horizontal, 8)
                             .frame(height: 28)
                             .background(Capsule().fill(Color.primary.opacity(0.07)))
-                            .contentShape(Capsule())
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.pressScale)
                     .foregroundStyle(Ink.secondary)
@@ -89,7 +92,7 @@ struct WeekStrip: View {
                 }
             }
             // 日期数字、周几的颜色跟着选中块一起渐变
-            .animation(Motion.slide(reduceMotion), value: selected)
+            .animation(reduceMotion ? nil : limber.selection, value: selected)
         }
         .padding(.vertical, 4)
     }
@@ -99,6 +102,8 @@ struct WeekStrip: View {
         let isToday = calendar.isDateInToday(day)
 
         return Button {
+            guard !isSelected else { return }
+            Haptics.tap()
             selected = calendar.startOfDay(for: day)
         } label: {
             VStack(spacing: 4) {
@@ -125,6 +130,9 @@ struct WeekStrip: View {
                         isToday: isToday
                     )
                     .frame(height: 16)
+                } else if value != nil && Privacy.isHidden {
+                    Capsule().fill(Color.secondary.opacity(0.35)).frame(width: 3, height: 6)
+                        .frame(height: 11, alignment: .bottom)
                 } else if let value {
                     let weekMax = max(days.map(value).max() ?? 0, 1)
                     Capsule()
@@ -152,6 +160,8 @@ struct WeekStrip: View {
                 if isSelected {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .fill(Brand.tint(for: scheme).opacity(scheme == .dark ? 0.20 : 0.12))
+                        .matchedGeometryEffect(id: "week-selection", in: activeDay)
+                        .allowsHitTesting(false)
                 }
             }
             .overlay {
@@ -168,7 +178,9 @@ struct WeekStrip: View {
         var parts = [day.shortDay, "周" + WeekMath.weekdayLetter(day)]
         if isToday { parts.append("今天") }
         if isSelected { parts.append("已选中") }
-        if let value, value(day) > 0 {
+        if value != nil && Privacy.isHidden {
+            parts.append("金额已隐藏")
+        } else if let value, value(day) > 0 {
             parts.append("收款 " + Privacy.money(value(day)))
         } else if let progress, let p = progress(day), p.total > 0 {
             parts.append("完成 \(p.done) / \(p.total)")
@@ -180,12 +192,14 @@ struct WeekStrip: View {
 
     private func shift(_ delta: Int) {
         guard let next = calendar.date(byAdding: .day, value: delta, to: selected) else { return }
+        Haptics.tap()
         selected = calendar.startOfDay(for: next)
     }
 }
 
 /// 七根柱：本周每天的收入体量，选中日反色；带一条基线，避免看起来像漂浮的色块
 struct WeekBars: View {
+    @Environment(\.limber) private var limber
     @Binding var selected: Date
     /// 柱子最高多高：今天页降权时用 20，默认 30
     var barHeight: CGFloat = 30
@@ -233,7 +247,7 @@ struct WeekBars: View {
         .frame(height: barHeight)
         .padding(.top, 8)
         // 换周 / 换日时柱高和颜色逐根增减，不直接跳
-        .animation(Motion.slide(reduceMotion), value: selected)
+        .animation(reduceMotion ? nil : limber.selection, value: selected)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("本周收款柱状图")
     }

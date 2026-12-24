@@ -129,23 +129,8 @@ enum Feedback {
     }
 
     private static func vibrate(_ cue: FeedbackCue) {
-        let work = {
-            if let type = cue.notification {
-                let generator = UINotificationFeedbackGenerator()
-                generator.prepare()
-                generator.notificationOccurred(type)
-            } else {
-                let generator = UIImpactFeedbackGenerator(style: cue.impact)
-                generator.prepare()
-                generator.impactOccurred()
-            }
-        }
-
-        if Thread.isMainThread {
-            work()
-        } else {
-            DispatchQueue.main.async(execute: work)
-        }
+        if let type = cue.notification { Haptics.notify(type) }
+        else { Haptics.impact(cue.impact) }
     }
 }
 

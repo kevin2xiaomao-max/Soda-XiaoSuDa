@@ -106,6 +106,7 @@ enum ReportPeriod: String, CaseIterable {
 }
 
 struct ReportRail: View {
+    @Environment(\.limber) private var limber
     let selected: ReportPeriod
     let historical: Bool
     let pick: (ReportPeriod) -> Void
@@ -136,11 +137,11 @@ struct ReportRail: View {
                             }
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressScale)
                     .accessibilityAddTraits(active ? [.isSelected] : [])
                 }
             }
-            .animation(reduced || !quality.animates ? nil : .easeInOut(duration: 0.18), value: selected)
+            .animation(reduced || !quality.animates ? nil : limber.selection, value: selected)
         }
     }
 }

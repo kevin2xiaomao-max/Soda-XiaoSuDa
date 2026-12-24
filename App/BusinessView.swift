@@ -18,6 +18,7 @@ import UIKit
 /// V2 只重排「编排 + 表面」：数据查询、收支 / 毛利 / 净额口径、保存逻辑（SaveHelper / SwiftData）、
 /// AI 分析使用所选期间，历史趋势与热力图保留独立周期。
 struct BusinessView: View {
+    @Environment(\.limber) private var limber
     @Environment(\.modelContext) private var context
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// 侧边栏停靠时把底栏收起来
@@ -57,9 +58,6 @@ struct BusinessView: View {
     /// 收入趋势入口卡 ⇄ 收入趋势整屏：同一张卡长出去 / 缩回来
     @Namespace private var trendNS
     @State private var trendOpen = false
-    /// 展开、收回的一次性动画期间不再接第二次（连点不排队）
-    @State private var trendBusy = false
-    @State private var trendToken = 0
     /// 卡片错峰入场：进页面一次拉开，之后不再重播
     @State private var appeared = false
 
@@ -241,6 +239,7 @@ struct BusinessView: View {
     var body: some View {
         let snapshot = makeSnapshot()
         NavigationStack {
+            ScrollViewReader { reader in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: BusinessLayout.gap) {
                     if isBlank {
@@ -260,6 +259,13 @@ struct BusinessView: View {
                 .padding(.bottom, 32)
             }
             .scrollIndicators(.hidden)
+            .onChange(of: draft?.editingEntry?.persistentModelID) { previous, current in
+                guard current == nil, let previous,
+                      let index = snapshot.scopedEntries.firstIndex(where: { $0.persistentModelID == previous }),
+                      showAllEntries || index < 8 else { return }
+                reader.scrollTo(previous)
+            }
+            }
             .pageBackground()
             .undoInset($undo)
             // 顶部给硬边界（不铺渐变模糊），底部干脆交给底栏的液态玻璃
@@ -632,11 +638,11 @@ struct BusinessView: View {
 
     /// 点一行未核的账：标成已核，写不进去就退回来
     private func markReconciled(_ entry: LedgerEntry) {
-        entry.isReconciled = true
+        guard !entry.isReconciled else { return }
+        guard SaveHelper.transaction(context, "标记已对账", change: {
+            entry.isReconciled = true
+        }) else { return }
         Haptics.success()
-        if !SaveHelper.save(context, "标记已对账") {
-            entry.isReconciled = false
-        }
     }
 
     // MARK: 入场 / 收入趋势
@@ -647,44 +653,16 @@ struct BusinessView: View {
         appeared = true
     }
 
-    /// 展开收入趋势：0.45 秒内连点只认第一次（不排队）
+    // 不用定时器锁定入口，重复请求同一目标无副作用。
     private func openTrend() {
         guard !trendOpen else { return }
-        guard !trendBusy else { return }
-
-        trendBusy = true
-        trendToken += 1
-        let mine = trendToken
         Haptics.tap()
-
-        withAnimation(reduceMotion ? Motion.fade : Motion.snappy) {
-            trendOpen = true
-        }
-
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(480))
-            guard mine == trendToken else { return }
-            trendBusy = false
-        }
+        withAnimation(reduceMotion ? nil : limber.panel) { trendOpen = true }
     }
 
-    /// 收回：下滑手势和关闭钮都走这里
     private func closeTrend() {
         guard trendOpen else { return }
-
-        trendBusy = true
-        trendToken += 1
-        let mine = trendToken
-
-        withAnimation(reduceMotion ? Motion.fade : Motion.snappy) {
-            trendOpen = false
-        }
-
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(420))
-            guard mine == trendToken else { return }
-            trendBusy = false
-        }
+        withAnimation(reduceMotion ? nil : limber.panel) { trendOpen = false }
     }
 
     // MARK: 删除（带撤销）

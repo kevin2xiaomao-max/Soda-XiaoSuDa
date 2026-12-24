@@ -68,6 +68,15 @@ struct ProfileView: View {
     @AppStorage("aiProvider") private var aiProviderRaw = AIProvider.deepseek.rawValue
 
     @AppStorage("soda.motion.simple") private var simpleMotion = false
+    @AppStorage(LimberStyle.key) private var motionChoice = LimberStyle.natural.rawValue
+    private var styleBinding: Binding<LimberStyle> {
+        Binding(get: {
+            LimberStyle.resolve(motionChoice, simple: simpleMotion, reduced: false, saving: false)
+        }, set: { choice in
+            if choice != .simple { motionChoice = choice.rawValue }
+            simpleMotion = choice == .simple
+        })
+    }
     @State private var confirmingClear = false
     /// 账本里已经有东西时，载入示例先问一句（追加不清空，但会往人家的账本里加货）
     @State private var confirmingSeed = false
@@ -235,7 +244,12 @@ struct ProfileView: View {
                 SettingsSectionTitle("外观与布局")
             }
             Section {
-                Toggle("精简动效", isOn: $simpleMotion).settingsRow()
+                Picker("动效风格", selection: styleBinding) {
+                    ForEach(LimberStyle.allCases, id: \.self) { style in
+                        Text(style.title).tag(style)
+                    }
+                }.pickerStyle(.menu).settingsRow()
+                SettingsHint("灵动回弹更明显，自然更轻柔，简约减少位移。开启减弱动态效果或低电量模式时，自动简化动效。")
                 Toggle("开屏动效", isOn: $launchMotion).settingsRow()
                 Picker("加号首选操作", selection: $firstAction) {
                     ForEach(CreateAction.allCases, id: \.self) { item in

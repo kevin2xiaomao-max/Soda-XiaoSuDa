@@ -168,6 +168,8 @@ extension ButtonStyle where Self == OutlineCapsuleButtonStyle {
 /// 页面底（壁纸）上的玻璃胶囊按钮：透明无色玻璃 + 墨字，不用亮绿实心大按钮。
 /// 只能在**不在玻璃卡里**的地方用（禁玻璃叠玻璃）。
 struct GlassCapsuleButtonStyle: ButtonStyle {
+    @Environment(\.limber) private var limber
+    @Environment(\.visualQuality) private var quality
     /// 给了 tint 就是品牌绿胶囊（标记已收这类正向动作）；默认无色玻璃 + 墨字
     var tint: Color? = nil
     var fullWidth: Bool = true
@@ -199,6 +201,8 @@ struct GlassCapsuleButtonStyle: ButtonStyle {
             )
             .contentShape(Capsule(style: .continuous))
             .opacity(enabled ? 1 : 0.42)
+            .scaleEffect(configuration.isPressed && !reduceMotion && quality.animates ? 0.98 : 1)
+            .animation(reduceMotion || !quality.animates ? nil : limber.press(configuration.isPressed), value: configuration.isPressed)
     }
 }
 
@@ -339,6 +343,7 @@ enum FloatPolicy {
     }
 }
 struct PaperEffects: ViewModifier {
+    @AppStorage(LimberStyle.key) private var choice = LimberStyle.natural.rawValue
     @AppStorage("soda.paper.glassSaver") private var adapt = true
     @AppStorage("soda.motion.simple") private var simple = false
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -356,6 +361,7 @@ struct PaperEffects: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .environment(\.limber, LimberStyle.resolve(choice, simple: simple, reduced: reduced, saving: saving || !quality.animates))
             .environment(\.paperGlass, effective == .liquid)
             .environment(\.themeMaterial, effective)
             .environment(\.visualQuality, saving || simple || reduced ? .economy : quality)
@@ -400,5 +406,24 @@ private struct PaperFloat<S: InsettableShape>: ViewModifier {
 extension View {
     func paperFloat<S: InsettableShape>(_ shape: S, solid: Color, tint: Color? = nil, button: Bool = false) -> some View {
         modifier(PaperFloat(shape: shape, solid: solid, tint: tint, button: button))
+    }
+}
+
+/// 仅浮动栏上缘的材质混合。渐变控制覆盖率，不改变前景文字或图标。
+struct FloatingEdgeFade: View {
+    @Environment(\.themeMaterial) private var material
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.visualQuality) private var quality
+    var body: some View {
+        if material != .solid && !opaque && quality == .full {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .frame(height: 32)
+                .mask(LinearGradient(colors: [.clear, .black.opacity(0.14), .black.opacity(0.48), .black.opacity(0.64), .clear],
+                                     startPoint: .top, endPoint: .bottom))
+                .offset(y: -16)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
     }
 }

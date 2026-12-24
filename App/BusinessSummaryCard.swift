@@ -24,7 +24,7 @@ struct BusinessSummaryCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: BusinessLayout.gap) {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: SodaSpacing.group) {
                 Text("实收")
                     .font(.subheadline)
                     .foregroundStyle(Color.white.opacity(0.72))
@@ -40,7 +40,7 @@ struct BusinessSummaryCard: View {
 
 
 
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: SodaSpacing.module) {
                 row("支出") {
                     PrivacyAmountText(
                         value: expense,
@@ -73,15 +73,18 @@ struct BusinessSummaryCard: View {
         _ label: String,
         @ViewBuilder value: () -> Content
     ) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(label)
-                .font(.subheadline)
-                .foregroundStyle(Color.white.opacity(0.72))
-
-            Spacer(minLength: 8)
-
-            value()
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: SodaSpacing.group) {
+                Text(label).font(.subheadline).foregroundStyle(Color.white.opacity(0.72))
+                Spacer(minLength: SodaSpacing.group)
+                value()
+            }
+            VStack(alignment: .leading, spacing: SodaSpacing.iconText) {
+                Text(label).font(.subheadline).foregroundStyle(Color.white.opacity(0.72))
+                value()
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 }
