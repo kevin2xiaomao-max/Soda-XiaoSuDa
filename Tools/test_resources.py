@@ -5,7 +5,7 @@ base=Path(__file__).resolve().parents[1]
 with zipfile.ZipFile(sys.argv[1]) as z:
     main='Payload/Soda.app/'
     p=plistlib.loads(z.read(main+'Info.plist'))
-    assert p['CFBundleVersion']=='3704' and p['CFBundleShortVersionString']=='3.7.3'
+    assert p['CFBundleVersion']=='3705' and p['CFBundleShortVersionString']=='3.7.4'
     for k in ('NSLocationWhenInUseUsageDescription','NSMicrophoneUsageDescription','NSSpeechRecognitionUsageDescription'):
         assert p[k].strip()
     iconName=p.get('CFBundleIconFile') or p['CFBundleIcons']['CFBundlePrimaryIcon']['CFBundleIconFiles'][0]

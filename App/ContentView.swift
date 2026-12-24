@@ -914,7 +914,6 @@ private struct PaperTabDock: View {
     private var accent: Color { Brand.tint(for: scheme) }
 
     @Environment(\.paperGlass) private var glass
-    @Environment(\.themeMaterial) private var dockMaterial
     @Environment(\.accessibilityReduceMotion) private var dockReduced
     @Environment(\.visualQuality) private var dockQuality
     @ViewBuilder var body: some View {
@@ -994,16 +993,6 @@ private struct PaperTabDock: View {
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .padding(.bottom, 4)
-        .background {
-            if dockMaterial == .solid {
-                palette.background.ignoresSafeArea(edges: .bottom)
-            } else {
-                Rectangle().fill(.regularMaterial)
-                    .overlay(palette.background.opacity(0.32))
-                    .ignoresSafeArea(edges: .bottom)
-                    .allowsHitTesting(false)
-            }
-        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("底部导航")
     }

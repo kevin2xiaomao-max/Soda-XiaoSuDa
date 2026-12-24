@@ -69,6 +69,6 @@ class Limber(unittest.TestCase):
                 self.assertEqual(len(list(project.glob('*.plist'))),2 if widget else 1)
                 for p in project.glob('*.plist'):
                     info=plistlib.loads(p.read_bytes())
-                    self.assertEqual(info['CFBundleVersion'],'3704')
-                    self.assertEqual(info['CFBundleShortVersionString'],'3.7.3')
+                    self.assertEqual(info['CFBundleVersion'],'3705')
+                    self.assertEqual(info['CFBundleShortVersionString'],'3.7.4')
 if __name__=='__main__': unittest.main()

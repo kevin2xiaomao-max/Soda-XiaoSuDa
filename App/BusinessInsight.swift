@@ -69,7 +69,7 @@ struct BusinessInsightSheet: View {
                     .disabled(running || Privacy.isHidden)
 
                     if !config.ready {
-                        Text("还没配好 AI（\(config.missing ?? "缺配置")）。这一版直接用本地规则算，结论一样四条，只是不联网。")
+                        Text("AI 未配置（\(config.missing ?? "缺配置")），仅在本机分析。")
                             .formNote()
                     }
                 } header: {
@@ -148,7 +148,7 @@ struct BusinessInsightSheet: View {
                     insight = BusinessAI.localInsight(
                         digest: digest,
                         why: config.ready
-                            ? "还没点「让 AI 分析」，先用本地规则"
+                            ? "本机分析"
                             : (config.missing ?? "没配 AI")
                     )
                 }
@@ -415,7 +415,7 @@ struct BusinessAskSection: View {
                 )
             }
 
-            Text("只答账上有的数：近 30 天脱敏汇总（客户代号、没有电话地址）。\(config.ready ? "配了 AI，问什么都行。" : "现在没配 AI，只能答欠款、昨天、收支、建议这几类。")")
+            Text("近 30 天脱敏汇总，不含电话和地址。\(config.ready ? "" : "本机支持欠款、昨日经营、收支和建议。")")
                 .formNote()
         } header: {
             Text("问经营的问题")
@@ -536,7 +536,7 @@ struct DunningSheet: View {
                     .disabled(busy || !config.ready)
 
                     if !config.ready {
-                        Text("没配 AI 也能用：上面那段就是本地写的，直接复制。配了 Key 可以再让 AI 润色一遍。")
+                        Text("AI 未配置，使用本机模板。")
                             .formNote()
                     } else {
                         Text("润色会把这家的名字、金额和逾期天数发出去（别的账不动）。")

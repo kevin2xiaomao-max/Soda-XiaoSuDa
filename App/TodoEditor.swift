@@ -136,8 +136,9 @@ struct TodoEditorView: View {
                         )
                     }
 
-                    Text(reminderFooter)
-                        .formNote()
+                    if hasReminder && reminderDenied {
+                        Text("通知未开启，无法收到提醒。").formNote()
+                    }
                 }
                 .paperRowFill()
 
@@ -184,13 +185,7 @@ struct TodoEditorView: View {
         }
     }
 
-    /// 权限被拒时页脚就直说，不再承诺「到点会响」
-    private var reminderFooter: String {
-        if hasReminder, reminderDenied {
-            return "系统里的通知被关了，这条提醒存得住但不会响；在设置里允许通知后就会生效。"
-        }
-        return "默认是下一个整点。提醒由系统本地通知发出，关掉 App 也会响，不需要联网。"
-    }
+
 
     private func save() {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)

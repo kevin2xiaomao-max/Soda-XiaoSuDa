@@ -27,7 +27,7 @@ struct AgendaLine<Content: View>: View {
     private var stamp: some View {
         VStack(alignment: .trailing, spacing: 2) {
             if includeDay, let day = item.dueDate {
-                Text(day.shortDay).font(.caption2).foregroundStyle(.secondary)
+                Text(Calendar.current.isDateInToday(day) || Calendar.current.isDateInTomorrow(day) ? day.dayTitle : day.shortDay).font(.caption2).foregroundStyle(.secondary)
             }
             Text(AgendaOrder.label(item.dueDate))
                 .font(.subheadline.weight(.medium)).monospacedDigit().foregroundStyle(ink)
@@ -65,11 +65,6 @@ extension View {
         listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
             .listRowBackground(Paper.card)
     }
-    func agendaPanel() -> some View {
-        padding(16).frame(maxWidth: .infinity, alignment: .leading)
-            .glassCard().listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
-            .listRowBackground(Color.clear)
-    }
     func agendaCanvas() -> some View {
         scrollContentBackground(.hidden)
             .contentMargins(.top, 8, for: .scrollContent)
@@ -88,6 +83,6 @@ struct AgendaEmpty: View {
             Text(title).font(.subheadline.weight(.medium)).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             Button("加一件", action: action).buttonStyle(InkSolidButtonStyle())
-        }.agendaPanel()
+        }.padding(.horizontal, 16).padding(.bottom, 12).agendaCell()
     }
 }

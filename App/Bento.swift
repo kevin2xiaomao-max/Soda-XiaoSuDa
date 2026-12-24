@@ -151,12 +151,10 @@ struct BentoStatCard: View {
                     .minimumScaleFactor(0.7)
             }
 
-            Text(sentence)
-                .font(.footnote)
-                .foregroundStyle(secondaryInk)
-                .multilineTextAlignment(.leading)
-                // 小卡的文字一律完整换行，不截断、不压扁
-                .fixedSize(horizontal: false, vertical: true)
+            if !sentence.isEmpty {
+                Text(sentence).font(.footnote).foregroundStyle(secondaryInk)
+                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            }
 
             if let status {
                 StatusPill(status, small: true)

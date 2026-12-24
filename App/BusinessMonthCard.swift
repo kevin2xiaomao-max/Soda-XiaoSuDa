@@ -239,7 +239,7 @@ struct ReportIncomeBars: View {
                     Text(caption(buckets[index], index: index) + "  ·  " + Privacy.money(buckets[index].total))
                         .font(PaperType.action).monospacedDigit().fixedSize(horizontal: false, vertical: true)
                     bars(buckets, peak: peak, selected: index)
-                    Text("峰值 " + Privacy.money(peak) + " · 点按或拖动查看").font(.caption).foregroundStyle(.secondary)
+                    Text("峰值 " + Privacy.money(peak)).font(.caption).foregroundStyle(.secondary)
                     HStack {
                         Text(caption(buckets[0], index: 0))
                         Spacer()

@@ -63,15 +63,12 @@ struct TodoProgressCard: View {
 
             segmentsBar
 
-            Text(sentence)
-                .font(compact ? .caption2 : .caption)
-                .foregroundStyle(.primary.opacity(0.62))
-                .fixedSize(horizontal: false, vertical: true)
+
         }
         .padding(.horizontal, compact ? 16 : 18)
         .padding(.vertical, compact ? 14 : 16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassCard(.strong)
+
 
         .onAppear {
             if still {

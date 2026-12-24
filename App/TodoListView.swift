@@ -46,20 +46,19 @@ struct TodoRowView: View {
                                     .font(.caption).monospacedDigit().foregroundStyle(Ink.secondary)
                             }
 
-                            // 逾期和今天页、经营页、搜索结果同一颗橙胶囊
                             if let days = todo.overdueDays {
-                                StatusPill(.overdue(days: days))
+                                Text("逾期 \(days) 天").font(.caption).foregroundStyle(Warning.ink)
                             }
                         }
                     }
 
                     if todo.reminderDate != nil, !todo.isDone {
-                        Label(
-                            reminderDenied ? "提醒没打开 · 去设置开通知" : "已设提醒",
-                            systemImage: reminderDenied ? "bell.slash" : "bell"
-                        )
-                        .font(.caption2)
-                        .foregroundStyle(Ink.secondary)
+                        if reminderDenied {
+                            Label("通知未开启", systemImage: "bell.slash").font(.caption).foregroundStyle(Warning.ink)
+                        } else {
+                            Image(systemName: "bell").font(.caption).foregroundStyle(Ink.secondary)
+                                .accessibilityLabel("已设提醒")
+                        }
                     }
                 }
 
@@ -125,63 +124,19 @@ struct TodoListView: View {
         todos.filter { $0.isDone && !sinking.contains($0.persistentModelID) }
     }
 
-    // MARK: V3 分组：逾期 → 今天 → 明天 → 以后 → 未安排
-
-    /// 一件待办只属于一档：按「到期那天离今天零点差几个日历日」判。
-    /// 不用字符串比日期：跨月（12-31 → 1-1）、跨年、闰年、夏令时都由 Calendar 的 day 差算准。
-    private enum DueBucket: Hashable {
-        case overdue, today, tomorrow, later, undated
-    }
-
-    /// 事落在哪一档只看日子（不看勾没勾），否则勾完的一瞬就算不出它原来在哪一组
-    private func bucket(_ todo: TodoItem) -> DueBucket {
-        guard let due = todo.dueDate else { return .undated }
-        let dueDay = calendar.startOfDay(for: due)
-        guard let delta = calendar.dateComponents([.day], from: todayStart, to: dueDay).day else {
-            // 兜底：直接按零点比大小，同样不碰字符串
-            if dueDay < todayStart { return .overdue }
-            if dueDay > todayStart { return .later }
-            return .today
+    // Completion animations keep their row until the transition ends.
+    private var chronologicalTasks: [TodoItem] {
+        var scheduled: [TodoItem] = []
+        var undatedItems: [TodoItem] = []
+        for item in todos where !item.isDone || sinking.contains(item.persistentModelID) {
+            if item.dueDate == nil { undatedItems.append(item) }
+            else { scheduled.append(item) }
         }
-        if delta < 0 { return .overdue }
-        if delta == 0 { return .today }
-        if delta == 1 { return .tomorrow }
-        return .later
+        return dueSorted(scheduled) + undatedItems
     }
 
-    /// 这一行现在该不该出现在这个分组：
-    /// 正在沉的完成项留在原分组里，等弹簧把它送下去；完成且不在沉的只出现在「已完成」。
-    /// `bucket` 只会给出一档，所以同一条待办不会在两个分组里各画一遍。
-    private func visible(_ todo: TodoItem, as group: DueBucket) -> Bool {
-        guard bucket(todo) == group else { return false }
-        if todo.isDone { return sinking.contains(todo.persistentModelID) }
-        return true
-    }
-
-    /// 组内排序：按到期时刻从早到晚（同一时刻保持 Query 的创建时间倒序，稳定）
     private func dueSorted(_ items: [TodoItem]) -> [TodoItem] {
         items.sorted { AgendaOrder.earlier($0.dueDate, $1.dueDate) }
-    }
-
-    private var overdueItems: [TodoItem] {
-        dueSorted(todos.filter { visible($0, as: .overdue) })
-    }
-
-    private var todayItems: [TodoItem] {
-        dueSorted(todos.filter { visible($0, as: .today) })
-    }
-
-    private var tomorrowItems: [TodoItem] {
-        dueSorted(todos.filter { visible($0, as: .tomorrow) })
-    }
-
-    private var laterItems: [TodoItem] {
-        dueSorted(todos.filter { visible($0, as: .later) })
-    }
-
-    /// 未安排：没有日期的。不补日期，也不会混进「以后」
-    private var undatedItems: [TodoItem] {
-        todos.filter { visible($0, as: .undated) }
     }
 
     private var selectedIsToday: Bool { calendar.isDate(selected, inSameDayAs: todayStart) }
@@ -223,19 +178,16 @@ struct TodoListView: View {
                     dayOnly.toggle()
                 }.buttonStyle(.borderless).font(.subheadline).frame(minHeight: 44)
             }
-        }.agendaPanel()
+        }.padding(.horizontal, 12).agendaCell()
     }
 
     @ViewBuilder private var dayTimeline: some View {
         let tasks = selectedTasks
         if tasks.isEmpty {
-            Section { AgendaEmpty(title: selected.shortDay + " 暂无待办") { showingAdd = true } }
+            Text("当天暂无待办").font(.subheadline).foregroundStyle(.secondary)
+                .padding(16).agendaCell()
         } else {
-            Section {
-                timelineRows(tasks, showDay: false)
-            } header: {
-                Text("已完成 \(tasks.filter(\.isDone).count)/\(tasks.count)").pinnedHeader()
-            }
+            timelineRows(tasks, showDay: false)
         }
     }
 
@@ -348,65 +300,34 @@ struct TodoListView: View {
     private var taskList: some View {
         ScrollViewReader { reader in
             List {
-                ModuleSearchField(prompt: "搜索待办或标签", query: $memoQuery, label: "搜索待办")
-                    .listRowInsets(EdgeInsets())
-                let term = memoQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !term.isEmpty {
-                    let results = todos.filter { $0.title.localizedCaseInsensitiveContains(term) || $0.detail.localizedCaseInsensitiveContains(term) }
-                    Section("待办 · \(results.count)") {
-                        ForEach(results) { todo in row(todo).cardRow() }
-                        if results.isEmpty { Text("没有匹配的待办，试试切换到备忘。").settingsRow() }
-                    }
-                } else {
-                    Section { weekPanel }
-                    if showProgress && !todos.isEmpty {
-                        let scope = dayOnly ? selectedTasks : todos
-                        Section {
+                Section {
+                    ModuleSearchField(prompt: "搜索待办", query: $memoQuery, label: "搜索待办", inline: true)
+                    let term = memoQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if term.isEmpty {
+                        weekPanel
+                        if showProgress && !todos.isEmpty {
+                            let scope = dayOnly ? selectedTasks : todos
                             TodoProgressCard(done: scope.filter(\.isDone).count, total: scope.count,
                                              scope: dayOnly ? selected.shortDay : "全部", compact: true)
-                                .listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
-                                .listRowBackground(Color.clear)
+                                .agendaCell()
                         }
-                    }
-                    if dayOnly {
                         quickAddSection
-                        dayTimeline
-                    } else if todos.isEmpty {
-                        Section { AgendaEmpty(title: "还没有待办") { showingAdd = true } }
-                    } else if open.isEmpty && sinking.isEmpty {
-                        // 全部做完了：一张卡说完，下面只留折叠的已完成
-                        Section {
-                            doneCard
-                        } header: {
-                            Text("待办").pinnedHeader()
+                        if dayOnly {
+                            dayTimeline
+                        } else {
+                            allTasks
                         }
-                        doneSection
                     } else {
-                        quickAddSection
-
-                        // V3 分组顺序：逾期 → 今天 → 明天 → 以后 → 未安排 → 已完成（默认折叠）
-                        if !overdueItems.isEmpty {
-                            itemSection(title: "逾期", items: overdueItems, tone: .warning)
+                        let results = todos.filter {
+                            $0.title.localizedCaseInsensitiveContains(term) || $0.detail.localizedCaseInsensitiveContains(term)
                         }
-
-                        todaySection
-
-                        if !tomorrowItems.isEmpty {
-                            itemSection(title: "明天", items: tomorrowItems)
+                        if results.isEmpty {
+                            Text("没有匹配的待办").foregroundStyle(.secondary).padding(16).agendaCell()
+                        } else {
+                            ForEach(results) { todo in row(todo).padding(12).agendaCell() }
                         }
-
-                        if !laterItems.isEmpty {
-                            itemSection(title: "以后", items: laterItems)
-                        }
-
-                        if !undatedItems.isEmpty {
-                            itemSection(title: "未安排", items: undatedItems)
-                        }
-
-                        doneSection
                     }
                 }
-
             }
             .listStyle(.insetGrouped)
             .agendaCanvas()
@@ -420,85 +341,38 @@ struct TodoListView: View {
         }
     }
 
-    // MARK: V3 分组小件（标题 + 件数 / 快速添加 / 今天 / 已完成折叠）
-
-    /// 分组标题：标题 + 件数胶囊（逾期用克制的橙色提醒；「今天」那一档字重加重一档，首屏先看到它）
-    private func groupHeader(
-        _ title: String,
-        count: Int,
-        tone: StatusTone = .neutral,
-        emphasized: Bool = false
-    ) -> some View {
-        HStack(spacing: 6) {
-            Text(title)
-                .font(.footnote.weight(emphasized ? .semibold : .medium))
-                .foregroundStyle(emphasized ? Color.primary : Ink.secondary)
-
-            StatusPill(text: "\(count) 件", tone: tone, small: true)
-
-            Spacer(minLength: 0)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-        .pinnedHeader()
-    }
-
-    /// 快速添加：写完默认落在选中的那天（默认今天），保存行为原样
-    private var quickAddSection: some View {
-        Section {
-            HStack(spacing: 8) {
-                Image(systemName: "square.and.pencil")
-                    .foregroundStyle(Ink.secondary)
-                TextField(
-                    selectedIsToday ? "添加今天的待办" : "加到 \(selected.shortDay)",
-                    text: $quickTitle
-                )
-                .focused($quickFocused)
-                .submitLabel(.done)
-                .onSubmit(addQuick)
-
-                if !quickTitle.isEmpty {
-                    Button("记上", action: addQuick)
-                        .font(PaperType.action)
-                        .frame(minHeight: 44)
-                }
-            }
-            .cardRow()
-        } header: {
-            Text(dayOnly ? selected.fullDayText : overviewText).pinnedHeader()
-        }
-    }
-
-    /// 一个普通分组：未完成的那些行 + 带件数的标题；空着的组不摆出来
-    @ViewBuilder
-    private func itemSection(
-        title: String,
-        items: [TodoItem],
-        tone: StatusTone = .neutral
-    ) -> some View {
-        Section {
+    // Keep every date on one continuous rail, including rows finishing their completion animation.
+    @ViewBuilder private var allTasks: some View {
+        let items = chronologicalTasks
+        if !items.isEmpty {
             timelineRows(items, showDay: true)
-        } header: {
-            groupHeader(title, count: items.count, tone: tone)
         }
+        doneSection
     }
 
-    /// 今天：首屏第一焦点。这一档永远摆出来（空着就给一句「今天没有安排」），件数照实写
-    @ViewBuilder
-    private var todaySection: some View {
-        let items = todayItems
-        Section {
-            if items.isEmpty {
-                Text("今天没有安排").font(.subheadline).foregroundStyle(Ink.secondary).agendaPanel()
-            } else {
-                timelineRows(items, showDay: false)
+    private var quickAddSection: some View {
+        HStack(spacing: 8) {
+            Button { showingAdd = true } label: {
+                Image(systemName: "square.and.pencil").foregroundStyle(Ink.secondary)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel("新建待办详情")
+            TextField(
+                selectedIsToday ? "添加今天的待办" : "加到 \(selected.shortDay)",
+                text: $quickTitle
+            )
+            .focused($quickFocused)
+            .submitLabel(.done)
+            .onSubmit(addQuick)
+
+            if !quickTitle.isEmpty {
+                Button("记上", action: addQuick)
+                    .font(PaperType.action).buttonStyle(.borderless)
+                    .frame(minHeight: 44)
             }
-        } header: {
-            groupHeader("今天", count: items.count, emphasized: true)
         }
+        .padding(.leading, 4).padding(.trailing, 16).frame(minHeight: 48).agendaCell()
     }
 
-    /// 已完成：默认折叠。标题本身就是开关（点一下展开 / 收起），件数在胶囊里照实写
     private var doneHeader: some View {
         Button {
             toggleDoneExpanded()
@@ -508,12 +382,11 @@ struct TodoListView: View {
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(Ink.secondary)
 
-                StatusPill(text: "\(done.count) 件", tone: .neutral, small: true)
+                Text("\(done.count)").font(.footnote).foregroundStyle(.secondary)
 
                 Spacer(minLength: 8)
 
                 HStack(spacing: 3) {
-                    Text(doneExpanded ? "收起" : "展开")
                     Image(systemName: "chevron.down")
                         .font(.system(size: 10, weight: .semibold))
                         .rotationEffect(.degrees(doneExpanded ? 180 : 0))
@@ -521,7 +394,7 @@ struct TodoListView: View {
                 .font(.caption)
                 .foregroundStyle(Ink.secondary)
             }
-            .frame(minHeight: 32)
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -530,7 +403,7 @@ struct TodoListView: View {
         .accessibilityValue(doneExpanded ? "已展开" : "已折叠")
         .accessibilityHint(doneExpanded ? "双击收起" : "双击展开")
         .accessibilityAddTraits(.isButton)
-        .pinnedHeader()
+        .padding(.horizontal, 16).agendaCell()
     }
 
     private func toggleDoneExpanded() {
@@ -538,79 +411,18 @@ struct TodoListView: View {
         withAnimation(Motion.rows(reduceMotion)) { doneExpanded.toggle() }
     }
 
-    // MARK: 空状态（放进卡片里，不再覆盖在列表上）
-
-    /// 已全部完成
-    private var doneCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Image(systemName: "checkmark.circle")
-                .font(.title2)
-                .foregroundStyle(Ink.secondary)
-                .breathing()
-                .accessibilityHidden(true)
-
-            Text("都做完了")
-                .font(PaperType.headline)
-
-            Text("已完成 \(done.count) 件，可在下方展开查看。")
-                .font(.subheadline)
-                .foregroundStyle(Ink.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Button("再加一件") { showingAdd = true }
-                .buttonStyle(InkSolidButtonStyle())
-
-            // 清除已完成：自己一行，不再和主按钮挤在同一个 HStack 里
-            Button {
-                confirmingClearDone = true
-            } label: {
-                Text("清除已完成的 \(done.count) 件")
-                    .font(.subheadline)
-                    .foregroundStyle(Ink.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.vertical, 8)
-        .cardRow()
-    }
-
-    @ViewBuilder
-    private var doneSection: some View {
-        if !done.isEmpty {
-            Section {
-                if doneExpanded {
-                    ForEach(Array(done.enumerated()), id: \.element.id) { index, todo in
-                        row(todo)
-                            .cardRow(top: index == 0, bottom: index == done.count - 1)
-                    }
-                }
-            } header: {
-                doneHeader
-            }
-
+    @ViewBuilder private var doneSection: some View {
+        let finished = done
+        if !finished.isEmpty {
+            doneHeader
             if doneExpanded {
-                // 清除已完成：单独一张卡、单独一行；展开后才露出来，折叠时不会误触到
-                Section {
-                    Button(role: .destructive) {
-                        confirmingClearDone = true
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "trash")
-                                .font(.footnote.weight(.semibold))
-                            Text("清除已完成的 \(done.count) 件")
-                                .font(.subheadline)
-                            Spacer(minLength: 0)
-                        }
-                        .foregroundStyle(Color(uiColor: .systemRed))
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .cardRow()
-                }
+                ForEach(finished) { todo in row(todo).padding(12).agendaCell() }
+                Button(role: .destructive) {
+                    confirmingClearDone = true
+                } label: {
+                    Label("清除已完成的 \(finished.count) 件", systemImage: "trash")
+                        .font(.subheadline).frame(minHeight: 44)
+                }.buttonStyle(.borderless).padding(.horizontal, 16).agendaCell()
             }
         }
     }
@@ -634,15 +446,6 @@ struct TodoListView: View {
             }
             .disabled(todos.isEmpty)
             .accessibilityLabel("分享待办")
-    }
-
-    private var overviewText: String {
-        var parts = ["未完成 \(open.count) 件"]
-        if !overdueItems.isEmpty { parts.append("逾期 \(overdueItems.count) 件") }
-        if let earliest = overdueItems.first?.dueDate {
-            parts.append("最早 \(earliest.shortDay)")
-        }
-        return parts.joined(separator: " · ")
     }
 
     private func row(_ todo: TodoItem, timeline: Bool = false) -> some View {

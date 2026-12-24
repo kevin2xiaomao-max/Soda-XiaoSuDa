@@ -49,12 +49,12 @@ struct CalendarView: View {
                             withAnimation(reduceMotion ? nil : limber.panel) { compactWeek.toggle() }
                         } label: {
                             Label(compactWeek ? "展开月历" : "收起为周历", systemImage: compactWeek ? "chevron.down" : "chevron.up")
-                                .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                                .labelStyle(.iconOnly).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
                         }.buttonStyle(.plain)
-                    }.agendaPanel()
+                    }.padding(.horizontal, 12).padding(.top, 8).agendaCell()
+                    daySection
                 }
-                daySection
             }
             .listStyle(.insetGrouped)
             .agendaCanvas()
@@ -117,7 +117,13 @@ struct CalendarView: View {
             : AnyLayout(HStackLayout(spacing: 8))
         let events = dayItems
         let completed = events.filter(\.isDone).count
-        return Section {
+        return Group {
+            layout {
+                Text(selected.fullDayText + " · " + selectedLunarText).fixedSize(horizontal: false, vertical: true)
+                if !agendaSize.isAccessibilitySize { Spacer() }
+                if !events.isEmpty { Text("已完成 \(completed)/\(events.count)").monospacedDigit().fixedSize(horizontal: true, vertical: false) }
+            }.font(.subheadline.weight(.medium))
+                .padding(.horizontal, 16).accessibilityAddTraits(.isHeader).agendaCell()
             if events.isEmpty {
                 AgendaEmpty(title: "这天还没有安排") { showingAdd = true }
             } else {
@@ -127,12 +133,6 @@ struct CalendarView: View {
                     }.agendaCell()
                 }
             }
-        } header: {
-            layout {
-                Text(selected.fullDayText + " · " + selectedLunarText).fixedSize(horizontal: false, vertical: true)
-                if !agendaSize.isAccessibilitySize { Spacer() }
-                if !events.isEmpty { Text("已完成 \(completed)/\(events.count)").monospacedDigit().fixedSize(horizontal: true, vertical: false) }
-            }.pinnedHeader()
         }
     }
 

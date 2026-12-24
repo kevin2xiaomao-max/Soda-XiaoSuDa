@@ -39,7 +39,7 @@ struct BusinessRecurringPanel: View {
         ) {
             if rules.isEmpty {
                 CardLine {
-                    Text("还没设周期规则。房租、水电这类固定支出可以设成每月自动记一笔。")
+                    Text("暂无周期规则")
                         .font(.subheadline)
                         .foregroundStyle(Ink.secondary)
                         .fixedSize(horizontal: false, vertical: true)

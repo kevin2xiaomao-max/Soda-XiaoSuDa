@@ -29,64 +29,29 @@ struct MemoListView: View {
         }
     }
 
-    private var pinned: [Memo] { found.filter(\.isPinned) }
-
     var body: some View {
         let matches = found
         let pinned = matches.filter(\.isPinned)
         let others = matches.filter { !$0.isPinned }
         List {
-            // 搜索入口统一：列表头一格，筛本页这一份数据
-            ModuleSearchField(prompt: "搜标题或内容", query: $query, label: "搜索备忘")
-                .listRowInsets(EdgeInsets())
-
-            if memos.isEmpty {
-                // 空状态统一走 EmptyStateView，放在一张实色卡里（和客户簿、配送列表同一套）
-                Section {
-                    EmptyStateView(
-                        icon: "note.text",
-                        title: "还没有记下什么",
-                        message: "记下进货价格、设备保修电话，或随手想到的事。"
-                    ) {
-                        Button("写第一条") { showingAdd = true }
-                            .buttonStyle(InkSolidButtonStyle())
-                    }
-                    .cardRow()
-                }
-            } else if matches.isEmpty {
-                Section {
-                    ModuleSearchEmptyCard(
-                        keyword: keyword,
-                        hint: "换个词试试：标题和内容都会搜。"
-                    ) {
-                        query = ""
-                    }
-                }
-            } else {
-                if !pinned.isEmpty {
-                    Section {
+            Section {
+                ModuleSearchField(prompt: "搜索备忘", query: $query, label: "搜索备忘", inline: true)
+                if memos.isEmpty {
+                    Button { showingAdd = true } label: {
+                        Label("新建备忘", systemImage: "square.and.pencil").frame(minHeight: 44)
+                    }.buttonStyle(.borderless).padding(.horizontal, 16).agendaCell()
+                } else if matches.isEmpty {
+                    Text("没有匹配的备忘").foregroundStyle(.secondary).padding(16).agendaCell()
+                } else {
+                    if !pinned.isEmpty {
                         rows(pinned)
-                    } header: {
-                        ModuleGroupHeader(title: "置顶", count: pinned.count, unit: "条")
+                        if !others.isEmpty {
+                            Text("其他备忘").font(.subheadline.weight(.medium))
+                                .foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+                                .padding(.horizontal, 16).agendaCell()
+                        }
                     }
-                }
-
-                if !others.isEmpty {
-                    Section {
-                        rows(others)
-                    } header: {
-                        ModuleGroupHeader(
-                            title: pinned.isEmpty ? "全部备忘" : "其他备忘",
-                            count: others.count,
-                            unit: "条",
-                            emphasized: true
-                        )
-                    }
-                }
-
-                Section {
-                    Text(overviewNote)
-                        .sectionNote()
+                    rows(others)
                 }
             }
         }
@@ -153,17 +118,6 @@ struct MemoListView: View {
                 }
             }
         }
-    }
-
-    /// 卡片下面一句脚注：和待办页、配送列表同一个脚注样式
-    private var overviewNote: String {
-        if !keyword.isEmpty {
-            return "在本页 \(memos.count) 条备忘里筛出 \(found.count) 条。"
-        }
-        var parts = ["共 \(memos.count) 条"]
-        if !pinned.isEmpty { parts.append("置顶 \(pinned.count) 条") }
-        parts.append("右滑置顶，左滑删除")
-        return parts.joined(separator: " · ")
     }
 
     private func add(_ text: String) {
@@ -338,8 +292,6 @@ struct AddMemoView: View {
                         .frame(minHeight: 140, alignment: .topLeading)
                     VoiceFill(text: $content)
 
-                    Text("保存后点开还能改，左滑可以置顶或删掉。")
-                        .formNote()
                 }
                 .paperRowFill()
             }

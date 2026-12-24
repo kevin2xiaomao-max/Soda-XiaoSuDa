@@ -213,7 +213,7 @@ struct BusinessView: View {
     }
 
     private var recurringSentence: String {
-        guard let first = rules.first else { return "还没设规则，房租水电可以自动记。" }
+        guard let first = rules.first else { return "" }
         return "\(first.title) · 每月 \(first.dayOfMonth) 日"
     }
 

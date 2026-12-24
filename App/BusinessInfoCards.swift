@@ -70,10 +70,6 @@ struct BusinessTrendEntryCard: View {
                             Text("近 6 月 / 近 12 月")
                                 .font(PaperType.action)
                                 .foregroundStyle(.primary)
-                            Text("按月看收入柱子，横滑看每个月。")
-                                .font(.caption)
-                                .foregroundStyle(Ink.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
                         }
 
                         Spacer(minLength: 8)
@@ -100,7 +96,6 @@ struct BusinessBlankCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label("这段时间还没有账目", systemImage: "chart.bar").font(.headline)
-            Text("记下第一笔收支，查看经营趋势。").font(.subheadline).foregroundStyle(.secondary)
             Button("记一笔", action: onAdd).buttonStyle(InkSolidButtonStyle())
         }.frame(maxWidth: .infinity, alignment: .leading).padding(16).glassCard()
     }

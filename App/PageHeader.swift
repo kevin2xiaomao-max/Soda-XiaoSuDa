@@ -143,6 +143,13 @@ extension View {
             header().fixedSize(horizontal: false, vertical: true)
             self.frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
+                .mask {
+                    VStack(spacing: 0) {
+                        Color.black
+                        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                            .frame(height: 16)
+                    }
+                }
         }
         .pageBackground()
     }

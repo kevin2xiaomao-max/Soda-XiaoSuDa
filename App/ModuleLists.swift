@@ -37,10 +37,23 @@ struct ModuleSearchField: View {
     let prompt: String
     @Binding var query: String
     var label: String = "搜索"
+    var inline = false
 
     @FocusState private var focused: Bool
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if inline {
+            field.padding(.horizontal, 16).padding(.top, 4).agendaCell()
+        } else {
+            field.padding(.horizontal, 12)
+                .glassCard(.strong, radius: 16)
+                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+        }
+    }
+
+    private var field: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 15, weight: .medium))
@@ -64,20 +77,14 @@ struct ModuleSearchField: View {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 15))
                         .foregroundStyle(Ink.tertiary)
-                        .frame(width: 32, height: 32)
+                        .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("清空搜索")
             }
         }
-        .padding(.horizontal, 12)
         .frame(minHeight: 44)
-        // 自己一块卡，不靠 listRowBackground：键盘弹起时列表一滚，行底会被行框裁掉一半
-        .glassCard(.strong, radius: 16)
-        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-        .listRowSeparator(.hidden)
-        .listRowBackground(Color.clear)
     }
 }
 

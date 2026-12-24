@@ -1,7 +1,7 @@
-name: Soda R3.7.3 unsigned IPA
+name: Soda R3.7.4 unsigned IPA
 on:
   push:
-    branches: ['r35-full-source', 'r36-full-source', 'r37-full-source', 'r371-full-source', 'r372-full-source', 'r373-full-source']
+    branches: ['r35-full-source', 'r36-full-source', 'r37-full-source', 'r371-full-source', 'r372-full-source', 'r373-full-source', 'r374-full-source']
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,18 +30,19 @@ jobs:
           python3 -B Tools/test_studio.py -v
           python3 -B Tools/test_agenda.py -v
           python3 -B Tools/test_polish.py -v
+          python3 -B Tools/test_continuity.py -v
           python3 -B Tools/test_agenda_host.py
           python3 -B Tools/test_studio_host.py
           python3 -B Tools/test_limber_host.py
       - name: Verify standalone app first
         run: |
           set -o pipefail
-          python3 Tools/make_project.py --bundle com.xiaozhu.Soda --build 3704
+          python3 Tools/make_project.py --bundle com.xiaozhu.Soda --build 3705
           xcodebuild -project Core/Soda.xcodeproj -target Soda -configuration Release -sdk iphoneos SYMROOT="$PWD/core-out" OBJROOT="$PWD/core-obj" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" SWIFT_COMPILATION_MODE=incremental build 2>&1 | tee core-build.log
           test -f "$PWD/core-out/Release-iphoneos/Soda.app/Soda"
           test ! -e "$PWD/core-out/Release-iphoneos/Soda.app/PlugIns/SodaWidgets.appex"
       - name: Generate project with widgets
-        run: python3 Tools/make_project.py --bundle com.xiaozhu.Soda --widgets --build 3704
+        run: python3 Tools/make_project.py --bundle com.xiaozhu.Soda --widgets --build 3705
       - name: Build unsigned iphoneos Release
         run: |
           set -o pipefail
@@ -60,17 +61,17 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :CFBundleIcons dict" -c "Add :CFBundleIcons:CFBundlePrimaryIcon dict" -c "Add :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconFiles array" -c "Add :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconFiles:0 string AppIcon" "$app/Info.plist" || true
           plutil -p "$app/Info.plist" | tee app-plist.txt
           plutil -p "$appex/Info.plist" | tee appex-plist.txt
-          grep -q '3.7.3' app-plist.txt; grep -q '3704' app-plist.txt
+          grep -q '3.7.4' app-plist.txt; grep -q '3705' app-plist.txt
           grep -q 'NSSupportsLiveActivities' app-plist.txt
           grep -q 'com.apple.widgetkit-extension' appex-plist.txt
           test ! -e "$app/embedded.mobileprovision"
           mkdir -p Payload dist
           cp -R "$app" Payload/
-          zip -qry dist/Soda-3.7.3-3704-Full-Unsigned.ipa Payload
-          unzip -t dist/Soda-3.7.3-3704-Full-Unsigned.ipa | tail -1
-          (cd dist && shasum -a 256 Soda-3.7.3-3704-Full-Unsigned.ipa > Soda-3.7.3-3704-Full-Unsigned.ipa.sha256 && cat Soda-3.7.3-3704-Full-Unsigned.ipa.sha256)
-          unzip -l dist/Soda-3.7.3-3704-Full-Unsigned.ipa | tee ipa-list.txt
-          python3 Tools/check_ipa.py dist/Soda-3.7.3-3704-Full-Unsigned.ipa --widgets
+          zip -qry dist/Soda-3.7.4-3705-Full-Unsigned.ipa Payload
+          unzip -t dist/Soda-3.7.4-3705-Full-Unsigned.ipa | tail -1
+          (cd dist && shasum -a 256 Soda-3.7.4-3705-Full-Unsigned.ipa > Soda-3.7.4-3705-Full-Unsigned.ipa.sha256 && cat Soda-3.7.4-3705-Full-Unsigned.ipa.sha256)
+          unzip -l dist/Soda-3.7.4-3705-Full-Unsigned.ipa | tee ipa-list.txt
+          python3 Tools/check_ipa.py dist/Soda-3.7.4-3705-Full-Unsigned.ipa --widgets
       - name: Simulator build and launch
         run: |
           set -o pipefail

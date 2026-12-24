@@ -55,7 +55,6 @@ struct TodayAgendaCard: View {
     private static let previewCount = 3
 
     private var preview: [TodoItem] { Array(agenda.prefix(Self.previewCount)) }
-    private var restCount: Int { max(agenda.count - Self.previewCount, 0) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -70,28 +69,7 @@ struct TodayAgendaCard: View {
                     }
                 }
                 .padding(.top, 4)
-                .padding(.bottom, restCount > 0 ? 8 : 16)
-
-                if restCount > 0 {
-                    Button {
-                        Haptics.tap()
-                        onOpen()
-                    } label: {
-                        HStack(spacing: 6) {
-                            Text("还有 \(restCount) 件 · 查看全部")
-                            Image(systemName: "chevron.down")
-                                .font(.caption2.weight(.semibold))
-                            Spacer(minLength: 0)
-                        }
-                        .font(.subheadline)
-                        .foregroundStyle(Ink.secondary)
-                        .padding(.horizontal, TodayLayout.paddingH)
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("还有 \(restCount) 件待办，查看全部")
-                }
+                .padding(.bottom, 16)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -116,9 +94,8 @@ struct TodayAgendaCard: View {
                 onOpen()
             } label: {
                 HStack(spacing: 4) {
-                    Text("查看全部").font(.subheadline)
                     Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
-                }.fixedSize(horizontal: true, vertical: false).frame(minHeight: 44).contentShape(Rectangle())
+                }.fixedSize(horizontal: true, vertical: false).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }.buttonStyle(.pressScale).accessibilityLabel("查看全部待办")
         }
         .padding(.horizontal, TodayLayout.paddingH)

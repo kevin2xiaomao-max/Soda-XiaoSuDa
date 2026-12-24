@@ -239,7 +239,7 @@ struct BusinessInsightHero: View {
             Text(
                 budget > 0
                     ? "已用 \(Privacy.money(monthExpense)) / \(Privacy.money(budget))"
-                    : "设一个数，这条线才有意义；近 7 天收了 \(Privacy.money(snapshot.weekTotal))。"
+                    : "近 7 天收入  \(Privacy.money(snapshot.weekTotal))。"
             )
             .font(.caption2)
             .monospacedDigit()

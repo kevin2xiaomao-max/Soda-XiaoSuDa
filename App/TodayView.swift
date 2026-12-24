@@ -161,13 +161,13 @@ struct TodayView: View {
     private var emptyCardLine: String {
         if receivables.isEmpty {
             return isToday
-                ? "来了买卖，记一笔就有数了；没空打字就说一句。"
-                : "这天既没有账，也没有要做的事。"
+                ? "今天暂无记录"
+                : "当天暂无记录"
         }
         let count = receivables.count
         return isToday
-            ? "还没有新的记账和待办。另有 \(count) 笔钱还没收到，就在旁边。"
-            : "这天没有记账和待办。另有 \(count) 笔钱还没收到，就在旁边。"
+            ? "今天暂无记录 · 待收 \(count) 笔"
+            : "当天暂无记录 · 待收 \(count) 笔"
     }
 
     private var isToday: Bool { calendar.isDateInToday(selected) }
@@ -180,7 +180,7 @@ struct TodayView: View {
 
     /// 收款大卡的那句副文（藏金额时只提示不看数）
     private var heroSubtitle: String {
-        amountHidden ? "金额已隐藏，点金额旁边的眼睛看回来。" : (hasAnything ? deltaText : emptyCardLine)
+        amountHidden ? "金额已隐藏" : (hasAnything ? deltaText : emptyCardLine)
     }
 
     /// 本月收款 vs 上月：大卡里那颗小胶囊（只比已经收到的钱，和收入口径一致）
@@ -386,7 +386,7 @@ struct TodayView: View {
     }
 
     private func heroSubtitle(_ snap: TodaySnapshot) -> String {
-        if amountHidden { return "金额已隐藏，点金额旁边的眼睛看回来。" }
+        if amountHidden { return "金额已隐藏" }
         if snap.hasAnything {
             if snap.dayIncome == 0 { return "这天没有收款" }
             if snap.previousIncome == 0 { return "前一天没有收款，不比涨跌" }
@@ -396,12 +396,12 @@ struct TodayView: View {
         }
         if snap.receivables.isEmpty {
             return isToday
-                ? "来了买卖，记一笔就有数了；没空打字就说一句。"
-                : "这天既没有账，也没有要做的事。"
+                ? "今天暂无记录"
+                : "当天暂无记录"
         }
         return isToday
-            ? "还没有新的记账和待办。另有 \(snap.receivables.count) 笔钱还没收到，就在旁边。"
-            : "这天没有记账和待办。另有 \(snap.receivables.count) 笔钱还没收到，就在旁边。"
+            ? "今天暂无记录 · 待收 \(snap.receivables.count) 笔"
+            : "当天暂无记录 · 待收 \(snap.receivables.count) 笔"
     }
 
     // MARK: 视图
@@ -578,16 +578,17 @@ struct TodayView: View {
     }
 
     @ViewBuilder private func priorityLine(_ snap: TodaySnapshot, hidden: Set<HomeSection>) -> some View {
-        if !hidden.contains(.deliveries), snap.dayDeliveries.contains(where: { $0.lateMinutes != nil }) {
-            priorityButton("有配送已超过约定时间", icon: "bicycle", warning: true) { showingDeliveries = true }
+        let late = snap.dayDeliveries.filter { $0.lateMinutes != nil }.count
+        if !hidden.contains(.deliveries), late > 0 {
+            priorityButton("配送超时 \(late) 单", icon: "bicycle", warning: true) { showingDeliveries = true }
         } else if !hidden.contains(.tasks), snap.agendaOverdueCount > 0 {
             priorityButton("\(snap.agendaOverdueCount) 项待办已逾期", icon: "clock", warning: true) { openZoom(.agenda) }
         } else if !hidden.contains(.money), snap.overdueCount > 0 {
             priorityButton("\(snap.overdueCount) 笔款项已逾期", icon: "wallet.bifold", warning: true) { openNudge() }
         } else if !hidden.contains(.deliveries), !snap.dayDeliveries.isEmpty {
-            priorityButton("今天还有 \(snap.dayDeliveries.count) 单待送", icon: "bicycle") { showingDeliveries = true }
+            priorityButton("待送 \(snap.dayDeliveries.count) 单", icon: "bicycle") { showingDeliveries = true }
         } else if !hidden.contains(.tasks), !snap.agenda.isEmpty {
-            priorityButton("今天还有 \(snap.agenda.count) 项待办", icon: "checklist") { openZoom(.agenda) }
+            priorityButton("待处理 \(snap.agenda.count) 件", icon: "checklist") { openZoom(.agenda) }
         }
     }
 
@@ -626,7 +627,6 @@ struct TodayView: View {
                             .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 14))
                         VStack(alignment: .leading, spacing: 4) {
                             Text("AI 中心").font(PaperType.headline).foregroundStyle(Color.primary)
-                            Text("查账、试算增收或识别小票").font(.caption).foregroundStyle(Ink.secondary)
                         }
                         Spacer(minLength: 4)
                         Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Ink.secondary)
@@ -651,7 +651,7 @@ struct TodayView: View {
             TodayAgendaCard(
                 agenda: snap.agenda,
                 overdueCount: snap.agendaOverdueCount,
-                title: isToday ? "今日待办" : "这天待办",
+                title: isToday ? "待处理" : selected.shortDay + " · 待处理",
                 emptyLine: isToday ? "今天没有要做的事。" : "这天没有要做的事。",
                 zoomed: zoomCard == .agenda,
                 namespace: zoomNamespace,
@@ -709,7 +709,7 @@ struct TodayView: View {
         let total = snap.paperDueTotal
         return Button { openZoom(.agenda) } label: {
             VStack(alignment: .leading, spacing: 8) {
-                Text(isToday ? "今日待办" : "这天待办").font(.caption.weight(.semibold)).foregroundStyle(Ink.secondary)
+                Text(isToday ? "今日完成" : selected.shortDay + " · 完成").font(.caption.weight(.semibold)).foregroundStyle(Ink.secondary)
                 HStack(spacing: 6) {
                     if done > 0 {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(ThemeSemantic.brand)
@@ -718,14 +718,10 @@ struct TodayView: View {
                     Text(total == 0 ? "暂无" : "\(done)/\(total)").font(PaperType.metric).monospacedDigit()
                 }
                     .foregroundStyle(Color.primary).minimumScaleFactor(0.65).lineLimit(1)
-                HStack(spacing: 4) {
-                    ForEach(0..<5, id: \.self) { index in
-                        let fill = total > 0 && Double(index + 1) / 5 <= Double(done) / Double(total)
-                        Capsule().fill(fill ? Brand.color : Color.secondary.opacity(0.18)).frame(height: 5)
-                    }
-                }.accessibilityHidden(true)
-                Text(snap.agenda.isEmpty ? "没有待处理事项" : "\(snap.agenda.count) 件待处理（含逾期）").font(.caption).foregroundStyle(Ink.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if total > 0 {
+                    ProgressView(value: Double(done), total: Double(total))
+                        .tint(Brand.color).accessibilityHidden(true)
+                }
             }
             .padding(16)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -1059,18 +1055,8 @@ struct TodayView: View {
                         zoomRows(card, snap)
                     }
 
-                    Rectangle()
-                        .fill(Paper.hairline)
-                        .frame(height: 0.5)
-
-                    Text(zoomFootnote(card))
-                        .font(.caption)
-                        .foregroundStyle(Ink.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
                 }
-                .padding(.bottom, 2)
+                .padding(.bottom, 12)
                 // 弹层统一走实色面板（不是玻璃）：整屏大玻璃会把底下的字透上来
                 .solidPanel(radius: Radius.sheet)
                 .padding(.horizontal, 16)
@@ -1099,10 +1085,6 @@ struct TodayView: View {
     private func needsZoomScroll(_ card: OpenCard, _ snap: TodaySnapshot) -> Bool {
         if card == .agenda { return snap.agenda.count > 5 }
         return snap.dayEntries.count > 5
-    }
-
-    private func zoomFootnote(_ card: OpenCard) -> String {
-        card == .agenda ? "点圆圈完成，点标题编辑，长按可删除。" : "点一行就改这一笔；长按可以删除。"
     }
 
     @ViewBuilder
@@ -1338,7 +1320,7 @@ struct HomeLayoutSettings: View {
                     values.move(fromOffsets: source, toOffset: target)
                     layout = values.map(\.rawValue).joined(separator: ",")
                 }
-            } header: { Text("拖动排序，关闭开关可隐藏") }
+            } header: { Text("首页模块") }
             footer: { Text("日期和营业总览固定在顶部。临期等提醒仅在有内容时出现，隐藏模块会保留原数据。") }
             Button("恢复默认布局") { layout = ""; hidden = "" }.settingsRow()
         }.environment(\.editMode, .constant(.active)).settingsListChrome()

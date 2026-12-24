@@ -113,8 +113,8 @@ struct ReceivableBanner: View {
                  : "\(entries.count) 笔待收 · 尚未到期")
                 .font(.subheadline).foregroundStyle(overdueCount > 0 ? Warning.ink : Ink.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            if log != nil {
-                Text(footline).font(.caption).foregroundStyle(Ink.secondary)
+            if let log {
+                Text("\(log.at.clockText) · 已催 \(log.count) 家").font(.caption).foregroundStyle(Ink.secondary)
             }
         }
         .padding(16)
@@ -123,51 +123,15 @@ struct ReceivableBanner: View {
         .glassCard(.light)
     }
 
-    private var footline: String {
-        if let log {
-            return "\(log.at.clockText) 催了 \(log.count) 家，等回款"
-        }
-        return overdueCount > 0
-            ? "有 \(overdueCount) 笔已经过约定日，点开逐家催一遍"
-            : "点开逐家催一遍，催完这里会变成「已催款」"
-    }
-
     private var viewCapsule: some View {
-        HStack(spacing: 3) {
-            Text("查看")
-                .font(.footnote.weight(.semibold))
-            Image(systemName: "chevron.down")
-                .font(.system(size: 10, weight: .bold))
-        }
-        .foregroundStyle(Color.primary)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-        .frame(minHeight: 34)
-        .background(Color.primary.opacity(0.08), in: Capsule(style: .continuous))
-
+        Image(systemName: "chevron.down")
+            .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+            .accessibilityHidden(true)
     }
 
     private var emptyCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 5) {
-                Image(systemName: "checkmark.seal")
-                    .font(.caption2.weight(.semibold))
-                Text("待收")
-                    .font(.caption.weight(.semibold))
-                Spacer(minLength: 6)
-                StatusPill(text: "已收齐", tone: .success, icon: "checkmark", small: true)
-            }
-            .foregroundStyle(Ink.tertiary)
-
-            Text("目前没有待收款。")
-                .font(PaperType.action)
-                .foregroundStyle(.primary)
-
-            Text("有欠款时会在这里列出笔数、金额和最久欠了多少天。")
-                .font(.caption)
-                .foregroundStyle(Ink.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
+        Label("暂无待收款", systemImage: "checkmark.seal")
+            .font(PaperType.action).frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16)
         .padding(.vertical, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
