@@ -111,38 +111,46 @@ struct ReportRail: View {
     let historical: Bool
     let pick: (ReportPeriod) -> Void
     @Namespace private var pill
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.visualQuality) private var quality
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(ReportPeriod.allCases, id: \.self) { item in
-                    let active = item == selected
-                    Button { pick(item) } label: {
-                        HStack(spacing: 4) {
-                            if active { Image(systemName: item == .custom ? "calendar" : "checkmark").accessibilityHidden(true) }
-                            Text(item == .month && historical ? "按月" : item.rawValue).fixedSize()
-                        }
-                        .font(PaperType.action).padding(.horizontal, active ? 15 : 12)
-                        .frame(minHeight: 44)
+        Group {
+            if typeSize.isAccessibilitySize {
+                ScrollView(.horizontal, showsIndicators: false) { options }
+            } else {
+                options
+            }
+        }
+        .padding(4)
+        .glassCard(.light, radius: 26)
+    }
+
+    private var options: some View {
+        HStack(spacing: 4) {
+            ForEach(ReportPeriod.allCases, id: \.self) { item in
+                let active = item == selected
+                Button { pick(item) } label: {
+                    Text(item == .month && historical ? "按月" : item.rawValue)
+                        .font(.subheadline.weight(active ? .semibold : .medium))
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                        .padding(.horizontal, typeSize.isAccessibilitySize ? 14 : 2)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                         .foregroundStyle(active ? Brand.foreground(for: scheme) : Color.primary)
                         .background {
                             if active {
                                 Capsule().fill(Brand.tint(for: scheme))
                                     .matchedGeometryEffect(id: "period", in: pill)
-                            } else {
-                                Capsule().fill(Paper.card)
                             }
-                        }
-                    }
-                    .buttonStyle(.pressScale)
-                    .accessibilityAddTraits(active ? [.isSelected] : [])
+                        }.contentShape(Capsule())
                 }
+                .buttonStyle(.pressScale)
+                .accessibilityAddTraits(active ? [.isSelected] : [])
             }
-            .animation(reduced || !quality.animates ? nil : limber.selection, value: selected)
         }
+        .animation(reduced || !quality.animates ? nil : limber.selection, value: selected)
     }
 }
 

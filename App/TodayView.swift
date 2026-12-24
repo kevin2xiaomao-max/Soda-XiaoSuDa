@@ -418,17 +418,12 @@ struct TodayView: View {
                 .padding(.bottom, 32)
             }
             .scrollIndicators(.hidden)
-            // 页底：T1 起全 App 统一为令牌 background（浅白 / 深中性近黑），
-            // 支持本机壁纸，铺满整屏（含安全区）；页眉直接浮在它上面（`band: .none`）。
-            .pageBackground()
-            .undoInset($undo)
-            // 顶上是页眉浮在壁纸上：内容滚到标题后面时用系统那道柔和边缘化一下，
-            // 不再铺一条不透明的带子（那样深色下会切成上下两块）
             .scrollEdgeEffectStyle(.soft, for: .top)
             .scrollEdgeEffectHidden(true, for: .bottom)
-            .safeAreaInset(edge: .top, spacing: 0) {
+            .shopViewport {
                 TodayHeaderBar(date: selected, onVoice: { showingVoice = true }, onAdd: { draft = EntryDraft(date: selected) })
             }
+            .undoInset($undo)
             .toolbar(.hidden, for: .navigationBar)
             .toolbar(.hidden, for: .tabBar)
             .onChange(of: showTabBar, initial: true) { _, visible in
@@ -847,14 +842,14 @@ struct TodayView: View {
 
         if !items.isEmpty {
             BentoPanel(
-                title: "今天要送",
+                title: isToday ? "今天要送" : "当天配送",
                 note: "\(all.count) 单",
                 footnote: snap.pendingDeliveryCount > all.count
                     ? "另有 \(snap.pendingDeliveryCount - all.count) 单排在别的日子，在配送列表里。"
                     : nil
             ) {
-                ForEach(Array(items.enumerated()), id: \.element.id) { index, delivery in
-                    CardLine(showsDivider: index < items.count - 1 || all.count > items.count) {
+                ForEach(items) { delivery in
+                    CardLine(showsDivider: false) {
                         DeliveryRow(delivery: delivery) {
                             editingDelivery = delivery
                         }

@@ -40,18 +40,18 @@ struct AgendaLine<Content: View>: View {
             } else {
                 HStack(alignment: .top, spacing: 4) {
                     stamp.frame(width: 62, height: 44, alignment: .trailing)
-                        .lineLimit(1).minimumScaleFactor(0.72).padding(.top, 8)
-                    Color.clear.frame(width: 14).frame(maxHeight: .infinity).overlay {
+                        .lineLimit(1).minimumScaleFactor(0.72).padding(.top, 10)
+                    Color.clear.frame(width: 12).frame(maxHeight: .infinity).overlay {
                         GeometryReader { proxy in
-                            let mid: CGFloat = 30
+                            let mid: CGFloat = 32
                             Path { line in
-                                line.move(to: CGPoint(x: 7, y: first ? mid : 0))
-                                line.addLine(to: CGPoint(x: 7, y: last ? mid : proxy.size.height))
+                                line.move(to: CGPoint(x: 6, y: first ? mid : 0))
+                                line.addLine(to: CGPoint(x: 6, y: last ? mid : proxy.size.height))
                             }.stroke(Color.secondary.opacity(0.3), lineWidth: 1)
-                            Circle().fill(ink).frame(width: 7, height: 7).position(x: 7, y: mid)
+                            Circle().fill(ink).frame(width: 7, height: 7).position(x: 6, y: mid)
                         }
                     }.accessibilityHidden(true)
-                    content().padding(.vertical, 8)
+                    content().padding(.vertical, 10)
                 }.fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -74,7 +74,7 @@ extension View {
         scrollContentBackground(.hidden)
             .contentMargins(.top, 8, for: .scrollContent)
             .listSectionSpacing(SodaSpacing.module)
-            .pageBackground()
+            .contentMargins(.bottom, 24, for: .scrollContent)
             .scrollEdgeEffectStyle(.soft, for: .top)
     }
 }

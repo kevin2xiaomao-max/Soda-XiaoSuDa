@@ -266,12 +266,9 @@ struct BusinessView: View {
                 reader.scrollTo(previous)
             }
             }
-            .pageBackground()
-            .undoInset($undo)
-            // 顶部给硬边界（不铺渐变模糊），底部干脆交给底栏的液态玻璃
             .scrollEdgeEffectStyle(.soft, for: .top)
             .scrollEdgeEffectHidden(true, for: .bottom)
-            .safeAreaInset(edge: .top, spacing: 0) {
+            .shopViewport {
                 PageHeader(title: "经营", band: .none, showsSidebar: true) {
 
                     Button {
@@ -284,6 +281,7 @@ struct BusinessView: View {
                     .accessibilityHint("语音识别后核对金额和日期")
                 }
             }
+            .undoInset($undo)
             .toolbar(.hidden, for: .navigationBar)
             // 抽屉打开不收底栏；只有收入趋势详情打开时隐藏 Paper dock。
             .toolbar(.hidden, for: .tabBar)

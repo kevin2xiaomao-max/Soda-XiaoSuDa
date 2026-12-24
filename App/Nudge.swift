@@ -98,40 +98,26 @@ struct ReceivableBanner: View {
     }
 
     private var card: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 5) {
-                Image(systemName: log == nil ? "banknote" : "checkmark.seal.fill")
-                    .font(.caption2.weight(.semibold))
-                Text(log == nil ? "待收" : "已催款")
-                    .font(.caption.weight(.semibold))
-                Spacer(minLength: 6)
-                if overdueCount > 0 {
-                    StatusPill(StatusDescriptor.overdue(days: oldest), small: true)
-                }
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Label(log == nil ? "待收款" : "已催款", systemImage: log == nil ? "banknote" : "checkmark.seal")
+                    .font(.headline)
+                Spacer(minLength: 4)
+                viewCapsule.fixedSize(horizontal: true, vertical: false)
             }
-            .foregroundStyle(log == nil ? Ink.tertiary : Brand.color)
-
-            HStack(alignment: .center, spacing: 12) {
-                Text(summary)
-                    .font(PaperType.action)
-                    .monospacedDigit()
-                    .foregroundStyle(.primary)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-                    .layoutPriority(1)
-
-                Spacer(minLength: 6)
-
-                viewCapsule
-            }
-
-            Text(footline)
-                .font(.caption)
-                .foregroundStyle(Ink.secondary)
+            Text(Privacy.money(total))
+                .monospacedDigit().font(.title2.weight(.semibold))
+                .lineLimit(1).minimumScaleFactor(0.55)
+            Text(overdueCount > 0
+                 ? "\(entries.count) 笔待收 · \(overdueCount) 笔逾期 · 最久 \(oldest) 天"
+                 : "\(entries.count) 笔待收 · 尚未到期")
+                .font(.subheadline).foregroundStyle(overdueCount > 0 ? Warning.ink : Ink.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            if log != nil {
+                Text(footline).font(.caption).foregroundStyle(Ink.secondary)
+            }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 16)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .glassCard(.light)
@@ -158,7 +144,7 @@ struct ReceivableBanner: View {
         .padding(.vertical, 7)
         .frame(minHeight: 34)
         .background(Color.primary.opacity(0.08), in: Capsule(style: .continuous))
-        .overlay(Capsule(style: .continuous).strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75))
+
     }
 
     private var emptyCard: some View {
@@ -173,7 +159,7 @@ struct ReceivableBanner: View {
             }
             .foregroundStyle(Ink.tertiary)
 
-            Text("没有还没收回来的钱。")
+            Text("目前没有待收款。")
                 .font(PaperType.action)
                 .foregroundStyle(.primary)
 

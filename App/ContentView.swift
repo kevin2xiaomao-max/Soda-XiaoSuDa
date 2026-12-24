@@ -994,8 +994,16 @@ private struct PaperTabDock: View {
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .padding(.bottom, 4)
-        .background(alignment: .top) { FloatingEdgeFade() }
-        .background { if dockMaterial == .solid { palette.background.ignoresSafeArea(edges: .bottom) } }
+        .background {
+            if dockMaterial == .solid {
+                palette.background.ignoresSafeArea(edges: .bottom)
+            } else {
+                Rectangle().fill(.regularMaterial)
+                    .overlay(palette.background.opacity(0.32))
+                    .ignoresSafeArea(edges: .bottom)
+                    .allowsHitTesting(false)
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("底部导航")
     }

@@ -38,6 +38,7 @@ struct MemoListView: View {
         List {
             // 搜索入口统一：列表头一格，筛本页这一份数据
             ModuleSearchField(prompt: "搜标题或内容", query: $query, label: "搜索备忘")
+                .listRowInsets(EdgeInsets())
 
             if memos.isEmpty {
                 // 空状态统一走 EmptyStateView，放在一张实色卡里（和客户簿、配送列表同一套）
@@ -62,16 +63,6 @@ struct MemoListView: View {
                     }
                 }
             } else {
-                if keyword.isEmpty {
-                    Section {
-                        BentoRow {
-                            BentoStatCard(label: "全部备忘", value: "\(memos.count)", sentence: "随时记录", icon: "note.text", tone: .paper)
-                            BentoStatCard(label: "置顶", value: "\(pinned.count)", sentence: "重要内容", icon: "pin")
-                        }
-                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                        .listRowBackground(Color.clear).listRowSeparator(.hidden)
-                    }
-                }
                 if !pinned.isEmpty {
                     Section {
                         rows(pinned)
@@ -85,7 +76,7 @@ struct MemoListView: View {
                         rows(others)
                     } header: {
                         ModuleGroupHeader(
-                            title: "全部备忘",
+                            title: pinned.isEmpty ? "全部备忘" : "其他备忘",
                             count: others.count,
                             unit: "条",
                             emphasized: true
@@ -132,13 +123,15 @@ struct MemoListView: View {
     /// 一组的行：第一行圆上角、最后一行圆下角；右滑置顶，左滑删（4.5 秒撤销），点开就改
     @ViewBuilder
     private func rows(_ items: [Memo]) -> some View {
-        ForEach(Array(items.enumerated()), id: \.element.id) { index, memo in
+        ForEach(items) { memo in
             NavigationLink {
                 MemoEditorView(memo: memo)
             } label: {
                 MemoRowView(memo: memo)
             }
-            .cardRow(top: index == 0, bottom: index == items.count - 1)
+            .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Paper.card)
             .contextMenu {
                 Button("复制为待办", systemImage: "checkmark.circle") { taskSource = memo }
             }
@@ -207,7 +200,7 @@ struct MemoRowView: View {
     let memo: Memo
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(memo.displayTitle)
                     .font(.body.weight(.semibold))
@@ -224,7 +217,7 @@ struct MemoRowView: View {
             }
 
             Text(memo.snippet)
-                .font(.caption)
+                .font(.subheadline)
                 .foregroundStyle(Ink.secondary)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
@@ -232,9 +225,9 @@ struct MemoRowView: View {
             Text(memo.updatedAt.shortDay + " " + memo.updatedAt.clockText)
                 .font(.caption2)
                 .monospacedDigit()
-                .foregroundStyle(Ink.tertiary)
+                .foregroundStyle(Ink.secondary)
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
     }
 }

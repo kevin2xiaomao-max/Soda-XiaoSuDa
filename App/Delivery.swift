@@ -19,16 +19,20 @@ struct DeliveryRow: View {
     private var stacks: Bool { typeSize.isAccessibilitySize }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            header
-
-            detailLine
-
+        VStack(alignment: .leading, spacing: 8) {
+            Button { onEdit?() } label: {
+                VStack(alignment: .leading, spacing: 6) {
+                    header
+                    detailLine
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(onEdit == nil)
             contactRow
         }
         .padding(.vertical, 2)
-        .contentShape(Rectangle())
-        .onTapGesture { onEdit?() }
         // 送达那一刻：对勾、金额变灰、胶囊换绿，一起走同一个弹簧
         .animation(reduceMotion ? nil : limber.selection, value: delivery.isDone)
         // VoiceOver：整行当一个元素一次读完（名字、状态、货品、金额），
@@ -67,61 +71,53 @@ struct DeliveryRow: View {
         }
     }
 
-    /// 状态行：胶囊 + 一行说明（货品、说好的时间或反馈），整行只占一条。
-    /// 说明挤在胶囊右边、只占一行，配送卡才能在默认字号下压到 110 以内。
-    /// 胶囊统一从 StatusDescriptor 来，和今天页、搜索结果、分组计数同规格。
     private var detailLine: some View {
-        HStack(spacing: 6) {
-            StatusPill(StatusDescriptor.delivery(delivery))
-
-            if !detailText.isEmpty {
-                Text(detailText)
-                    .font(.caption)
-                    .foregroundStyle(Ink.secondary)
-                    .lineLimit(stacks ? nil : 1)
-                    .truncationMode(.tail)
-                    .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 6) {
+            if let scheduleNote {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        StatusPill(StatusDescriptor.delivery(delivery), small: true)
+                        Text(scheduleNote).font(.caption.monospacedDigit())
+                    }.fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .leading, spacing: 4) {
+                        StatusPill(StatusDescriptor.delivery(delivery), small: true)
+                        Text(scheduleNote).font(.caption.monospacedDigit())
+                    }
+                }
+            } else {
+                StatusPill(StatusDescriptor.delivery(delivery), small: true)
             }
-
-            Spacer(minLength: 0)
+            if !delivery.items.isEmpty {
+                Text(delivery.items).font(.subheadline).foregroundStyle(Ink.secondary)
+                    .lineLimit(stacks ? nil : 2).multilineTextAlignment(.leading)
+            }
+            if delivery.isDone && !delivery.feedback.isEmpty {
+                Text("反馈：" + delivery.feedback).font(.caption).foregroundStyle(Ink.secondary)
+                    .multilineTextAlignment(.leading)
+            }
         }
     }
 
-    /// 待送：货品 · 说好几点；已送达：货品 · 反馈（不再单起一行，行高省下来）
-    private var detailText: String {
-        var parts: [String] = []
-        if !delivery.items.isEmpty { parts.append(delivery.items) }
-        if delivery.isDone {
-            if !delivery.feedback.isEmpty { parts.append("反馈：" + delivery.feedback) }
-        } else if let scheduleNote {
-            parts.append(scheduleNote)
+    @ViewBuilder private var contactRow: some View {
+        if !delivery.address.isEmpty || dialURL != nil {
+            if stacks {
+                VStack(alignment: .leading, spacing: 4) { contactActions }
+            } else {
+                HStack(spacing: 12) { contactActions }
+            }
         }
-        return parts.joined(separator: " · ")
     }
 
-    /// 地址和电话共用一条 44 高的行：地址占剩余宽度（超长截断），电话靠右固定。
-    /// 两边都是墨色 + 图标，不下划线；各是一个独立按钮，命中区都是完整 44。
-    @ViewBuilder
-    private var contactRow: some View {
-        if stacks {
-            VStack(alignment: .leading, spacing: 0) {
-                if !delivery.address.isEmpty { addressButton }
-                if let dialURL { phoneButton(dialURL) }
-            }
-        } else if !delivery.address.isEmpty || dialURL != nil {
-            HStack(spacing: 12) {
-                if !delivery.address.isEmpty { addressButton }
-                if let dialURL { phoneButton(dialURL) }
-            }
-            .frame(height: 44)
-        }
+    @ViewBuilder private var contactActions: some View {
+        if !delivery.address.isEmpty { addressButton }
+        if let dialURL { phoneButton(dialURL) }
     }
 
     private var scheduleNote: String? {
         guard !delivery.isDone, let expected = delivery.expectedAt else { return nil }
         let calendar = Calendar.current
         let day = calendar.isDateInToday(expected) ? "" : expected.dayTitle + " "
-        return "说好 " + day + expected.clockText
+        return "约定 " + day + expected.clockText
     }
 
     @ViewBuilder
@@ -138,7 +134,7 @@ struct DeliveryRow: View {
                 .font(.body.weight(.semibold))
                 // 已送达：名字也降到次要灰，整行安静下去（粗体保留，层次不塌）
                 .foregroundStyle(delivery.isDone ? Ink.secondary : Color.primary)
-                .lineLimit(stacks ? nil : 1)
+                .lineLimit(stacks ? nil : 2)
                 .truncationMode(.tail)
         }
     }
@@ -148,7 +144,7 @@ struct DeliveryRow: View {
         if delivery.amount > 0 {
             // 每行只留一个最强的元素（名字），金额退成中黑中性色，但仍等宽
             AmountText(value: delivery.amount, font: .subheadline, weight: .medium, muted: true)
-                .fixedSize(horizontal: true, vertical: false)
+                .lineLimit(1).minimumScaleFactor(0.65).layoutPriority(1)
         }
     }
 
@@ -160,12 +156,12 @@ struct DeliveryRow: View {
         Button {
             if let mapURL { openURL(mapURL) }
         } label: {
-            InlineActionLabel(
-                icon: "mappin.and.ellipse",
-                text: delivery.address,
-                muted: delivery.isDone,
-                lineLimit: 1
-            )
+            Label(delivery.address, systemImage: "mappin.and.ellipse")
+                .font(.caption).foregroundStyle(Color.primary)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(mapURL == nil)
@@ -177,15 +173,15 @@ struct DeliveryRow: View {
         Button {
             openURL(url)
         } label: {
-            InlineActionLabel(
-                icon: "phone",
-                text: delivery.phone,
-                muted: delivery.isDone,
-                lineLimit: 1,
-                flexible: false
-            )
+            Label(delivery.phone, systemImage: "phone")
+                .font(.caption.monospacedDigit()).foregroundStyle(Color.primary)
+                .lineLimit(stacks ? nil : 1).minimumScaleFactor(0.75)
+                .padding(.horizontal, 10).frame(minWidth: 44, minHeight: 44)
+                .background(Color.primary.opacity(0.065), in: Capsule())
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .layoutPriority(1)
         .accessibilityLabel("电话" + delivery.phone)
         .accessibilityHint("拨打这个号码")
     }

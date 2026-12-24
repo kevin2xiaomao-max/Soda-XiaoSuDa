@@ -256,6 +256,7 @@ struct TodoListView: View {
                     taskList
                 }
             }
+            .shopViewport { organizerHeader }
             .toolbar(.hidden, for: .navigationBar)
             .toolbar(.hidden, for: .tabBar)
             .undoInset($undo)
@@ -264,7 +265,7 @@ struct TodoListView: View {
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { refreshToday() }
             }
-            .safeAreaInset(edge: .top, spacing: 0) { organizerHeader }
+
             .navigationDestination(item: $searchedMemo) { memo in MemoEditorView(memo: memo) }
             .onChange(of: shell?.showTasksFromWidget, initial: true) { _, value in
                 guard value == true else { return }
@@ -354,7 +355,7 @@ struct TodoListView: View {
                     let results = todos.filter { $0.title.localizedCaseInsensitiveContains(term) || $0.detail.localizedCaseInsensitiveContains(term) }
                     Section("待办 · \(results.count)") {
                         ForEach(results) { todo in row(todo).cardRow() }
-                        if results.isEmpty { Text("没有找到，切换到备忘试试。").settingsRow() }
+                        if results.isEmpty { Text("没有匹配的待办，试试切换到备忘。").settingsRow() }
                     }
                 } else {
                     Section { weekPanel }
@@ -551,7 +552,7 @@ struct TodoListView: View {
             Text("都做完了")
                 .font(PaperType.headline)
 
-            Text("手上没有未完成的事，已完成 \(done.count) 件躺在下面。")
+            Text("已完成 \(done.count) 件，可在下方展开查看。")
                 .font(.subheadline)
                 .foregroundStyle(Ink.secondary)
                 .fixedSize(horizontal: false, vertical: true)

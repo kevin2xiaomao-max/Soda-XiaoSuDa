@@ -135,3 +135,15 @@ struct HeaderActionIcon: View {
             .contentShape(Rectangle())
     }
 }
+
+// Body clipping is independent of header height, detents, status-bar height and Dynamic Type.
+extension View {
+    func shopViewport<Header: View>(@ViewBuilder header: () -> Header) -> some View {
+        VStack(spacing: 0) {
+            header().fixedSize(horizontal: false, vertical: true)
+            self.frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+        }
+        .pageBackground()
+    }
+}

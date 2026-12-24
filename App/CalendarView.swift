@@ -58,9 +58,7 @@ struct CalendarView: View {
             }
             .listStyle(.insetGrouped)
             .agendaCanvas()
-            .undoInset($undo)
-            // 顶部：大标题和动作胶囊同一行，下面直接接月历
-            .safeAreaInset(edge: .top, spacing: 0) {
+            .shopViewport {
                 PageHeader(title: "日历", band: .none, showsSidebar: true) {
 
                     Button {
@@ -84,6 +82,7 @@ struct CalendarView: View {
                     .accessibilityHint("排进选中的这一天")
                 }
             }
+            .undoInset($undo)
             // 隐藏系统栏；底部由 ContentView 的 Paper dock 占位。
             .toolbar(.hidden, for: .navigationBar)
             // 抽屉打开时底栏保持原位，不缩放、不平移。
@@ -110,7 +109,12 @@ struct CalendarView: View {
 
     // MARK: 内容分区
 
+    @Environment(\.dynamicTypeSize) private var agendaSize
+
     private var daySection: some View {
+        let layout = agendaSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 8))
         let events = dayItems
         let completed = events.filter(\.isDone).count
         return Section {
@@ -124,10 +128,10 @@ struct CalendarView: View {
                 }
             }
         } header: {
-            HStack {
-                Text(selected.fullDayText + " · " + selectedLunarText)
-                Spacer()
-                if !events.isEmpty { Text("已完成 \(completed)/\(events.count)").monospacedDigit() }
+            layout {
+                Text(selected.fullDayText + " · " + selectedLunarText).fixedSize(horizontal: false, vertical: true)
+                if !agendaSize.isAccessibilitySize { Spacer() }
+                if !events.isEmpty { Text("已完成 \(completed)/\(events.count)").monospacedDigit().fixedSize(horizontal: true, vertical: false) }
             }.pinnedHeader()
         }
     }
@@ -358,7 +362,7 @@ struct MonthGrid: View {
                     .minimumScaleFactor(0.7)
 
                 Text(tiny?.text ?? " ")
-                    .font(.system(size: 9, weight: (tiny?.accent ?? false) ? .semibold : .regular))
+                    .font(.system(size: 10, weight: (tiny?.accent ?? false) ? .semibold : .regular))
                     .foregroundStyle(subInk)
                     .lineLimit(1)
                     .minimumScaleFactor(0.55)

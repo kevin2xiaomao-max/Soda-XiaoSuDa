@@ -4,7 +4,7 @@ import SwiftData
 // MARK: - 今天页的待办这一块
 //
 // 从 TodayView 拆出来：小卡、放大详情里的待办行，以及放大详情共用的一行。
-// 排版、文案、点一下勾掉的动作都原样。
+// 小卡采用紧凑标题和独立勾选区，保留原完成动作。
 
 /// 放大详情里的一行：内距 16 / 10，行间 0.5pt 发丝线（明细和待办共用）
 struct TodayZoomRow<Content: View>: View {
@@ -60,34 +60,19 @@ struct TodayAgendaCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-            summary
-
-            if !agenda.isEmpty {
-                Rectangle()
-                    .fill(Paper.hairline)
-                    .frame(height: 0.5)
-                    .padding(.horizontal, TodayLayout.paddingH)
-
-                VStack(spacing: 0) {
-                    ForEach(Array(preview.enumerated()), id: \.element.id) { index, todo in
+            if agenda.isEmpty {
+                Text(emptyLine).font(.subheadline).foregroundStyle(.secondary)
+                    .padding(.horizontal, TodayLayout.paddingH).padding(.bottom, 16)
+            } else {
+                VStack(spacing: 12) {
+                    ForEach(preview) { todo in
                         TodayAgendaFocusRow(todo: todo, onEdit: onOpen) { onToggle(todo) }
-
-                        if index < preview.count - 1 {
-                            Rectangle()
-                                .fill(Paper.hairline.opacity(0.7))
-                                .frame(height: 0.5)
-                                .padding(.leading, TodayLayout.paddingH + 31)
-                                .padding(.trailing, TodayLayout.paddingH)
-                        }
                     }
                 }
+                .padding(.top, 4)
+                .padding(.bottom, restCount > 0 ? 8 : 16)
 
                 if restCount > 0 {
-                    Rectangle()
-                        .fill(Paper.hairline)
-                        .frame(height: 0.5)
-                        .padding(.horizontal, TodayLayout.paddingH)
-
                     Button {
                         Haptics.tap()
                         onOpen()
@@ -117,72 +102,27 @@ struct TodayAgendaCard: View {
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 6) {
-            Image(systemName: "checklist")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Ink.secondary)
-                .accessibilityHidden(true)
-
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Ink.tertiary)
-
-            Spacer(minLength: 6)
-
-            if overdueCount > 0 {
-                StatusPill(
-                    StatusDescriptor(text: "逾期 \(overdueCount) 件", tone: .warning),
-                    small: true
-                )
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(agenda.isEmpty ? title : "\(title) · \(agenda.count)")
+                    .font(.headline).foregroundStyle(.primary)
+                if overdueCount > 0 {
+                    Text("逾期 \(overdueCount) 件").font(.caption.weight(.medium)).foregroundStyle(Warning.ink)
+                }
             }
-
+            Spacer(minLength: 4)
             Button {
                 Haptics.tap()
                 onOpen()
             } label: {
-                HStack(spacing: 2) {
-                    Text("查看全部")
-                        .font(.subheadline)
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                }
-                .foregroundStyle(Brand.color)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.pressScale)
-            .accessibilityLabel("查看全部待办")
-            .accessibilityHint("打开今天待办的完整列表，可以逐件勾掉或长按删除")
-        }
-        .padding(.leading, TodayLayout.paddingH)
-        .padding(.trailing, TodayLayout.paddingH - 8)
-        .padding(.top, 6)
-    }
-
-    private var summary: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(agenda.isEmpty ? "没有" : "\(agenda.count) 件")
-                .font(.title2.weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(.primary)
-                .accessibilityLabel(agenda.isEmpty ? "没有待办" : "\(agenda.count) 件待办")
-
-            Spacer(minLength: 8)
-
-            if agenda.isEmpty {
-                Text(emptyLine)
-                    .font(.footnote)
-                    .foregroundStyle(Ink.secondary)
-                    .multilineTextAlignment(.trailing)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                Text("点一下勾掉")
-                    .font(.caption)
-                    .foregroundStyle(Ink.tertiary)
-            }
+                HStack(spacing: 4) {
+                    Text("查看全部").font(.subheadline)
+                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                }.fixedSize(horizontal: true, vertical: false).frame(minHeight: 44).contentShape(Rectangle())
+            }.buttonStyle(.pressScale).accessibilityLabel("查看全部待办")
         }
         .padding(.horizontal, TodayLayout.paddingH)
-        .padding(.bottom, agenda.isEmpty ? TodayLayout.paddingV : 10)
+        .padding(.top, 10)
     }
 }
 
@@ -204,19 +144,19 @@ private struct TodayAgendaFocusRow: View {
             .accessibilityLabel(Text((todo.isDone ? "标为未完成，" : "完成，") + todo.title))
             Button { onEdit?() } label: {
                 HStack {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 5) {
                     Text(todo.title)
-                        .font(.body)
+                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(todo.isDone ? Ink.secondary : Color.primary)
                         .strikethrough(todo.isDone, color: Ink.secondary)
-                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                         .multilineTextAlignment(.leading)
 
                     if let due = todo.dueDate {
                         Text(due.dayTitle + due.timeSuffix)
                             .font(.caption)
                             .monospacedDigit()
-                            .foregroundStyle(Ink.secondary)
+                            .foregroundStyle(due < Calendar.current.startOfDay(for: .now) && !todo.isDone ? Warning.ink : Ink.secondary)
                     }
                 }
 
