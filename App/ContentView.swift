@@ -188,7 +188,7 @@ struct ContentView: View {
         }
     }
 
-    var body: some View {
+    private var stage3: some View {
         AnyView(stage2)
         // 账本降级（磁盘库打不开、退回内存库）就在顶上说明一句。
         // 不走 AlertPresenter：启动期不弹系统 alert（见 SaveHelper）
@@ -219,6 +219,10 @@ struct ContentView: View {
             guard !Task.isCancelled else { return }
             briefArmed = true
         }
+    }
+
+    var body: some View {
+        AnyView(stage3)
         .onChange(of: scenePhase) { _, phase in
             // 播报不跟到后台去：来电、回到桌面一律停下（已读内容不影响账本）
             if phase != .active { VoiceReader.shared.stop(); closeSidebarForCover() }
