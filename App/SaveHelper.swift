@@ -40,9 +40,13 @@ enum SaveHelper {
             return true
         } catch {
             // SwiftData rollback 不清已插入对象在既有对象上的反向关系（如客户名下账目），
-            // 残留悬空引用会让重试保存校验失败；先显式删除本批插入，再回滚其余改动。
-            for model in context.insertedModelsArray { context.delete(model) }
+            // 残留的失效对象会让重试保存校验失败；回滚后显式删除本批插入并落盘清理。
+            let inserted = context.insertedModelsArray
             context.rollback()
+            if !inserted.isEmpty {
+                for model in inserted { context.delete(model) }
+                try? context.save()
+            }
             AlertPresenter.present(title: "操作未完成", message: "\(what)未生效，原数据已保留。\n\(error.localizedDescription)")
             return false
         }
@@ -88,9 +92,13 @@ enum SaveHelper {
             return true
         } catch {
             // SwiftData rollback 不清已插入对象在既有对象上的反向关系（如客户名下账目），
-            // 残留悬空引用会让重试保存校验失败；先显式删除本批插入，再回滚其余改动。
-            for model in context.insertedModelsArray { context.delete(model) }
+            // 残留的失效对象会让重试保存校验失败；回滚后显式删除本批插入并落盘清理。
+            let inserted = context.insertedModelsArray
             context.rollback()
+            if !inserted.isEmpty {
+                for model in inserted { context.delete(model) }
+                try? context.save()
+            }
             report(what: what, error: error)
             return false
         }
@@ -102,9 +110,13 @@ enum SaveHelper {
             try context.save()
         } catch {
             // SwiftData rollback 不清已插入对象在既有对象上的反向关系（如客户名下账目），
-            // 残留悬空引用会让重试保存校验失败；先显式删除本批插入，再回滚其余改动。
-            for model in context.insertedModelsArray { context.delete(model) }
+            // 残留的失效对象会让重试保存校验失败；回滚后显式删除本批插入并落盘清理。
+            let inserted = context.insertedModelsArray
             context.rollback()
+            if !inserted.isEmpty {
+                for model in inserted { context.delete(model) }
+                try? context.save()
+            }
             throw error
         }
     }
