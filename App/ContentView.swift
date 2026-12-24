@@ -221,7 +221,7 @@ struct ContentView: View {
         }
     }
 
-    var body: some View {
+    private var stage4: some View {
         AnyView(stage3)
         .onChange(of: scenePhase) { _, phase in
             // 播报不跟到后台去：来电、回到桌面一律停下（已读内容不影响账本）
@@ -260,6 +260,10 @@ struct ContentView: View {
         .onChange(of: drawerBlocking) { _, blocking in
             if !blocking { armIntroPresentation() }
         }
+    }
+
+    var body: some View {
+        AnyView(stage4)
         // 整屏页 / 版本介绍页盖上来：先把侧边栏收干净再让它出场。
         // 侧边栏还开着（reveal 没归零）就拉全屏页，收起时两段动画会打架，
         // 看着就是「点一下黑一下」；进页面本来就该把菜单收起来。
