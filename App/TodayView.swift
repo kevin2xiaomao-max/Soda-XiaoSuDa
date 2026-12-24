@@ -1131,6 +1131,7 @@ struct TodayView: View {
                 TodayZoomRow(showsDivider: index < snap.dayEntries.count - 1) {
                     detailRow(entry)
                         .contextMenu {
+                            RepeatEntryButton(entry: entry) { draft = $0 }
                             Button("删除这笔", systemImage: "trash", role: .destructive) {
                                 deleteEntry(entry)
                             }

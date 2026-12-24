@@ -149,11 +149,12 @@ struct TodoListView: View {
     }
 
     private var weekPanel: some View {
-        let counts = Dictionary(grouping: todos.compactMap { item -> (Date, Bool)? in
-            guard let date = item.dueDate else { return nil }
-            return (calendar.startOfDay(for: date), item.isDone)
-        }, by: { $0.0 }).mapValues { rows in
-            DayProgress(done: rows.filter { $0.1 }.count, total: rows.count)
+        var counts: [Date: DayProgress] = [:]
+        for item in todos {
+            guard let date = item.dueDate else { continue }
+            let day = calendar.startOfDay(for: date)
+            counts[day, default: DayProgress(done: 0, total: 0)].total += 1
+            if item.isDone { counts[day]?.done += 1 }
         }
         let selection = Binding<Date>(get: { selected }, set: { value in
             selected = value

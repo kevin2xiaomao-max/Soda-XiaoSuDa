@@ -54,6 +54,22 @@ class Ledger(unittest.TestCase):
         self.assertIn(".exclusively(before: TapGesture())",source("ContentView"))
         for label in ("配送","待办","欠款"):
             self.assertIn('reminder("'+label+'"',source("TodayView"))
+    def test_payment_drafts(self):
+        for file in ("BusinessView","VoiceFlow"):
+            self.assertIn("paidText: parsed.paid?.plainAmount",source(file))
+        self.assertIn("for part in parts", source("EntryEditor"))
+    def test_due_date(self):
+        text=source("EntryEditor")
+        self.assertIn("value: 7, to: draft.date",text)
+        self.assertIn("if !customDue",text)
+        self.assertIn("customDue = true",text)
+    def test_overpayment(self):
+        self.assertIn("card.exceedsTotal",source("AIView"))
+        self.assertIn("!invalidPayment, entryPhase.canStart",source("EntryEditor"))
+    def test_payment_reset(self):
+        reset=source("EntryEditor").split("if continuing &&")[1]
+        for key in ('paidText = ""','customDue = false','writingPaid = false'):
+            self.assertIn(key,reset)
     def test_fonts(self):
         for file in ("AIView","Workbench"):
             self.assertNotRegex(source(file),r'\.system\(size: 9\b')

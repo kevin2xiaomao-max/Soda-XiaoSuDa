@@ -12,6 +12,7 @@ struct PageHeader<Trailing: View>: View {
     var showsSidebar = false
     @Environment(AppShell.self) private var shell: AppShell?
     @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.limber) private var limber
     var subtitle: String? = nil
     var onBack: (() -> Void)? = nil
     @ViewBuilder var trailing: Trailing
@@ -80,7 +81,7 @@ struct PageHeader<Trailing: View>: View {
         if showsSidebar {
             headerTitle.accessibilityElement(children: .combine)
                 .accessibilityAction(named: "打开侧边栏") {
-                    withAnimation(Motion.sidebar(reduced)) { shell?.openSidebar() }
+                    withAnimation(reduced ? nil : limber.panel) { shell?.openSidebar() }
                 }
         } else { headerTitle }
     }

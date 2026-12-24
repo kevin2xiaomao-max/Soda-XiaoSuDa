@@ -333,7 +333,10 @@ struct SidebarView: View {
         .background { SidebarSafeAreaProbe { measuredInsets = $0 } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("侧边栏菜单")
-        .onAppear { syncActiveEntry() }
+        .onAppear {
+            syncActiveEntry()
+            if shell?.sidebarOpen == true { Perf.mark(.sidebar); Perf.sidebarContentShown() }
+        }
         .onChange(of: shell?.lastOpened) { _, _ in syncActiveEntry() }
         .onChange(of: shell?.sidebarOpen) { _, open in
             if open == true { Perf.mark(.sidebar); Perf.sidebarContentShown(); syncActiveEntry() }

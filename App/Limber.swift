@@ -15,19 +15,29 @@ enum LimberStyle: String, CaseIterable {
         switch self {
         case .simple: nil
         case .natural: Motion.selection
-        case .lively: .spring(response: 0.29, dampingFraction: 0.78)
+        case .lively: .spring(response: 0.29, dampingFraction: 0.90)
         }
     }
     var panel: Animation? {
         switch self {
         case .simple: nil
         case .natural: Motion.revealDetail
-        case .lively: .spring(response: 0.34, dampingFraction: 0.81)
+        case .lively: .spring(response: 0.34, dampingFraction: 0.90)
         }
+    }
+    /// Local response only; never wrap an entire page or data transaction.
+    var feedback: Animation? {
+        self == .simple ? nil : .easeOut(duration: 0.18)
+    }
+    var numeric: Animation? {
+        self == .simple ? nil : .easeInOut(duration: 0.24)
+    }
+    var detailTransition: AnyTransition {
+        self == .simple ? .identity : .opacity.combined(with: .offset(y: 6))
     }
     func press(_ down: Bool) -> Animation? {
         guard self != .simple else { return nil }
-        if self == .lively && !down { return .spring(response: 0.25, dampingFraction: 0.83) }
+        if self == .lively && !down { return .spring(response: 0.22, dampingFraction: 1) }
         return Motion.contact(down)
     }
 }
@@ -66,7 +76,7 @@ extension LimberStyle {
     func settle(speed: CGFloat, remaining: CGFloat) -> Animation? {
         guard self != .simple else { return nil }
         return .interpolatingSpring(mass: 1, stiffness: 325,
-            damping: self == .lively ? 29 : 32,
+            damping: self == .lively ? 32 : 35,
             initialVelocity: LimberDrag.normalized(speed, remaining: remaining))
     }
 }

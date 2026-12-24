@@ -89,8 +89,7 @@ enum Privacy {
     }()
 }
 
-/// 金额文本：藏起来时换成 ••••，眼睛点回去再滚回来。
-/// 两个文本叠在同一个格子里上下滚动（不是整张卡重排），所以宽度不跳。
+/// 金额文本：正常数字平滑换字；隐藏时只构建遮罩文本，立即停止数字动画。
 struct PrivacyAmountText: View {
     let value: Double
     var isExpense: Bool = false
@@ -101,6 +100,7 @@ struct PrivacyAmountText: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.visualQuality) private var quality
+    @Environment(\.limber) private var limber
 
     /// 直接读全局那一份状态：@Observable 会在开关变化时让这里立刻重画
     private var hidden: Bool { Privacy.isHidden }
@@ -112,43 +112,39 @@ struct PrivacyAmountText: View {
     }
 
     var body: some View {
-        ZStack(alignment: .leading) {
-            Text(moneyText)
-                .opacity(hidden ? 0 : 1)
-                .offset(y: hidden && !still ? -13 : 0)
-                .contentTransition(still ? .identity : .numericText(value: value))
-
-            Text(Privacy.mask)
-                .opacity(hidden ? 1 : 0)
-                .offset(y: hidden || still ? 0 : 13)
-        }
+        Text(hidden ? Privacy.mask : moneyText)
+            .contentTransition(hidden || still ? .identity : .numericText(value: value))
         .font(weight.map { font.weight($0) } ?? font)
         .monospacedDigit()
         .foregroundStyle(inkOverride ?? (muted ? Ink.secondary : Color.primary))
         .lineLimit(1)
         .minimumScaleFactor(0.6)
-        .animation(still ? nil : Motion.snappy, value: hidden)
-        .animation(still ? nil : Motion.spring, value: value)
+        .animation(hidden || still ? nil : limber.numeric, value: value)
+        .transaction { transaction in
+            if hidden || still {
+                transaction.animation = nil
+                transaction.disablesAnimations = true
+            }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(hidden ? "金额已隐藏" : moneyText)
     }
 }
 
 /// 大卡右上角的眼睛：44 的命中区，只画一颗 15pt 的小图标。
-/// 点一下金额滚成 ••••，再点滚回来；开启减弱动效时只是淡变。
+/// 隐藏和显示都即时切换，避免全局动画在隐藏后短暂保留敏感文字。
 struct PrivacyEyeButton: View {
     var inkOverride: Color? = nil
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.visualQuality) private var quality
 
     private var hidden: Bool { Privacy.isHidden }
 
-    private var still: Bool { reduceMotion || !quality.animates }
 
     var body: some View {
         Button {
             Haptics.tap()
-            withAnimation(still ? Motion.fade : Motion.snappy) { Privacy.toggle() }
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { Privacy.toggle() }
         } label: {
             Image(systemName: hidden ? "eye.slash" : "eye")
                 .font(.system(size: 14, weight: .semibold))

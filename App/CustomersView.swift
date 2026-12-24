@@ -311,6 +311,11 @@ struct CustomersView: View {
 
 struct CustomerDetailView: View {
     @State private var arranging = false
+    private struct Statement: Identifiable {
+        let id = UUID()
+        let text: String
+    }
+    @State private var statement: Statement?
     @Environment(\.modelContext) private var context
 
     @Bindable var customer: Customer
@@ -330,7 +335,8 @@ struct CustomerDetailView: View {
     }
 
     var body: some View {
-        ScrollViewReader { proxy in
+        let rows = sortedEntries
+        return ScrollViewReader { proxy in
         List {
             Section {
                 // 客户卡：四个动作，点「排配送」原地形变成排期器（第 24 轮）
@@ -351,7 +357,7 @@ struct CustomerDetailView: View {
                     Label("为这位客户安排配送", systemImage: "bicycle").frame(minHeight: 44)
                 }.cardRow()
             }
-            if sortedEntries.isEmpty {
+            if rows.isEmpty {
                 Section {
                     EmptyStateView(
                         icon: "book",
@@ -365,10 +371,10 @@ struct CustomerDetailView: View {
                 }
             } else {
                 Section {
-                    ForEach(Array(sortedEntries.enumerated()), id: \.element.id) { index, entry in
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, entry in
                         entryRow(entry)
                             .id(entry.persistentModelID)
-                            .cardRow(top: index == 0, bottom: index == sortedEntries.count - 1)
+                            .cardRow(top: index == 0, bottom: index == rows.count - 1)
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 Button("删除", systemImage: "trash", role: .destructive) {
                                     deleteEntry(entry)
@@ -388,7 +394,7 @@ struct CustomerDetailView: View {
                     }
                 } header: {
                     // V5-B：和其它列表同一套分组标题（标题 + 件数胶囊），仍留锚点给「看账目」滚动
-                    ModuleGroupHeader(title: "往来", count: sortedEntries.count, unit: "笔", emphasized: true)
+                    ModuleGroupHeader(title: "往来", count: rows.count, unit: "笔", emphasized: true)
                         .id("ledger")
                 }
 
@@ -408,6 +414,19 @@ struct CustomerDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         // 从「今天」或客户簿推入：上层收起了导航栏，这里要把返回按钮要回来
         .toolbar(.visible, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("对账单") {
+                    guard !Privacy.isHidden else { return }
+                    guard let text = CustomerStatementText.make(rows) else {
+                        AlertPresenter.present(title: "无法生成对账单", message: "请检查收款记录。")
+                        return
+                    }
+                    statement = Statement(text: text)
+                }.disabled(Privacy.isHidden || !rows.contains(where: { !$0.isExpense }))
+            }
+        }
+        .sheet(item: $statement) { StatementPreview(document: $0.text) }
         .sheet(isPresented: $arranging) { DeliveryEditorView(sourceCustomer: customer) }
         .onChange(of: draft?.editingEntry?.persistentModelID) { previous, current in
             guard current == nil, let previous,
@@ -419,7 +438,7 @@ struct CustomerDetailView: View {
         }
         }
         // NAV-02：客户详情可被今天页 / 经营页推入，自己的记账 sheet 也要上报
-        .presentationBlocker("customer-detail", active: arranging || draft != nil)
+        .presentationBlocker("customer-detail", active: arranging || statement != nil || draft != nil)
     }
 
     private func entryRow(_ entry: LedgerEntry) -> some View {
@@ -439,6 +458,7 @@ struct CustomerDetailView: View {
             )
         }
         .buttonStyle(.plain)
+        .contextMenu { RepeatEntryButton(entry: entry) { draft = $0 } }
         .accessibilityHint("点开可以改这一笔")
     }
 

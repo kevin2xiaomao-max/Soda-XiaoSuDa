@@ -41,7 +41,7 @@ struct TodayHeroCard: View {
                 PrivacyEyeButton(inkOverride: .secondary)
                 Spacer(minLength: 0)
             }
-            PrivacyAmountText(value: income, font: .system(.title, design: .rounded, weight: .bold), inkOverride: .primary)
+            PrivacyAmountText(value: income, font: PaperType.number, inkOverride: .primary)
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: SodaSpacing.module) { cashBreakdown }
                     .fixedSize(horizontal: true, vertical: false)

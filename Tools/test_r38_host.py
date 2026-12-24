@@ -21,7 +21,7 @@ struct LedgerEntry {
     let customer: Customer?
     let date: Date
 }
-""" +support[support.index("enum CustomerMatcher"):]+cards[cards.index('struct AICard:'):cards.index('extension AICard')]+cards[cards.index('enum AIEngine'):]+match[match.index('enum LedgerMatch'):match.index('struct LedgerFields:')]+r'''
+""" +support[support.index("enum VoiceEntryParser"):]+cards[cards.index('struct AICard:'):cards.index('enum AICardFactory')]+cards[cards.index('enum AIEngine'):]+match[match.index('enum LedgerMatch'):match.index('struct LedgerFields:')]+r'''
 var cal = Calendar(identifier: .gregorian)
 cal.timeZone = TimeZone(secondsFromGMT: 0)!
 let anchor = cal.date(from: DateComponents(year: 2027,month: 1,day: 1,hour: 12))!
@@ -59,7 +59,19 @@ let ambiguous = LedgerMatch.enrich([inputCard],source:"测试甲现金收款",cu
 precondition(ambiguous[0].reviewNeeded && ambiguous[0].ownerID == nil)
 let many = LedgerMatch.enrich([inputCard,inputCard],source:"测试甲；测试乙",customers:ownerList,reference:anchor,cloud:true)
 precondition(many.allSatisfy { $0.reviewNeeded && $0.ownerID == nil })
-print("R3.8 Foundation checks passed")
+precondition(VoiceEntryParser.parse("支付宝收款86元")?.isExpense == false)
+precondition(VoiceEntryParser.parse("支付宝付工资3000元")?.isExpense == true)
+precondition(VoiceEntryParser.parse("进货86，2026-12-24 18:40")?.amount == 86)
+precondition(VoiceEntryParser.firstAmount(in:"12/24 18:40") == nil)
+precondition(VoiceEntryParser.parse("先付86元剩下欠着") == nil)
+let partial = VoiceEntryParser.parse("送货96元，先付86元，剩下欠着")
+precondition(partial?.paid == 86 && partial?.amount == 96)
+let receipt = AICard(kind:.entry, amountText:"100", paidText:"33.33", isExpense:false)
+precondition(receipt.ledgerParts().count == 2 && receipt.splitPreview?.unpaid == 66.67)
+precondition(AICard.moneyValue("0.001") == nil && AICard.moneyValue("12,34") == nil)
+precondition(AICard.moneyValue("1,234.56") == 1234.56)
+precondition(AICard(kind:.entry,amountText:"96",paidText:"100",isExpense:false).exceedsTotal)
+print("R3.9.1 Foundation checks passed")
 '''
 if __name__=="__main__":
     with tempfile.TemporaryDirectory() as d:

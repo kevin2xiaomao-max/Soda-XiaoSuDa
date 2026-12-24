@@ -43,19 +43,21 @@ extension AICard {
         let note: String
     }
 
-    private static func number(_ text: String) -> Double {
-        Double(text.replacingOccurrences(of: ",", with: "")) ?? 0
+    static func moneyValue(_ text: String) -> Double? {
+        let raw = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard raw.range(of: #"^(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]{0,2})?$"#,
+                        options: .regularExpression) != nil,
+              let value = Double(raw.replacingOccurrences(of: ",", with: "")),
+              value.isFinite, (value * 100).isFinite, value + 0.01 > value else { return nil }
+        return value
     }
 
-    var amountValue: Double { Self.number(amountText) }
-    var paidValue: Double { Self.number(paidText) }
-
-    /// 「已付」写了个不是数、或者负数——这种不能自己当 0 算，得让人改
+    var amountValue: Double { Self.moneyValue(amountText) ?? 0 }
+    var paidValue: Double { Self.moneyValue(paidText) ?? 0 }
+    var exceedsTotal: Bool { !isExpense && amountValue > 0 && paidValue > amountValue }
     var paidIsInvalid: Bool {
-        let trimmed = paidText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return false }
-        guard let value = Double(trimmed.replacingOccurrences(of: ",", with: "")) else { return true }
-        return !value.isFinite || value < 0
+        !isExpense && !paidText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && Self.moneyValue(paidText) == nil
     }
 
     /// 要拆的话给出两笔的金额（已收 / 待收）；不需要拆就是 nil
@@ -64,7 +66,7 @@ extension AICard {
         let total = amountValue
         let paid = paidValue
         guard total.isFinite, paid.isFinite, total > 0, paid > 0, paid < total else { return nil }
-        return (paid, total - paid)
+        return (paid, ((total - paid) * 100).rounded() / 100)
     }
 
     /// 这张卡落账后的形态：

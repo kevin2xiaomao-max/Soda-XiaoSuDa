@@ -424,8 +424,13 @@ struct BusinessView: View {
 
     @ViewBuilder
     private func ledgerBlock(_ snap: BusinessSnapshot) -> some View {
-        BusinessSectionHeader(title: "账务管理", note: "按月对账 · 按所选日期查明细")
-            .stagedEntrance(12, appeared: appeared)
+        HStack {
+            Text("账务管理").font(.headline)
+            Spacer()
+            NavigationLink { LedgerReview() } label: {
+                Label("查账", systemImage: "magnifyingglass").frame(minHeight: 44)
+            }.buttonStyle(.plain)
+        }.stagedEntrance(12, appeared: appeared)
 
         BentoRow {
             recurringCard
@@ -620,6 +625,7 @@ struct BusinessView: View {
             entries: snap.scopedEntries,
             showAll: $showAllEntries,
             onEdit: { draft = EntryDraft(entry: $0) },
+            onRepeat: { draft = $0 },
             onDelete: { delete($0) },
             onAdd: { draft = EntryDraft(date: voiceEntryDate) }
         )
@@ -761,7 +767,8 @@ struct BusinessView: View {
             dueDate: parsed.isSettled
                 ? nil
                 : calendar.date(byAdding: .day, value: 7, to: entryDate),
-            date: entryDate, channel: hints.channel ?? "微信"
+            date: entryDate, channel: hints.channel ?? "微信",
+            paidText: parsed.paid?.plainAmount ?? ""
         )
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(520))

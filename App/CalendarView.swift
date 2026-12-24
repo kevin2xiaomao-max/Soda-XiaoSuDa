@@ -22,19 +22,22 @@ struct CalendarView: View {
 
     private let calendar = Calendar.current
 
-    private var dayItems: [TodoItem] {
-        todos
-            .filter { todo in
-                guard let due = todo.dueDate else { return false }
-                return calendar.isDate(due, inSameDayAs: selected)
-            }
-            .sorted { lhs, rhs in
-                AgendaOrder.earlier(lhs.dueDate, rhs.dueDate)
-            }
+    private func schedule() -> (Set<Date>, [TodoItem]) {
+        var marks = Set<Date>()
+        var events: [TodoItem] = []
+        let target = calendar.startOfDay(for: selected)
+        for todo in todos {
+            guard let due = todo.dueDate else { continue }
+            let day = calendar.startOfDay(for: due)
+            marks.insert(day)
+            if day == target { events.append(todo) }
+        }
+        events.sort { AgendaOrder.earlier($0.dueDate, $1.dueDate) }
+        return (marks, events)
     }
 
     var body: some View {
-        let marks = Set(todos.compactMap { $0.dueDate.map { calendar.startOfDay(for: $0) } })
+        let (marks, events) = schedule()
         NavigationStack {
             List {
                 Section {
@@ -53,7 +56,7 @@ struct CalendarView: View {
                                 .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
                         }.buttonStyle(.plain)
                     }.padding(.horizontal, 12).padding(.top, 8).agendaCell()
-                    daySection
+                    daySection(events)
                 }
             }
             .listStyle(.insetGrouped)
@@ -111,11 +114,10 @@ struct CalendarView: View {
 
     @Environment(\.dynamicTypeSize) private var agendaSize
 
-    private var daySection: some View {
+    private func daySection(_ events: [TodoItem]) -> some View {
         let layout = agendaSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
             : AnyLayout(HStackLayout(spacing: 8))
-        let events = dayItems
         let completed = events.filter(\.isDone).count
         return Group {
             layout {

@@ -249,7 +249,7 @@ struct ProfileView: View {
                         Text(style.title).tag(style)
                     }
                 }.pickerStyle(.menu).settingsRow()
-                SettingsHint("灵动回弹更明显，自然更轻柔，简约减少位移。开启减弱动态效果或低电量模式时，自动简化动效。")
+                SettingsHint("灵动保留更丰富的过渡，自然轻柔收束，简约直接切换。系统减弱动态效果或低电量模式优先。")
                 Toggle("开屏动效", isOn: $launchMotion).settingsRow()
                 Picker("加号首选操作", selection: $firstAction) {
                     ForEach(CreateAction.allCases, id: \.self) { item in

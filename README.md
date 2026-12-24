@@ -1,3 +1,15 @@
+# Soda 3.9.1（3902）· Fluid 动效与 UI 源码候选版
+
+当前版本请先读 [本轮交接与验收](Docs/R391.md)、[检查记录](Docs/Tests-R391.txt) 与 [变更清单](Docs/Changed-R391.txt)。下文为历史版本。
+
+# Soda 3.9.0（3901）合并源码候选版
+
+当前版本请看 [交接与验收](Docs/R390.md)、[检查记录](Docs/Tests-R390.txt)。下文为历史版本。
+
+# Soda 3.8.1（3802）源码候选版
+
+本轮请看 [Muse 交接](Docs/R381.md) 和 [测试记录](Docs/Tests-R381.txt)。以下为历史资料。
+
 # Soda 3.8.0（3801）源码候选版
 
 请看 [Muse 交接](Docs/R380.md) 与 [工具检查](Docs/Tests-R380.txt)。以下为历史资料。

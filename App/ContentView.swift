@@ -121,7 +121,7 @@ struct ContentView: View {
     private var stage1: some View {
         rootStack
 
-        .overlay { drawerOverlay }
+        .overlay { if sidebarWanted || sidebarMounted { drawerOverlay } }
         .undoInset($undo)
         .environment(shell)
         .background {
@@ -249,6 +249,9 @@ struct ContentView: View {
         .onChange(of: reveal) { _, _ in updateSidebarMount() }
         .onChange(of: shell.sidebarOpen) { _, _ in updateSidebarMount() }
         .onChange(of: sidebarDragging) { _, _ in updateSidebarMount() }
+        .onChange(of: drawerBlocking) { _, blocking in
+            if !blocking { armIntroPresentation() }
+        }
         // 整屏页 / 版本介绍页盖上来：先把侧边栏收干净再让它出场。
         // 侧边栏还开着（reveal 没归零）就拉全屏页，收起时两段动画会打架，
         // 看着就是「点一下黑一下」；进页面本来就该把菜单收起来。
@@ -291,7 +294,7 @@ struct ContentView: View {
             let progress = min(max(reveal, 0), 1)
             ZStack(alignment: .topLeading) {
                 Button(action: closeSidebar) {
-                    Color.black.opacity(0.38 * Double(progress))
+                    Color.black.opacity((scheme == .dark ? 0.48 : 0.32) * Double(progress))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .contentShape(Rectangle())
                 }
@@ -363,6 +366,7 @@ struct ContentView: View {
                     guard !axisRejected, sidebarWidth > 1, value.startLocation.x <= edgeBand else { return }
                     if LimberDrag.rejected(dx: dx, dy: dy, closing: false) { axisRejected = true; return }
                     guard dx > LimberDrag.start, dx > abs(dy) * 1.8 else { return }
+                    sidebarMounted = true
                     sidebarDragging = true
                     sidebarDragKind = .open
                 }
@@ -439,6 +443,11 @@ struct ContentView: View {
         let target: CGFloat = open ? 1 : 0
         let remaining = (target - shell.progress) * sidebarWidth
         let animation = reduceMotion ? nil : limber.settle(speed: speed, remaining: remaining)
+        if open {
+            sidebarUnmount?.cancel()
+            sidebarUnmount = nil
+            sidebarMounted = true
+        }
         shell.sidebarOpen = open
         withAnimation(animation) { shell.progress = target }
     }
@@ -600,13 +609,16 @@ struct ContentView: View {
     /// 整屏页自己有一段滑入动画，底下再跑一段 reveal 过渡就是两段动画叠在一起，
     /// 收起时还会和 cover 的退场撞，表现成「点任意项就闪一下 / 黑一下」。
     private func closeSidebarForCover() {
-        guard shell.sidebarOpen || shell.progress > 0.001 || sidebarDragging else { return }
+        guard shell.sidebarOpen || shell.progress > 0.001 || sidebarDragging || sidebarMounted else { return }
         sidebarDragging = false
         sidebarDragKind = nil
         shell.sidebarOpen = false
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) { shell.progress = 0 }
+        sidebarUnmount?.cancel()
+        sidebarUnmount = nil
+        sidebarMounted = false
     }
 
     /// 版本更新内容：**冷启动满 5 秒**再考虑弹；真正弹之前不写 `seenVersion`。
@@ -968,7 +980,7 @@ private struct PaperTabDock: View {
                         }
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressScale)
                     .accessibilityLabel(tab.title)
                     .accessibilityAddTraits(selected == tab ? [.isSelected] : [])
                 }

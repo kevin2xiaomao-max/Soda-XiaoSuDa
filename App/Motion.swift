@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 全 App 统一的动效参数：spring response 0.35 / damping 0.85。
+/// 全 App 统一的动效参数：spring response 0.35 / damping 0.95。
 /// 开启「减弱动态效果」时一律退回无动画或淡入淡出，不做位移。
 enum Motion {
     // 只驱动本地控件。不要把 spring 放在整页或数据事务上。
@@ -11,28 +11,26 @@ enum Motion {
     }
 
     /// 主滑动（底栏胶囊、周条选中块、列表增删、行移动到别的分组）
-    static let spring = Animation.spring(response: 0.35, dampingFraction: 0.85)
-    /// 按钮按压回弹：和主滑动同一套参数（response 0.35 / damping 0.85）
-    static let pressAnimation = Animation.spring(response: 0.35, dampingFraction: 0.85)
+    static let spring = Animation.spring(response: 0.35, dampingFraction: 0.95)
+    /// 按钮按压回弹：和主滑动同一套参数（response 0.35 / damping 0.95）
+    static let pressAnimation = Animation.spring(response: 0.35, dampingFraction: 0.95)
     /// 勾选描绘：0.25 秒画完对勾
     static let check = Animation.easeOut(duration: 0.25)
-    /// 状态胶囊成形：颜色、文字、宽度一起变（统一用 response 0.35 / damping 0.85）
-    static let morph = Animation.spring(response: 0.35, dampingFraction: 0.85)
+    /// 状态胶囊成形：颜色、文字、宽度一起变（统一用 response 0.35 / damping 0.95）
+    static let morph = Animation.spring(response: 0.35, dampingFraction: 0.95)
     /// 减弱动效时的替代：只淡入淡出
     static let fade = Animation.easeInOut(duration: 0.18)
-    /// 空状态图标的呼吸：1.0 ↔ 1.03，2 秒一次来回
-    static let breathe = Animation.easeInOut(duration: 2).repeatForever(autoreverses: true)
 
     /// 第 18 轮借来的三处动效（Kites 展开、Sipwave 飞行、Add money 键盘）统一用这一档：
-    /// response 0.4 / damping 0.82 —— 比主弹簧慢一点、回弹更明显，但不晃
-    static let snappy = Animation.spring(response: 0.4, dampingFraction: 0.82)
+    /// response 0.4 / damping 0.94 —— 比主弹簧慢一点、回弹更明显，但不晃
+    static let snappy = Animation.spring(response: 0.4, dampingFraction: 0.94)
 
     /// 同一档弹簧；减弱动效时退回 0.18s 淡变，位移一律不做
     static func snappy(_ reduce: Bool) -> Animation? { reduce ? fade : snappy }
 
-    /// 第 24 轮客户卡形变（排配送原地变身）：response 0.45 / damping 0.82
+    /// 第 24 轮客户卡形变（排配送原地变身）：response 0.45 / damping 0.94
     /// 卡片整体高度跟着变，回弹收着，才不会把卡里的文字炒成一团
-    static let cardMorph = Animation.spring(response: 0.45, dampingFraction: 0.82)
+    static let cardMorph = Animation.spring(response: 0.45, dampingFraction: 0.94)
 
     /// 同上；减弱动效时只淡入淡出
     static func cardMorph(_ reduce: Bool) -> Animation? { reduce ? fade : cardMorph }
@@ -138,165 +136,38 @@ extension TodoItem {
     }
 }
 
-/// 待办的圆圈（借 Habit tracker 的打勾节奏）：
-/// 点一下先用 trim 把圆环从 12 点顺时针补满（0.26 秒）→ 绿底填进来 → 描出白对勾；
-/// 同时整颗脉冲一下，迸出一小簇品牌绿粒子。撤销反着收回去。
-/// 画的是图形不是 SF Symbol，所以每一步的进度都捏在手里
+/// Real completion state drives a single local transition. No particles, delays or extra haptics.
 struct CheckCircle: View {
     let isDone: Bool
     var tone: CheckTone = .later
     var size: CGFloat = 23
+    @Environment(\.limber) private var limber
+    @Environment(\.colorScheme) private var scheme
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.visualQuality) private var quality
-
-    /// 对勾描绘进度
-    @State private var progress: CGFloat = 0
-    /// 圆环补满进度（trim 0 → 1）
-    @State private var ring: CGFloat = 0
-    /// 绿底是否已经填上（圆环补过大半才填）
-    @State private var filled = false
-    /// 刚勾完的那一颗脉冲
-    @State private var pulse = false
-    /// 粒子迸发：每勾一次换个 id 就重播一簇（连点不叠、不排队）
-    @State private var burst = 0
-    /// 脉冲只认最后一次点击，旧的收尾不把新脉冲提前按下去
-    @State private var pulseToken = 0
-
-    private var still: Bool { reduceMotion || !quality.animates }
-
-    /// 描边：逾期橙、今天墨、以后灰；描边 2.5pt（橙线用定版橙本身，不拿字色当线）。
-    /// 勾完之后退成 35% 的绿，垫在补满的那一圈下面
-    private var baseRing: Color {
-        if isDone { return Brand.color.opacity(0.35) }
+    private var ringColor: Color {
         switch tone {
-        case .overdue: return Warning.color
-        case .today: return Color.primary
-        case .later, .done: return Color.secondary
+        case .done: Success.ink
+        case .overdue: Warning.color
+        case .today: Color.primary
+        case .later: Ink.tertiary
         }
     }
 
     var body: some View {
         ZStack {
-            // 绿底：圆环补起来之后从中间撑开
+            Circle().strokeBorder(ringColor, lineWidth: 2.25)
             Circle()
-                .fill(Brand.color)
-                .frame(width: size, height: size)
-                .opacity(filled ? 1 : 0)
-                .scaleEffect(filled ? 1 : 0.45)
-
-            // 底圈：没勾时是整圈描边（按日子换色）
-            Circle()
-                .strokeBorder(baseRing, lineWidth: 2.5)
-                .frame(width: size, height: size)
-
-            // 补满：从 12 点顺时针 trim 到 1
-            Circle()
-                .inset(by: 1.25)
-                .trim(from: 0, to: ring)
-                .stroke(Brand.color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .frame(width: size, height: size)
-
+                .fill(Success.ink)
+                .opacity(isDone ? 1 : 0)
             CheckmarkShape()
-                .trim(from: 0, to: progress)
-                .stroke(
-                    Color.white,
-                    style: StrokeStyle(lineWidth: 1.9, lineCap: .round, lineJoin: .round)
-                )
-                .frame(width: size, height: size)
+                .trim(from: 0, to: isDone ? 1 : 0)
+                .stroke(scheme == .dark ? Color.black : Color.white, style: StrokeStyle(lineWidth: 1.9, lineCap: .round, lineJoin: .round))
+                .opacity(isDone ? 1 : 0)
         }
-        .scaleEffect(pulse ? 1.18 : 1)
-        .overlay {
-            if burst > 0 {
-                CheckBurst(size: size)
-                    .id(burst)
-                    .frame(width: size, height: size)
-            }
-        }
-        .animation(Motion.pill(reduceMotion), value: tone)
-        .onAppear {
-            progress = isDone ? 1 : 0
-            ring = isDone ? 1 : 0
-            filled = isDone
-        }
-        .onChange(of: isDone) { _, done in
-            if done {
-                if still {
-                    ring = 1
-                    filled = true
-                    progress = 1
-                } else {
-                    withAnimation(.easeOut(duration: 0.26)) { ring = 1 }
-                    withAnimation(Motion.spring.delay(0.08)) { filled = true }
-                    withAnimation(Motion.check.delay(0.16)) { progress = 1 }
-                    pulseOnce()
-                }
-                burst += 1
-            } else {
-                pulseToken += 1
-                withAnimation(Motion.fade) {
-                    pulse = false
-                    ring = 0
-                    filled = false
-                    progress = 0
-                }
-            }
-        }
+        .frame(width: size, height: size)
+        .animation(limber.feedback, value: isDone)
+        .animation(limber.feedback, value: tone)
         .accessibilityHidden(true)
-    }
-
-    /// 最新勾完的那一颗脉冲一下（1 → 1.18 → 1）
-    private func pulseOnce() {
-        pulseToken += 1
-        let mine = pulseToken
-        withAnimation(.spring(response: 0.22, dampingFraction: 0.5)) { pulse = true }
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(170))
-            guard mine == pulseToken else { return }
-            withAnimation(.easeOut(duration: 0.26)) { pulse = false }
-        }
-    }
-}
-
-/// 勾完迸出的一小簇品牌绿粒子：10 颗沿圆周飞出去，同时收小、淡出（0.5 秒）。
-/// 减弱动效 / 省电档不播；`.id` 每换一次就重播一簇，不叠也不排队。
-struct CheckBurst: View {
-    var size: CGFloat = 23
-    var count: Int = 10
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.visualQuality) private var quality
-    @State private var progress: CGFloat = 0
-
-    private var still: Bool { reduceMotion || !quality.animates }
-
-    var body: some View {
-        ZStack {
-            if !still {
-                ForEach(0..<count, id: \.self) { index in
-                    let angle = (Double(index) / Double(count)) * 2 * .pi - .pi / 2
-                    let reach = Double(size) * 0.62 + Double(index % 3) * 6
-
-                    Circle()
-                        .fill(Brand.color)
-                        .frame(width: 3.4, height: 3.4)
-                        .offset(
-                            x: CGFloat(cos(angle)) * (2 + reach * progress),
-                            y: CGFloat(sin(angle)) * (2 + reach * progress)
-                        )
-                        .opacity(Double(1 - progress))
-                        .scaleEffect(1 - 0.55 * progress)
-                }
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .onAppear {
-            guard !still else { return }
-            progress = 0
-            withAnimation(.easeOut(duration: 0.5)) { progress = 1 }
-        }
     }
 }
 
@@ -345,32 +216,8 @@ extension EmptyStateView where Actions == EmptyView {
     }
 }
 
-/// 图标轻微呼吸：1.0 ↔ 1.03，2 秒一个来回；减弱动效或省电档时不动
-struct BreathingIcon: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.visualQuality) private var quality
-    @State private var large = false
-
-    private var still: Bool { reduceMotion || !quality.animates }
-
-    func body(content: Content) -> some View {
-        content
-            .scaleEffect(large ? 1.03 : 1)
-            .animation(still ? nil : Motion.breathe, value: large)
-            .onAppear {
-                guard !still else { return }
-                large = true
-            }
-            .onChange(of: still) { _, isStill in
-                large = !isStill
-            }
-    }
-}
 
 extension View {
-    func breathing() -> some View { modifier(BreathingIcon()) }
-
-    /// 金额变化时滚动换字（numericText），不直接跳；省电档 / 减弱动效时直接换
     func numericRoll(_ value: Double, reduceMotion: Bool) -> some View {
         modifier(NumericRollModifier(value: value, reduceMotion: reduceMotion))
     }
@@ -381,13 +228,14 @@ private struct NumericRollModifier: ViewModifier {
     let reduceMotion: Bool
 
     @Environment(\.visualQuality) private var quality
+    @Environment(\.limber) private var limber
 
     private var still: Bool { reduceMotion || !quality.animates }
 
     func body(content: Content) -> some View {
         content
             .contentTransition(still ? .identity : .numericText(value: value))
-            .animation(still ? nil : Motion.spring, value: value)
+            .animation(still ? nil : limber.numeric, value: value)
     }
 }
 

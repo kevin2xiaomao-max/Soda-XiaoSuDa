@@ -368,13 +368,15 @@ struct VoiceRecordSheet: View {
                     tint: nil,
                     note: nil
                 )
+                let paid = parsed.paid ?? 0
+                let pending = !parsed.isExpense && (paid > 0 ? paid < parsed.amount : !parsed.isSettled)
                 resultRow(
                     index: 3,
-                    icon: parsed.isSettled ? "checkmark.seal" : "clock.badge.exclamationmark",
-                    label: "收款状态",
-                    value: parsed.isSettled ? "已收到" : "还没收到 · 约定 7 天后",
-                    tint: parsed.isSettled ? nil : Warning.color,
-                    note: parsed.isSettled ? nil : "会进「待收」，过了约定日标逾期"
+                    icon: pending ? "clock.badge.exclamationmark" : "checkmark.seal",
+                    label: parsed.isExpense ? "支出状态" : "收款状态",
+                    value: parsed.isExpense ? "已支出" : (paid > parsed.amount ? "请核对已付金额" : (pending ? "待收 " + Money.text(parsed.amount - paid) : "已收齐")),
+                    tint: pending ? Warning.color : nil,
+                    note: pending && paid > 0 ? "已收 " + Money.text(paid) : nil
                 )
             }
             .glassCard(.strong)
@@ -614,7 +616,8 @@ struct VoiceRecordSheet: View {
             dueDate: parsed.isSettled
                 ? nil
                 : Calendar.current.date(byAdding: .day, value: 7, to: hints.date),
-            date: hints.date, channel: hints.channel ?? "微信"
+            date: hints.date, channel: hints.channel ?? "微信",
+            paidText: parsed.paid?.plainAmount ?? ""
         )
     }
 }

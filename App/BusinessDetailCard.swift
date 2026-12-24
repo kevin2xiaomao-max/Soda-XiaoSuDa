@@ -10,6 +10,7 @@ struct BusinessDetailCard: View {
     let entries: [LedgerEntry]
     @Binding var showAll: Bool
     let onEdit: (LedgerEntry) -> Void
+    let onRepeat: (EntryDraft) -> Void
     let onDelete: (LedgerEntry) -> Void
     let onAdd: () -> Void
 
@@ -25,10 +26,6 @@ struct BusinessDetailCard: View {
                     VStack(spacing: 12) {
                         Text("所选日期暂无记录")
                             .font(PaperType.headline)
-                        Text("添加记录前，请核对日期与金额。")
-                            .font(.subheadline)
-                            .foregroundStyle(Ink.secondary)
-                            .multilineTextAlignment(.center)
                         Button("记一笔") { onAdd() }
                             .buttonStyle(InkSolidButtonStyle())
                     }
@@ -56,6 +53,7 @@ struct BusinessDetailCard: View {
                         .id(entry.persistentModelID)
                         .accessibilityHint("点开可以改这一笔")
                         .contextMenu {
+                            RepeatEntryButton(entry: entry, present: onRepeat)
                             Button("删除这笔", systemImage: "trash", role: .destructive) {
                                 onDelete(entry)
                             }

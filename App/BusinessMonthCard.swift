@@ -217,6 +217,7 @@ struct ReportIncomeBars: View {
     @State private var picked: Int?
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.visualQuality) private var quality
+    @Environment(\.limber) private var limber
 
     private func caption(_ bucket: ReportBucket, index: Int) -> String {
         if calendar.isDate(range.lowerBound, inSameDayAs: range.upperBound.addingTimeInterval(-1)) {
@@ -278,7 +279,8 @@ struct ReportIncomeBars: View {
                 guard width > 0 else { return }
                 picked = min(buckets.count - 1, max(0, Int(value.location.x / width)))
             })
-            .animation(reduced || !quality.animates ? nil : .easeOut(duration: 0.16), value: selected)
+            .animation(reduced || !quality.animates ? nil : limber.feedback, value: selected)
+            .animation(reduced || !quality.animates ? nil : limber.numeric, value: buckets.map(\.total))
         }
         .frame(height: 90)
         .accessibilityElement(children: .ignore)

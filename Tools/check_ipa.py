@@ -33,8 +33,8 @@ def verify(path,widgets,group=None):
             if group:require(p.get('AppGroupId')==group,'runtime group mismatch')
             return p
         host=read(prefix)
-        require(host['CFBundleVersion']=='3801','wrong build')
-        require(host['CFBundleShortVersionString']=='3.8.0','wrong version')
+        require(host['CFBundleVersion']=='3902','wrong build')
+        require(host['CFBundleShortVersionString']=='3.9.1','wrong version')
         require(all(host.get(k) for k in ['NSMicrophoneUsageDescription','NSSpeechRecognitionUsageDescription','NSLocationWhenInUseUsageDescription']),'permission strings')
         require(any('sodashop' in v.get('CFBundleURLSchemes',[]) for v in host.get('CFBundleURLTypes',[])),'route scheme')
         for n in names:

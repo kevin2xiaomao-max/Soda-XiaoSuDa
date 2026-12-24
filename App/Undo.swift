@@ -14,16 +14,17 @@ struct UndoBanner: Identifiable {
 /// 底部浮起的回执：8 秒内可以撤销，过时自己走开
 private struct UndoInset: ViewModifier {
     @Binding var undo: UndoBanner?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.limber) private var limber
     @State private var failedID: UUID?
 
     func body(content: Content) -> some View {
         content.safeAreaInset(edge: .bottom, spacing: 0) {
             if let banner = undo {
                 UndoReceipt(message: banner.message) {
+                    guard undo?.id == banner.id else { return }
                     if banner.restore() {
                         failedID = nil
-                        withAnimation(Motion.slide(reduceMotion)) { undo = nil }
+                        withAnimation(limber.feedback) { undo = nil }
                     } else {
                         failedID = banner.id
                     }
@@ -31,11 +32,11 @@ private struct UndoInset: ViewModifier {
                 .id(banner.id)
                 .padding(.horizontal, 16)
                 .padding(.bottom, 6)
-                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                .transition(limber.detailTransition)
                 .task {
                     do { try await Task.sleep(for: .seconds(8)) } catch { return }
                     guard undo?.id == banner.id, failedID != banner.id else { return }
-                    withAnimation(Motion.slide(reduceMotion)) { undo = nil }
+                    withAnimation(limber.feedback) { undo = nil }
                 }
             }
         }
@@ -104,8 +105,7 @@ struct TodoSnapshot {
             reminderDate: reminderDate,
             completedAt: completedAt
         )
-        context.insert(todo)
-        guard SaveHelper.save(context, "撤销删除") else { context.delete(todo); return false }
+        guard SaveHelper.transaction(context, "撤销删除", change: { context.insert(todo) }) else { return false }
         if reminderDate != nil, !isDone { Reminders.schedule(for: todo) }
         return true
     }
@@ -141,23 +141,29 @@ struct EntrySnapshot {
 
     @discardableResult
     func restore(in context: ModelContext) -> Bool {
-        let entry = LedgerEntry(
-            amount: amount,
-            isExpense: isExpense,
-            category: category,
-            note: note,
-            date: date,
-            isSettled: isSettled,
-            dueDate: dueDate,
-            customer: customer,
-            channel: channel,
-            nature: nature,
-            isReconciled: isReconciled,
-            recurringKey: recurringKey
-        )
-        context.insert(entry)
-        guard SaveHelper.save(context, "撤销删除") else { context.delete(entry); return false }
-        return true
+        if let customer, customer.isDeleted || customer.modelContext !== context { return false }
+        if let key = recurringKey, !key.isEmpty {
+            let lookup: String? = key
+            let request = FetchDescriptor<LedgerEntry>(predicate: #Predicate<LedgerEntry> { $0.recurringKey == lookup })
+            guard let count = try? context.fetchCount(request), count == 0 else { return false }
+        }
+        return SaveHelper.transaction(context, "撤销删除") {
+            let entry = LedgerEntry(
+                amount: amount,
+                isExpense: isExpense,
+                category: category,
+                note: note,
+                date: date,
+                isSettled: isSettled,
+                dueDate: dueDate,
+                customer: customer,
+                channel: channel,
+                nature: nature,
+                isReconciled: isReconciled,
+                recurringKey: recurringKey
+            )
+            context.insert(entry)
+        }
     }
 }
 
@@ -206,9 +212,7 @@ struct DeliverySnapshot {
             feedback: feedback,
             createdAt: createdAt
         )
-        context.insert(delivery)
-        guard SaveHelper.save(context, "撤销删除") else { context.delete(delivery); return false }
-        return true
+        return SaveHelper.transaction(context, "撤销删除") { context.insert(delivery) }
     }
 }
 
@@ -240,9 +244,7 @@ struct MemoSnapshot {
     func restore(in context: ModelContext) -> Bool {
         let memo = Memo(title: title, content: content, isPinned: isPinned, createdAt: createdAt)
         memo.updatedAt = updatedAt
-        context.insert(memo)
-        guard SaveHelper.save(context, "撤销删除") else { context.delete(memo); return false }
-        return true
+        return SaveHelper.transaction(context, "撤销删除") { context.insert(memo) }
     }
 }
 

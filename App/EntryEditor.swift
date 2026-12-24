@@ -14,11 +14,19 @@ struct EntryDraft: Identifiable {
     var date: Date = .now
     var nature: String = ""
     var channel: String = "微信"
+    var paidText: String = ""
     /// 编辑已有账目时带上这一条；nil 就是新记一笔
     var editingEntry: LedgerEntry?
 }
 
 extension EntryDraft {
+    init(repeating entry: LedgerEntry, today: Date = .now) {
+        self.init(amountText: entry.amount.plainAmount, isExpense: entry.isExpense,
+                  category: entry.category, note: entry.note, customer: entry.customer,
+                  isSettled: entry.isExpense || entry.isSettled, date: today,
+                  nature: entry.nature, channel: entry.channel)
+    }
+
     /// 从已有账目回填，保存时改这一条而不是新建
     init(entry: LedgerEntry) {
         self.init(
@@ -55,6 +63,9 @@ struct AddEntryView: View {
     @State private var category: String
     @State private var note: String
     @State private var selectedCustomer: Customer?
+    @State private var paidText: String
+    @FocusState private var writingPaid: Bool
+    @State private var customDue: Bool
     @State private var isUnpaid: Bool
     @State private var dueDate: Date
     @State private var date: Date
@@ -65,6 +76,9 @@ struct AddEntryView: View {
     @State private var pulseTask: Task<Void, Never>?
 
     @Binding private var deletionUndo: UndoBanner?
+    @State private var baseline: EditApplier.Snapshot?
+    @State private var confirmingDuplicate = false
+    @State private var continueAfterCheck = false
     @State private var confirmingDelete = false
     @State private var expanded = false
     @State private var consecutiveCount = 0
@@ -75,15 +89,18 @@ struct AddEntryView: View {
     init(draft: EntryDraft, undo: Binding<UndoBanner?> = .constant(nil)) {
         _deletionUndo = undo
         editingEntry = draft.editingEntry
+        _baseline = State(initialValue: draft.editingEntry.map { EditApplier.snapshot(of: $0) })
         _amountText = State(initialValue: draft.amountText)
         _isExpense = State(initialValue: draft.isExpense)
         _category = State(initialValue: draft.category)
         _note = State(initialValue: draft.note)
         _selectedCustomer = State(initialValue: draft.customer)
-        _isUnpaid = State(initialValue: !draft.isSettled)
+        _paidText = State(initialValue: draft.paidText)
+        _customDue = State(initialValue: draft.editingEntry != nil && draft.dueDate != nil)
+        _isUnpaid = State(initialValue: !draft.isSettled || !draft.paidText.isEmpty)
         _dueDate = State(
             initialValue: draft.dueDate
-                ?? Calendar.current.date(byAdding: .day, value: 7, to: .now)
+                ?? Calendar.current.date(byAdding: .day, value: 7, to: draft.date)
                 ?? .now
         )
         _date = State(initialValue: draft.date)
@@ -97,18 +114,25 @@ struct AddEntryView: View {
 
     private var amount: Double? {
         let cleaned = amountText
-            .replacingOccurrences(of: ",", with: "")
             .replacingOccurrences(of: "¥", with: "")
             .trimmingCharacters(in: .whitespaces)
-        guard let value = Double(cleaned), value.isFinite, value > 0 else { return nil }
+        guard let value = AICard.moneyValue(cleaned), value > 0 else { return nil }
         return value
     }
+
+    private var payment: AICard {
+        AICard(kind: .entry, amountText: amount?.plainAmount ?? "",
+               paidText: editingEntry == nil && isUnpaid && !isExpense ? paidText : "",
+               isExpense: isExpense, note: note.trimmingCharacters(in: .whitespacesAndNewlines), isSettled: !isUnpaid)
+    }
+
+    private var invalidPayment: Bool { payment.paidIsInvalid || payment.exceedsTotal }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section("金额") {
-                    Button { writingNote = false } label: {
+                    Button { writingNote = false; writingPaid = false } label: {
                         AmountReadout(text: amountText, pulse: amountPulse)
                     }.buttonStyle(.plain).accessibilityHint("显示金额键盘")
 
@@ -137,7 +161,28 @@ struct AddEntryView: View {
                     if !isExpense {
                         Toggle("待收", isOn: $isUnpaid.animation())
                         if isUnpaid {
-                            DatePicker("约定收款日", selection: $dueDate, displayedComponents: .date)
+                            if editingEntry == nil {
+                                HStack {
+                                    Text("已收")
+                                    TextField("0.00", text: $paidText)
+                                        .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                                        .focused($writingPaid).accessibilityLabel("已收金额")
+                                }
+                                if invalidPayment {
+                                    Text(payment.exceedsTotal ? "已收金额不能超过总额" : "请核对已收金额")
+                                        .foregroundStyle(Warning.ink)
+                                } else if let split = payment.splitPreview {
+                                    LabeledContent("余款", value: Privacy.money(split.unpaid))
+                                } else if payment.paidValue > 0 && amount != nil {
+                                    Text("已收齐")
+                                }
+                            }
+                            if payment.paidValue == 0 || payment.splitPreview != nil {
+                                DatePicker("约定收款日", selection: Binding(
+                                    get: { dueDate },
+                                    set: { dueDate = $0; customDue = true }
+                                ), displayedComponents: .date)
+                            }
                         }
                     }
                 }.paperRowFill()
@@ -180,6 +225,10 @@ struct AddEntryView: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
+            .alert("当天已有相似账目", isPresented: $confirmingDuplicate) {
+                Button("返回核对", role: .cancel) {}
+                Button("仍然记一笔") { save(continuing: continueAfterCheck, checked: true) }
+            } message: { Text("客户、分类和金额相同。") }
             .confirmationDialog("删除这笔账？", isPresented: $confirmingDelete, titleVisibility: .visible) {
                 Button("删除", role: .destructive) { deleteEntry() }
                 Button("取消", role: .cancel) {}
@@ -189,7 +238,7 @@ struct AddEntryView: View {
             .paperBackground()
             // 自己画的金额键盘：贴在底部，不弹系统键盘
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !writingNote {
+                if !writingNote && !writingPaid {
                     VStack(spacing: 0) {
                         if editingEntry == nil {
                             HStack {
@@ -198,7 +247,7 @@ struct AddEntryView: View {
                                 }
                                 Spacer()
                                 Button("记上并继续") { save(continuing: true) }
-                                    .frame(minHeight: 44).disabled(amount == nil || !entryPhase.canStart)
+                                    .frame(minHeight: 44).disabled(amount == nil || invalidPayment || !entryPhase.canStart)
                             }.padding(.horizontal, 16)
                         }
                         AmountKeypad(onKey: pressKey)
@@ -208,15 +257,18 @@ struct AddEntryView: View {
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
-                    Button("完成") { writingNote = false }
+                    Button("完成") { writingNote = false; writingPaid = false }
                 }
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(editingEntry == nil ? "记上" : "存下") { save() }
-                        .disabled(amount == nil || !entryPhase.canStart)
+                        .disabled(amount == nil || invalidPayment || !entryPhase.canStart)
                 }
+            }
+            .onChange(of: date) { _, newDate in
+                if !customDue { dueDate = Calendar.current.date(byAdding: .day, value: 7, to: newDate) ?? newDate }
             }
             .onChange(of: isExpense) { _, newValue in
                 category = Categories.list(isExpense: newValue)[0]
@@ -269,8 +321,19 @@ struct AddEntryView: View {
         }
     }
 
+    private func currentRecordIsValid() -> Bool {
+        if let entry = editingEntry {
+            guard !entry.isDeleted, entry.modelContext === context, let baseline,
+                  EditApplier.snapshot(of: entry) == baseline else {
+                AlertPresenter.present(title: "账目已变更", message: "请关闭后重新打开这笔账。")
+                return false
+            }
+        }
+        return true
+    }
+
     private func deleteEntry() {
-        guard let entry = editingEntry, !entry.isDeleted else { return }
+        guard currentRecordIsValid(), let entry = editingEntry, !entry.isDeleted else { return }
         let snapshot = entry.snapshot
         let db = context
         guard SaveHelper.transaction(db, "删除账目", change: { db.delete(entry) }) else { return }
@@ -292,8 +355,34 @@ struct AddEntryView: View {
         }
     }
 
-    private func save(continuing: Bool = false) {
-        guard let amount, entryPhase.canStart else { return }
+    private func save(continuing: Bool = false, checked: Bool = false) {
+        guard let amount, !invalidPayment, entryPhase.canStart else { return }
+        guard currentRecordIsValid() else { return }
+        if let customer = selectedCustomer, customer.isDeleted || customer.modelContext !== context {
+            AlertPresenter.present(title: "客户已变更", message: "请重新选择客户。")
+            return
+        }
+        var card = payment
+        card.entryDate = date
+        card.ownerID = selectedCustomer?.persistentModelID
+        card.category = category
+        if editingEntry == nil && !checked {
+            let lower = Calendar.current.startOfDay(for: date)
+            guard let upper = Calendar.current.date(byAdding: .day, value: 1, to: lower) else { return }
+            do {
+                let descriptor = FetchDescriptor<LedgerEntry>(predicate: #Predicate<LedgerEntry> { $0.date >= lower && $0.date < upper })
+                if LedgerFingerprint.possibleRepeat(cards: [card], existing: try context.fetch(descriptor)) {
+                    continueAfterCheck = continuing
+                    confirmingDuplicate = true
+                    return
+                }
+            } catch {
+                AlertPresenter.present(title: "查重失败", message: "账目未保存，请重试。")
+                return
+            }
+        }
+        let parts = card.ledgerParts()
+        guard editingEntry != nil || !parts.isEmpty else { return }
         entryPhase = .working
         let cleanNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
         let settled = isExpense ? true : !isUnpaid
@@ -314,20 +403,15 @@ struct AddEntryView: View {
                 entry.nature = isExpense ? nature : ""
                 saved = entry
             } else {
-                let entry = LedgerEntry(
-                    amount: amount,
-                    isExpense: isExpense,
-                    category: category,
-                    note: cleanNote,
-                    date: date,
-                    isSettled: settled,
-                    dueDate: due,
-                    customer: selectedCustomer,
-                    channel: channel,
-                    nature: isExpense ? nature : ""
-                )
-                context.insert(entry)
-                saved = entry
+                for part in parts {
+                    let entry = part.makeEntry(
+                        expense: isExpense, category: category, date: date,
+                        dueDate: dueDate, customer: selectedCustomer,
+                        channel: channel, nature: isExpense ? nature : ""
+                    )
+                    context.insert(entry)
+                    saved = entry
+                }
             }
 
             // 写不进去就停在原地：金额、备注、客户都还在，改完再按一次
@@ -340,7 +424,10 @@ struct AddEntryView: View {
         let history = ([category] + categoryOrder.filter { $0 != category }).prefix(4).joined(separator: "|")
         if isExpense { expenseHistory = history } else { incomeHistory = history }
         if continuing && editingEntry == nil {
-            consecutiveCount += 1
+            consecutiveCount += parts.count
+            paidText = ""
+            customDue = false
+            writingPaid = false
             amountText = ""
             note = ""
             selectedCustomer = nil

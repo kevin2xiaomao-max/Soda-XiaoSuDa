@@ -24,7 +24,8 @@ final class IslandToastCenter {
     private var playing = false
 
     func show(_ toast: IslandToast) {
-        if queue.contains(where: { $0.title == toast.title && $0.subtitle == toast.subtitle }) {
+        if (current?.title == toast.title && current?.subtitle == toast.subtitle)
+            || queue.contains(where: { $0.title == toast.title && $0.subtitle == toast.subtitle }) {
             return
         }
         queue.append(toast)
@@ -72,152 +73,83 @@ final class IslandRouter {
 
 // MARK: - 覆盖层
 
-/// 从灵动岛的位置拉伸滴落成 300×44 的白色胶囊：
-/// 起始时窄、矮、微微发虚（像液体被拉出来），弹簧到满形后内容才淡入；
-/// 停 2 秒，黏性收缩回原状并消失。减弱动效时不做形变，只淡入淡出。
+/// Visible app-only receipt. No fake system island morph, blur, or animated hit target.
 struct IslandToastOverlay: View {
     @State private var center = IslandToastCenter.shared
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.visualQuality) private var quality
-
-    /// 0 = 灵动岛那一小条，1 = 摊开的胶囊
-    @State private var stretch: CGFloat = 0
-    /// 内容（图标、字、对勾）的透明度，比外形晚一拍
-    @State private var content: Double = 0
-    /// 刚开始那一层液体般的模糊
-    @State private var blur: CGFloat = 4
-
-    private var still: Bool { reduceMotion || !quality.animates }
-    private var shape: Animation? {
-        still ? Motion.fade : .spring(response: 0.45, dampingFraction: 0.7)
-    }
+    @Environment(\.limber) private var limber
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var visible = false
 
     var body: some View {
         GeometryReader { geo in
-            let maxWidth = min(300, geo.size.width - 32)
-            VStack(spacing: 0) {
-                if let toast = center.current {
-                    capsule(toast, maxWidth: maxWidth)
-                        .padding(.top, 4)
-                        .transition(.opacity)
-                }
-                Spacer(minLength: 0)
+            if let toast = center.current {
+                capsule(toast, maxWidth: max(1, min(340, geo.size.width - 32)))
+                    .padding(.top, 4)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .opacity(visible ? 1 : 0)
+                    .offset(y: visible || limber == .simple ? 0 : -6)
+                    .allowsHitTesting(visible)
+                    .accessibilityHidden(!visible)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        .allowsHitTesting(center.current != nil)
+        .allowsHitTesting(center.current != nil && visible)
         .task(id: center.current?.id) { await play() }
         .accessibilityHidden(center.current == nil)
     }
 
-    // MARK: 一条的时间线
-
-    /// 钉在 `@MainActor`：下面的 `Task.sleep` 之后要改 `@State`，
-    /// 不显式回到主线程就是后台线程改 SwiftUI 状态（和开屏那个崩是同一类）。
     @MainActor
     private func play() async {
-        guard let toast = center.current else {
-            stretch = 0
-            content = 0
-            blur = 0
-            return
+        guard let toast = center.current else { visible = false; return }
+        visible = false
+        withAnimation(limber.feedback) { visible = true }
+        do { try await Task.sleep(for: .seconds(2)) } catch { return }
+        guard !Task.isCancelled, center.current?.id == toast.id else { return }
+        withAnimation(limber.feedback) { visible = false }
+        if limber != .simple {
+            do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
         }
-
-        // 起始：藏在灵动岛里的一小条
-        stretch = still ? 1 : 0
-        content = 0
-        blur = still ? 0 : 4
-        Haptics.tap()
-
-        if still {
-            withAnimation(Motion.fade) { content = 1 }
-        } else {
-            withAnimation(shape) {
-                stretch = 1
-                blur = 0
-            }
-            try? await Task.sleep(for: .milliseconds(120))
-            withAnimation(.easeOut(duration: 0.22)) { content = 1 }
-        }
-
-        // 停 2 秒
-        try? await Task.sleep(for: .seconds(2))
-        guard center.current?.id == toast.id else { return }
-
-        // 黏性收缩：外形先缩回去，内容跟着收
-        withAnimation(shape) {
-            if !still { stretch = 0 }
-            content = 0
-        }
-        try? await Task.sleep(for: .milliseconds(380))
-        guard center.current?.id == toast.id else { return }
-        withAnimation(Motion.fade) { center.finish(toast.id) }
+        guard !Task.isCancelled, center.current?.id == toast.id else { return }
+        center.finish(toast.id)
     }
-
-    // MARK: 胶囊
 
     private func capsule(_ toast: IslandToast, maxWidth: CGFloat) -> some View {
-        let width = still ? maxWidth : 96 + (maxWidth - 96) * stretch
-        let height = still ? 44 : 16 + 28 * stretch
-        let radius = height / 2
-
-        return Button {
+        Button {
+            guard center.current?.id == toast.id else { return }
             Haptics.tap()
             toast.action?()
-            withAnimation(Motion.fade) { center.finishCurrent() }
+            center.finish(toast.id)
         } label: {
-            ZStack {
-                // T2：浮层胶囊走统一材质入口（浮动胶囊档：液态 / 毛玻璃 / 实色）
-                Color.clear
-                    .themeSurface(
-                        RoundedRectangle(cornerRadius: radius, style: .continuous),
-                        role: .floatingCapsule
-                    )
-
-                row(toast, maxWidth: maxWidth)
-                    .opacity(content)
-            }
-            .frame(width: width, height: height)
-            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .blur(radius: blur)
-            .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(toast.title)，\(toast.subtitle)")
-        .accessibilityHint("双击跳到对应的账目")
-    }
-
-    private func row(_ toast: IslandToast, maxWidth: CGFloat) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: toast.icon)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Brand.color)
-                .frame(width: 26, height: 26)
-                .background(Brand.color.opacity(0.14), in: Circle())
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text(toast.title)
+            HStack(alignment: .center, spacing: 10) {
+                Image(systemName: toast.icon)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Brand.color)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-
-                Text(toast.subtitle)
-                    .font(.caption)
+                    .foregroundStyle(toast.icon.hasPrefix("exclamationmark") ? Warning.ink : Success.ink)
+                    .frame(width: 26)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Privacy.moneyText(toast.title)).font(.subheadline.weight(.semibold))
+                    if !toast.subtitle.isEmpty {
+                        Text(Privacy.moneyText(toast.subtitle)).font(.caption).foregroundStyle(Ink.secondary)
+                    }
+                }
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Image(systemName: toast.action == nil ? "xmark" : "chevron.right")
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(Ink.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                    .accessibilityHidden(true)
             }
-
-            Spacer(minLength: 4)
-
-            Image(systemName: "checkmark")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(Brand.color)
-                .frame(width: 22, height: 22)
-                .background(Brand.color.opacity(0.12), in: Circle())
+            .padding(.horizontal, SodaSpacing.cardPadding)
+            .padding(.vertical, SodaSpacing.group)
+            .frame(maxWidth: maxWidth, minHeight: 44)
+            .paperFloat(RoundedRectangle(cornerRadius: Radius.card, style: .continuous), solid: Paper.card)
+            .contentShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         }
-        .padding(.horizontal, 12)
-        .frame(width: maxWidth, height: 44)
+        .buttonStyle(.pressScale)
+        .accessibilityLabel("\(Privacy.moneyText(toast.title))，\(Privacy.moneyText(toast.subtitle))")
+        .transaction { transaction in
+            if Privacy.isHidden { transaction.animation = nil; transaction.disablesAnimations = true }
+        }
+        .accessibilityHint(toast.action == nil ? "关闭提示" : "打开对应记录")
     }
 }

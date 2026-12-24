@@ -88,6 +88,9 @@ struct GlobalSearchView: View {
             List {
                 if asPage { searchFieldRow }
 
+                NavigationLink { LedgerReview() } label: {
+                    Label("查账", systemImage: "line.3.horizontal.decrease")
+                }.cardRow()
                 if keyword.isEmpty {
                     Section {
                         EmptyStateView(
@@ -168,20 +171,22 @@ struct GlobalSearchView: View {
                 .submitLabel(.search)
                 .focused($searchFocused)
 
-            if !query.isEmpty {
-                Button {
-                    query = ""
-                    searchFocused = true
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 15))
-                        .foregroundStyle(Ink.tertiary)
-                        .frame(width: 32, height: 32)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("清空搜索")
+            Button {
+                query = ""
+                searchFocused = true
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 15))
+                    .foregroundStyle(Ink.tertiary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.pressScale)
+            .opacity(query.isEmpty ? 0 : 1)
+            .disabled(query.isEmpty)
+            .accessibilityHidden(query.isEmpty)
+            .accessibilityLabel("清空搜索")
+
         }
         .padding(.horizontal, 12)
         .frame(minHeight: 44)
@@ -208,6 +213,7 @@ struct GlobalSearchView: View {
                         entryRow(entry)
                     }
                     .buttonStyle(.plain)
+                    .contextMenu { RepeatEntryButton(entry: entry) { editingEntry = $0 } }
                     .accessibilityHint("打开这一笔账")
                     .cardRow(top: index == 0, bottom: index == shown.count - 1)
                 }

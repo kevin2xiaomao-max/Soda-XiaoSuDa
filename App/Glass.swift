@@ -368,7 +368,7 @@ struct PaperEffects: ViewModifier {
             .environment(\.studioBase, effective)
             .environment(\.visualQuality, saving || simple || reduced ? .economy : quality)
             .transaction { tx in
-                if simple || reduced { tx.animation = nil; tx.disablesAnimations = true }
+                if simple || reduced || saving || !quality.animates { tx.animation = nil; tx.disablesAnimations = true }
             }
             .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
                 saving = ProcessInfo.processInfo.isLowPowerModeEnabled

@@ -184,57 +184,112 @@ struct AIProcessingRow: View {
     @Environment(\.limber) private var limber
     let text: String
     let finished: [String]
-    @State private var expanded = true
-    @Environment(\.accessibilityReduceMotion) private var reduced
-    @Environment(\.visualQuality) private var quality
-    @Environment(\.dynamicTypeSize) private var size
+    @State private var expanded = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
+        VStack(alignment: .leading, spacing: SodaSpacing.group) {
+            HStack(alignment: .center, spacing: 10) {
+                LimberWait().controlSize(.small).frame(width: 22).accessibilityHidden(true)
+                Text(text)
+                    .font(.subheadline.weight(.medium))
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
                 if !finished.isEmpty {
                     Button {
                         Haptics.tap()
                         withAnimation(limber.panel) { expanded.toggle() }
                     } label: {
-                        Label(expanded ? "收起进度" : "已完成 \(finished.count) 步",
-                              systemImage: expanded ? "chevron.up" : "chevron.down")
-                            .frame(minHeight: 44)
+                        HStack(spacing: 4) {
+                            Text("\(finished.count) 步").font(.caption.weight(.medium))
+                            Image(systemName: "chevron.down")
+                                .font(.caption.weight(.semibold))
+                                .rotationEffect(.degrees(expanded ? 180 : 0))
+                        }
+                        .foregroundStyle(Ink.secondary)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.pressScale)
+                    .accessibilityLabel("已完成 \(finished.count) 步")
                     .accessibilityValue(expanded ? "已展开" : "已收起")
-                } else {
-                    Text("处理中").foregroundStyle(.secondary).frame(minHeight: 36)
                 }
-                Spacer()
             }
-            .font(.subheadline.weight(.semibold))
-            if expanded {
+            .frame(minHeight: 44)
+
+            if expanded && !finished.isEmpty {
                 ForEach(finished, id: \.self) { step in
-                    HStack(spacing: 12) {
-                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.green)
-                            .frame(width: 22).accessibilityHidden(true)
-                        Text(step)
-                        if !size.isAccessibilitySize {
-                            Spacer()
-                            Text("完成").font(.caption).foregroundStyle(.secondary)
-                        }
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(Success.ink)
+                            .frame(width: 22)
+                            .accessibilityHidden(true)
+                        Text(step).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text(step + "，已完成"))
                 }
+                .transition(limber.detailTransition)
             }
-            HStack(spacing: 12) {
-                if reduced || !quality.animates {
-                    Image(systemName: "hourglass").frame(width: 22).accessibilityHidden(true)
-                } else {
-                    LimberWait().controlSize(.small).frame(width: 22).accessibilityHidden(true)
-                }
-                Text(text).fixedSize(horizontal: false, vertical: true)
-            }
-            .font(.body.weight(.medium))
         }
-        .padding(.horizontal, 16).padding(.bottom, 16)
+        .padding(.horizontal, SodaSpacing.actions)
+        .padding(.vertical, SodaSpacing.iconText)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Paper.card, in: RoundedRectangle(cornerRadius: Radius.base))
+    }
+}
+
+/// Compact AI-only voice surface. Audio level comes from the existing SpeechDictation,
+/// never from a synthetic timer. Other forms keep their original MicControl.
+struct AIInlineVoiceControl: View {
+    let dictation: SpeechDictation
+    let onToggle: () -> Void
+    @Environment(\.limber) private var limber
+    @Environment(\.scenePhase) private var scene
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var activeMeter: Bool {
+        dictation.isListening && scene == .active && limber != .simple
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: SodaSpacing.group) {
+            HStack(spacing: SodaSpacing.group) {
+                Button(action: onToggle) {
+                    Image(systemName: dictation.isActive ? "stop.fill" : "mic.fill")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(dictation.isActive ? Brand.foreground(for: scheme) : Color.primary)
+                        .contentTransition(limber == .simple ? .identity : .symbolEffect(.replace))
+                        .frame(width: 44, height: 44)
+                        .background(dictation.isActive ? Brand.tint(for: scheme) : Color.primary.opacity(0.07), in: Circle())
+                }
+                .buttonStyle(.pressScale)
+                .accessibilityLabel(dictation.isActive ? "停止语音输入" : "开始语音输入")
+
+                Text(dictation.statusText)
+                    .font(.subheadline)
+                    .foregroundStyle(Ink.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if !typeSize.isAccessibilitySize && activeMeter {
+                    HStack(spacing: 3) {
+                        ForEach(0..<5, id: \.self) { index in
+                            let weight = CGFloat(3 - abs(index - 2)) / 3
+                            Capsule()
+                                .fill(Brand.tint(for: scheme))
+                                .frame(width: 3, height: 4 + 18 * CGFloat(min(1, max(0, dictation.level))) * weight)
+                        }
+                    }
+                    .frame(height: 24)
+                    .accessibilityHidden(true)
+                    .allowsHitTesting(false)
+                }
+            }
+            if dictation.needsSettings { SpeechSettingsButton() }
+        }
+        .padding(.horizontal, SodaSpacing.group)
+        .padding(.vertical, SodaSpacing.iconText)
         .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: Radius.base))
     }
 }

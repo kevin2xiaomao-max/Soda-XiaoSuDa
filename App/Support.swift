@@ -125,7 +125,6 @@ enum VoiceEntryParser {
         let note: String
         let isSettled: Bool
         /// 「先付 86，剩下的欠着」里已经到手的那 86。
-        /// 确认卡这一版还没消费它（卡上没有「已付」这一栏），先由解析器把数认准。
         let paid: Double?
     }
 
@@ -158,6 +157,8 @@ enum VoiceEntryParser {
         let allHits = amountHits(in: text)
         let payment = paymentSlot(in: text, hits: allHits)
 
+        if payment != nil && allHits.count == 1 { return nil }
+
         // 「先付 86」那笔已经到手的钱不算进总额：剩下的 96 才是这一笔的账
         var moneyHits = allHits
         if let payment, allHits.count > 1 { moneyHits.remove(at: payment.index) }
@@ -166,7 +167,8 @@ enum VoiceEntryParser {
         // 「先付」里的「付」是客户掏的钱，不是本店在花钱：判支出前先把这个词去掉。
         // 不去掉的话「张三拿货 96 元，先付 86，剩下的欠着」会被当成一笔支出，
         // 而且支出强制已收，欠款直接记成收齐了。
-        let spendText = payment == nil ? text : removingPayMarks(from: text)
+        let spendText = (payment == nil ? text : removingPayMarks(from: text))
+            .replacingOccurrences(of: "支付宝", with: "")
         let isExpense = spendWords.contains { spendText.contains($0) }
         let incomeHit = incomeRules.first { text.contains($0.0) }?.1
 
@@ -219,7 +221,16 @@ enum VoiceEntryParser {
     private static let moneyMarks: Set<Character> = ["元", "块", "圆"]
 
     private static func amountHits(in text: String) -> [AmountHit] {
-        let characters = Array(text)
+        // 屏蔽日历和时钟数字，保留字符下标供部分付款匹配使用。
+        var characters = Array(text)
+        let pattern = #"(?<!\d)(?:(?:\d{4}[-/.年])?\d{1,2}[/月]\d{1,2}[日号]?|\d{4}[-.]\d{1,2}[-.]\d{1,2}|\d{1,2}[:：]\d{2}(?:[:：]\d{2})?)(?!\d)"#
+        if let regex = try? NSRegularExpression(pattern: pattern) {
+            for m in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+                guard let r = Range(m.range, in: text) else { continue }
+                let start = text.distance(from: text.startIndex, to: r.lowerBound)
+                for i in start..<(start + text[r].count) { characters[i] = " " }
+            }
+        }
         var hits: [AmountHit] = []
         var index = 0
 
@@ -288,7 +299,7 @@ enum VoiceEntryParser {
     private static let quantityUnits: Set<Character> = [
         "箱", "件", "个", "斤", "袋", "瓶", "包", "条", "双", "台", "部", "份", "位",
         "张", "只", "盒", "桶", "吨", "米", "天", "人", "车", "次", "支", "罐", "捆",
-        "串", "盘", "碗", "杯", "本", "页", "层", "楼", "号", "岁", "周", "年", "月", "日"
+        "点", "时", "串", "盘", "碗", "杯", "本", "页", "层", "楼", "号", "岁", "周", "年", "月", "日"
     ]
 
     private static func isQuantityUnit(_ characters: [Character], at index: Int) -> Bool {
@@ -305,7 +316,7 @@ enum VoiceEntryParser {
     /// 「先付」「已付」后面那个数，是客户已经掏出来的钱
     private static let payMarks = ["先付", "已付", "先给", "先交", "已经付", "已经给"]
     /// 只有整句在说欠账，「先付」才是部分付款（「付工资 3000」不是）
-    private static let debtWords = ["欠", "还没收", "未收", "赊"]
+    private static let debtWords = ["欠", "还没收", "未收", "赊", "余款", "尾款", "剩下"]
 
     private struct PaymentSlot {
         let index: Int

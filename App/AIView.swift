@@ -82,7 +82,9 @@ struct AIView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.limber) private var limber
     @Environment(\.colorScheme) private var paperScheme
+    @Environment(\.dynamicTypeSize) private var aiTypeSize
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
 
@@ -106,6 +108,10 @@ struct AIView: View {
     var preset: [AICard] = []
 
     @State private var input: String = ""
+    // A deliberate new turn can return to the operation. Streaming tokens never force scrolling.
+    @State private var turnPresentation = 0
+    @State private var awayFromTurn = false
+    private static let currentTurnAnchor = "soda.ai.current-turn"
     @State private var shopMessages: [ShopQuestion] = []
     @State private var shopQuote: ShopQuote?
     @State private var quoteExpanded = false
@@ -136,12 +142,7 @@ struct AIView: View {
 
     @State private var checkRepeated = false
     private var possibleRepeat: Bool {
-        var seen = Set<String>()
-        for card in cards where card.kind == .entry {
-            let key = "\(card.isExpense)|\(card.amountValue)|\(card.customerName ?? "")|\(card.category)"
-            if !seen.insert(key).inserted { return true }
-        }
-        return false
+        LedgerFingerprint.possibleRepeat(cards: cards, existing: allEntries)
     }
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var history = [ShopAnswer]()
@@ -221,16 +222,51 @@ struct AIView: View {
             .sheet(isPresented: $showingHistory) { ShopAnswerLog(items: $history) }
     }
 
-    private var mainPanel: some View {
-        ScrollView {
-            conversation
+    private var conversationScroll: some View {
+        ScrollViewReader { reader in
+            ScrollView {
+                conversation
+            }
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top > 180
+            } action: { _, away in
+                awayFromTurn = away
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if awayFromTurn && !conversationEmpty {
+                    Button {
+                        withAnimation(limber.panel) {
+                            reader.scrollTo(Self.currentTurnAnchor, anchor: .top)
+                        }
+                    } label: {
+                        Image(systemName: "arrow.up")
+                            .font(.body.weight(.semibold))
+                            .frame(width: 44, height: 44)
+                            .paperFloat(Circle(), solid: Paper.card, button: true)
+                    }
+                    .buttonStyle(.pressScale)
+                    .accessibilityLabel("回到本次操作")
+                    .padding(.trailing, SodaSpacing.pageMargin)
+                    .padding(.bottom, SodaSpacing.group)
+                    .transition(.opacity)
+                }
+            }
+            .onChange(of: turnPresentation) { _, _ in
+                // Only explicit user-initiated turns. Do not follow changes to replyText/draftReply.
+                withAnimation(limber.panel) {
+                    reader.scrollTo(Self.currentTurnAnchor, anchor: .top)
+                }
+            }
         }
+    }
+
+    private var mainPanel: some View {
+        conversationScroll
         .scrollDismissesKeyboard(.interactively)
         .paperBackground()
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .undoInset($undo)
         .safeAreaInset(edge: .bottom, spacing: 0) { inputDock }
-        .animation(Motion.slide(reduceMotion), value: cards.count)
         .onChange(of: cards.isEmpty) { _, empty in
             if empty && writePhase == .failed { writePhase = .idle }
         }
@@ -256,7 +292,10 @@ struct AIView: View {
             handleFirstAppear()
         }
         .onChange(of: scenePhase) { _, phase in
-            guard phase == .active else { return }
+            guard phase == .active else {
+                closeVoiceInput()
+                return
+            }
             aiStatus = AISettingsSnapshot.load()
         }
         .onChange(of: showSettings) { _, open in
@@ -269,7 +308,7 @@ struct AIView: View {
         .onDisappear {
             if isBusy && !showSettings && !showingHistory && !showReminders && !showPhotoPicker { cancelCurrent() }
             VoiceReader.shared.stop()
-            dictation.reset()
+            closeVoiceInput()
         }
         .onChange(of: photoItems) { _, items in
             guard !items.isEmpty else { return }
@@ -300,16 +339,29 @@ struct AIView: View {
         return "\(aiStatus.provider.title) · \(model) · \(state)"
     }
 
-    private var header: some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("AI 中心").font(PaperType.pageTitle).accessibilityAddTraits(.isHeader)
+    private var headerTitle: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("AI 中心")
+                .font(PaperType.pageTitle)
+                .accessibilityAddTraits(.isHeader)
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(statusReady ? Success.ink : Warning.ink)
+                    .frame(width: 7, height: 7)
+                    .accessibilityHidden(true)
                 Text(statusReady ? statusSummary : "在线服务待配置 · 可用本地功能")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .lineLimit(2).truncationMode(.middle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(aiTypeSize.isAccessibilitySize ? nil : 2)
+                    .truncationMode(.middle)
                     .accessibilityLabel(Text(statusSummary))
             }
-            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var headerActions: some View {
+        HStack(spacing: SodaSpacing.iconText) {
             Button { showingHistory = true } label: { HeaderActionIcon(icon: "clock.arrow.circlepath") }
                 .buttonStyle(.pressScale).accessibilityLabel("本次问答记录")
             Button {
@@ -329,7 +381,24 @@ struct AIView: View {
             .buttonStyle(.pressScale)
             .accessibilityLabel("关闭 AI 中心")
         }
-        .padding(.horizontal, 16).padding(.vertical, 12)
+    }
+
+    private var header: some View {
+        Group {
+            if aiTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: SodaSpacing.group) {
+                    headerTitle
+                    HStack { Spacer(minLength: 0); headerActions }
+                }
+            } else {
+                HStack(spacing: SodaSpacing.group) {
+                    headerTitle
+                    headerActions
+                }
+            }
+        }
+        .padding(.horizontal, SodaSpacing.cardPadding)
+        .padding(.vertical, SodaSpacing.actions)
         .background { PageBackgroundFill().ignoresSafeArea(edges: .top) }
     }
 
@@ -340,6 +409,11 @@ struct AIView: View {
             if let seed {
                 morningBanner(seed)
             }
+
+            Color.clear.frame(height: 0)
+                .id(Self.currentTurnAnchor)
+                .accessibilityHidden(true)
+                .allowsHitTesting(false)
 
             if !lastAsked.isEmpty {
                 userBubble(Privacy.isHidden ? Privacy.mask : lastAsked)
@@ -465,60 +539,69 @@ struct AIView: View {
 
     private var welcome: some View {
         VStack(alignment: .leading, spacing: SodaSpacing.module) {
+            Text("今天想处理什么？")
+                .font(PaperType.pageTitle)
+                .accessibilityAddTraits(.isHeader)
+            Text("记一笔、整理待办，或问问店里的经营情况。")
+                .font(.subheadline)
+                .foregroundStyle(Ink.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
             Button {
                 Haptics.tap()
                 startBusinessAnalysis(said: "分析经营情况")
             } label: {
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack {
-                        Image(systemName: "chart.bar.xaxis").font(.title2).accessibilityHidden(true)
-                        Spacer()
-                        Image(systemName: "arrow.up.right")
-                            .font(.headline).foregroundStyle(Brand.foreground(for: paperScheme))
-                            .frame(width: 38, height: 38)
-                            .background(Brand.tint(for: paperScheme), in: Circle())
-                            .accessibilityHidden(true)
+                HStack(alignment: .center, spacing: SodaSpacing.actions) {
+                    Image(systemName: "chart.bar.xaxis")
+                        .font(.title2.weight(.semibold))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("分析最近 30 天的经营").font(PaperType.headline)
+                        Text(statusReady ? "发送脱敏汇总给 AI，分析收入、支出和待收款。" : "用本地规则汇总收入、支出和待收款。")
+                            .font(.subheadline)
+                            .foregroundStyle(Paper.onInkSoft)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    Text("分析最近 30 天的经营").font(PaperType.pageTitle)
-                    Text(statusReady ? "发送脱敏汇总给 AI，分析收入、支出和待收款。" : "用本地规则汇总收入、支出和待收款。")
-                        .font(.subheadline).foregroundStyle(Paper.onInkSoft)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Image(systemName: "arrow.up.right")
+                        .font(.headline)
+                        .foregroundStyle(Brand.foreground(for: paperScheme))
+                        .frame(width: 36, height: 36)
+                        .background(Brand.tint(for: paperScheme), in: Circle())
+                        .accessibilityHidden(true)
                 }
-                .multilineTextAlignment(.leading).foregroundStyle(Paper.onInk)
-                .padding(20).frame(maxWidth: .infinity, alignment: .leading)
+                .multilineTextAlignment(.leading)
+                .foregroundStyle(Paper.onInk)
+                .padding(SodaSpacing.cardPadding)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Paper.ink(for: paperScheme), in: RoundedRectangle(cornerRadius: Radius.card))
                 .contentShape(Rectangle())
             }.buttonStyle(.pressScale)
-            if !Privacy.isHidden {
-                HStack(spacing: 12) {
-                    Button { openShop("本月经营情况") } label: {
-                        Label("本机查账", systemImage: "chart.xyaxis.line").frame(maxWidth: .infinity, minHeight: 44)
+
+            VStack(spacing: SodaSpacing.group) {
+                if !Privacy.isHidden {
+                    quickSuggestion(icon: "chart.xyaxis.line", title: "本机查账") {
+                        openShop("本月经营情况")
                     }
-                    Button { openShop("增收试算") } label: {
-                        Label("增收试算", systemImage: "slider.horizontal.3").frame(maxWidth: .infinity, minHeight: 44)
+                    quickSuggestion(icon: "slider.horizontal.3", title: "增收试算") {
+                        openShop("增收试算")
                     }
-                }.buttonStyle(.bordered)
-            }
-            Text("常用操作").font(PaperType.headline).accessibilityAddTraits(.isHeader)
-            VStack(spacing: 0) {
+                }
                 quickSuggestion(icon: "yensign.circle", title: "查看今天收入") {
                     runTodayIncome()
                 }
-                Divider().padding(.leading, 50)
                 quickSuggestion(icon: "checklist", title: "整理今天待办") {
                     runTodayTodos(said: "整理今天待办")
                 }
-                Divider().padding(.leading, 50)
                 quickSuggestion(icon: "text.viewfinder", title: "识别小票") {
                     showPhotoPicker = true
                 }
             }
-            .background(Paper.card, in: RoundedRectangle(cornerRadius: Radius.card))
             Label("记账前会先显示确认卡。核对金额和日期后，再保存到账本。", systemImage: "checkmark.shield")
                 .font(.footnote).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.top, 4)
+        .padding(.top, SodaSpacing.module)
     }
 
     private func quickSuggestion(icon: String, title: String, action: @escaping () -> Void) -> some View {
@@ -534,7 +617,8 @@ struct AIView: View {
                     .accessibilityHidden(true)
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
-            .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            .background(Paper.card, in: RoundedRectangle(cornerRadius: Radius.base))
             .contentShape(Rectangle())
         }.buttonStyle(.pressScale).foregroundStyle(Color.primary)
     }
@@ -1175,15 +1259,13 @@ struct AIView: View {
 
     @ViewBuilder
     private var cardsBlock: some View {
-        ForEach($cards) { card in
-            confirmationCard(card)
-                // 确认卡从底部滑入 + 淡入，不直接出现
-                .transition(
-                    reduceMotion
-                        ? .opacity
-                        : .move(edge: .bottom).combined(with: .opacity)
-                )
+        VStack(alignment: .leading, spacing: SodaSpacing.group) {
+            ForEach($cards) { card in
+                confirmationCard(card)
+                    .transition(limber.detailTransition)
+            }
         }
+        .animation(limber.panel, value: cards.count)
 
         VStack(spacing: 12) {
             Button {
@@ -1194,7 +1276,7 @@ struct AIView: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.solidCapsule)
-            .confirmationDialog("有金额、类别和客户相同的记录，请核对是否重复。", isPresented: $checkRepeated, titleVisibility: .visible) {
+            .confirmationDialog("同一天有相同客户、分类和金额的记录，是否重复？", isPresented: $checkRepeated, titleVisibility: .visible) {
                 Button("确认均为独立记录") { saveAll() }
                 Button("返回核对", role: .cancel) {}
             }
@@ -1271,7 +1353,7 @@ struct AIView: View {
 
             if value.kind == .entry {
                 // 分段确认卡：金额 / 分类 / 客户 / 已付待收 / 备注，一段一块
-                entrySegments(card)
+                AIEntryFields(card: card, customers: customers, invalid: invalidAmount(card.wrappedValue))
             } else {
                 VStack(alignment: .leading, spacing: 6) {
                     TextField("要做什么", text: card.note, axis: .vertical)
@@ -1330,8 +1412,9 @@ struct AIView: View {
     @AppStorage("soda.studio.v1.input") private var inputChoice = "inherit"
     @Environment(\.studioLocked) private var inputLocked
     @Environment(\.studioBase) private var inputBase
+    @Environment(\.accessibilityReduceTransparency) private var inputOpaque
     private var dockMaterial: ThemeMaterial {
-        inputLocked ? .solid : (ThemeMaterial(rawValue: inputChoice) ?? inputBase)
+        inputLocked || inputOpaque ? .solid : (ThemeMaterial(rawValue: inputChoice) ?? inputBase)
     }
     private var inputDock: some View {
         VStack(alignment: .leading, spacing: SodaSpacing.group) {
@@ -1357,7 +1440,7 @@ struct AIView: View {
                 }
             }
             if voiceExpanded {
-                MicControl(dictation: dictation) {
+                AIInlineVoiceControl(dictation: dictation) {
                     if dictation.isActive {
                         dictation.stop()
                         voiceBase = input
@@ -1367,6 +1450,7 @@ struct AIView: View {
                     }
                 }
                 .padding(.vertical, 2)
+                .transition(limber.detailTransition)
             }
 
             if let armed = armedMode {
@@ -1388,7 +1472,7 @@ struct AIView: View {
 
             TextField("问问 Soda，或说一笔收支", text: $input, axis: .vertical)
                 .focused($inputFocused)
-                .lineLimit(1...4)
+                .lineLimit(1...5)
                 .font(.body)
                 .foregroundStyle(Color.primary)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -1399,21 +1483,13 @@ struct AIView: View {
                 photoButton.disabled(isBusy || awaitingDecision || followUp != nil || shopQuote != nil)
                 micButton.disabled(isBusy && !voiceExpanded)
                 Spacer(minLength: 0)
-                if isBusy {
-                    Button { if isBusy { cancelCurrent() } } label: {
-                        Image(systemName: "stop.fill")
-                            .foregroundStyle(Paper.onInk)
-                            .frame(width: 44, height: 44)
-                            .background(Paper.ink(for: paperScheme), in: Circle())
-                    }.buttonStyle(.pressScale).accessibilityLabel("取消这次处理")
-                } else {
-                    sendButton
-                }
+                sendButton
             }
         }
         // 44pt 操作钮半径 22 + 12pt 内距。发送图形为 18 + 4 + 12。
         .padding(SodaSpacing.actions)
         .paperFloat(RoundedRectangle(cornerRadius: 22 + SodaSpacing.actions, style: .continuous), solid: Paper.card)
+        .animation(limber.panel, value: voiceExpanded)
         .studioZone(.input)
         .padding(.horizontal, SodaSpacing.actions)
         .padding(.top, 8)
@@ -1506,10 +1582,10 @@ struct AIView: View {
                 Image(systemName: "xmark")
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(Ink.tertiary)
-                    .frame(width: 24, height: 24)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressScale)
             .accessibilityLabel("取消\(mode.title)")
         }
         .padding(.leading, 12)
@@ -1562,27 +1638,36 @@ struct AIView: View {
 
     private var sendButton: some View {
         Button {
-            sendCurrentInput()
+            if isBusy { cancelCurrent() }
+            else { sendCurrentInput() }
         } label: {
-            Image(systemName: "arrow.up")
+            Image(systemName: isBusy ? "stop.fill" : "arrow.up")
                 .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(Brand.onColor)
-                .frame(width: 36, height: 36)
-                .background(Circle().fill(Brand.color.opacity(canSend ? 1 : 0.25)))
+                .foregroundStyle(Brand.foreground(for: paperScheme))
+                .contentTransition(limber == .simple ? .identity : .symbolEffect(.replace))
+                .frame(width: 40, height: 40)
+                .background(Circle().fill(Brand.tint(for: paperScheme).opacity(isBusy || canSend ? 1 : 0.25)))
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.pressScale)
-        .disabled(!canSend)
-        .accessibilityLabel("发送")
+        .animation(limber.feedback, value: isBusy)
+        .disabled(!isBusy && !canSend)
+        .accessibilityLabel(isBusy ? "取消这次处理" : "发送")
+    }
+
+    private func closeVoiceInput() {
+        guard voiceExpanded || dictation.isActive else { return }
+        voiceExpanded = false
+        dictation.reset()
+        voiceBase = ""
     }
 
     private func toggleVoice() {
         if voiceExpanded {
-            voiceExpanded = false
-            dictation.reset()
-            voiceBase = ""
+            closeVoiceInput()
         } else {
+            inputFocused = false
             voiceBase = input
             voiceExpanded = true
             dictation.start()
@@ -1709,6 +1794,7 @@ struct AIView: View {
 
     /// 新的一轮：清掉上一轮的回复展示（确认卡原样保留，绝不静默丢弃未确认内容）
     private func beginTurn(_ text: String) {
+        closeVoiceInput()
         followUp = nil
         readSummary = nil
         draftReply = ""
@@ -1717,6 +1803,7 @@ struct AIView: View {
         clearedByUser = false
         copyNote = nil
         lastAsked = text
+        turnPresentation &+= 1
         editNote = nil
         editProposal = nil
         channel = .idle
@@ -2172,7 +2259,7 @@ struct AIView: View {
     /// 金额没填 / 为 0，或者「已付」写了个不是数、比 0 还小的东西
     private func invalidAmount(_ card: AICard) -> Bool {
         guard card.kind == .entry else { return false }
-        return !card.amountValue.isFinite || card.amountValue <= 0 || card.paidIsInvalid
+        return !card.amountValue.isFinite || card.amountValue <= 0 || card.paidIsInvalid || card.exceedsTotal
     }
 
     private var invalidCardIDs: Set<UUID> {
@@ -2199,7 +2286,7 @@ struct AIView: View {
         parts.append("客户" + (card.customerName ?? "散客"))
 
         if !card.isExpense {
-            if card.paidIsInvalid {
+            if card.paidIsInvalid || card.exceedsTotal {
                 parts.append("已付金额还没填对")
             } else if card.paidValue >= card.amountValue, card.amountValue > 0 {
                 parts.append("已收齐")
@@ -2232,130 +2319,6 @@ struct AIView: View {
     }
 
     // MARK: 分段确认卡（账目）
-
-    /// 账目确认卡拆成独立几段：金额 / 分类 / 客户 / 已付待收 / 备注。
-    /// 每段一块、中间一道细线，不再是一堆 Picker 挤在一起；金额一段最大。
-    private func entrySegments(_ card: Binding<AICard>) -> some View {
-        VStack(spacing: 0) {
-            cardSegment("金额") {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("¥")
-                        .font(.title3)
-                        .foregroundStyle(Ink.secondary)
-
-                    TextField("0.00", text: card.amountText)
-                        .keyboardType(.decimalPad)
-                        .monospacedDigit()
-                        .font(.title2.weight(.semibold))
-                }
-
-                if invalidAmount(card.wrappedValue) {
-                    Text("金额要大于 0；「已付」只能填数字。")
-                        .font(.caption)
-                        .foregroundStyle(Warning.ink)
-                }
-            }
-
-            segmentDivider
-
-            cardSegment("分类") {
-                Picker("类型", selection: card.isExpense) {
-                    Text("收款").tag(false)
-                    Text("支出").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .onChange(of: card.wrappedValue.isExpense) { _, newValue in
-                    let options = Categories.list(isExpense: newValue)
-                    if !options.contains(card.wrappedValue.category) {
-                        card.wrappedValue.category = options.first ?? card.wrappedValue.category
-                    }
-                    // 支出没有「未收」这个说法
-                    if newValue { card.wrappedValue.isSettled = true }
-                }
-
-                Picker("分类", selection: card.category) {
-                    ForEach(Categories.list(isExpense: card.wrappedValue.isExpense), id: \.self) { name in
-                        Text(name).tag(name)
-                    }
-                }
-                .pickerStyle(.menu)
-            }
-
-            segmentDivider
-
-            cardSegment("日期与客户") {
-                LedgerFields(card: card, customers: customers)
-            }
-
-            if !card.wrappedValue.isExpense {
-                segmentDivider
-
-                cardSegment("已付 / 待收") {
-                    // 「已付」：客户当场掏了多少，剩下的自动记成待收
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text("已付")
-                            .foregroundStyle(Ink.secondary)
-                        Spacer(minLength: 8)
-                        Text("¥").foregroundStyle(Ink.secondary)
-                        TextField("0", text: card.paidText)
-                            .keyboardType(.decimalPad)
-                            .monospacedDigit()
-                            .multilineTextAlignment(.trailing)
-                            .frame(maxWidth: 120)
-                            .accessibilityLabel("已付金额")
-                    }
-
-                    if let split = card.wrappedValue.splitPreview {
-                        Text("会记两笔：已收 \(Privacy.money(split.paid))，余款 \(Privacy.money(split.unpaid)) 记成待收（7 天后到期）。")
-                            .font(.caption)
-                            .foregroundStyle(Ink.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    } else if card.wrappedValue.paidValue > 0 {
-                        Text("已付不小于总额，按收齐一笔记。")
-                            .font(.caption)
-                            .foregroundStyle(Ink.secondary)
-                    } else {
-                        // 语音说「还没收钱」就得留成未收，不能默认已收
-                        Toggle("还没收到钱", isOn: Binding(
-                            get: { !card.wrappedValue.isSettled },
-                            set: { card.wrappedValue.isSettled = !$0 }
-                        ))
-                    }
-                }
-            }
-
-            segmentDivider
-
-            cardSegment("备注") {
-                TextField("备注（可选）", text: card.note, axis: .vertical)
-                    .lineLimit(1...2)
-            }
-        }
-    }
-
-    /// 分段卡里的一段：小标题 + 内容，16 内距，段与段之间一道细线
-    private func cardSegment<Content: View>(
-        _ title: String,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(Ink.tertiary)
-
-            content()
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var segmentDivider: some View {
-        Rectangle()
-            .fill(Paper.hairline)
-            .frame(height: 0.5)
-            .padding(.leading, 16)
-    }
 
     // MARK: 解析（规则优先，拿不准才问 AI）——原链接回
 
@@ -2664,11 +2627,9 @@ struct AIView: View {
             if card.kind == .entry {
                 let customer = customers.first { $0.persistentModelID == card.ownerID }
                 for part in card.ledgerParts() {
-                    let entry = LedgerEntry(
-                        amount: part.amount, isExpense: card.isExpense,
-                        category: card.category, note: part.note, date: card.entryDate,
-                        isSettled: part.isSettled,
-                        dueDate: part.isSettled ? nil : calendar.date(byAdding: .day, value: 7, to: card.entryDate),
+                    let entry = part.makeEntry(
+                        expense: card.isExpense, category: card.category, date: card.entryDate,
+                        dueDate: calendar.date(byAdding: .day, value: 7, to: card.entryDate),
                         customer: customer,
                         channel: card.paymentChannel,
                         nature: card.isExpense ? Business.nature(for: card.category) : ""
