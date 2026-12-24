@@ -22,7 +22,7 @@ def program():
         cut('Undo','struct UndoBanner:', 'private struct UndoInset'),
         cut('Undo','struct EntrySnapshot','struct DeliverySnapshot'),
         cut('Undo','@MainActor\nenum Settlement'),
-        'enum AlertPresenter { static func present(title: String, message: String) {} }',
+        'enum AlertPresenter { static func present(title: String, message: String) { print("ALERT", title, message) } }',
         'enum SaveHelper { static func report(what: String, error: Error) { print("SAVE-FAIL", what, error) }',
         cut('SaveHelper','static func transaction(', '    /// 待办状态'),
         cut('SaveHelper','static func batch(', '    /// 一批写入')+'}',
@@ -50,6 +50,7 @@ enum SimulatedFailure: Error { case disk }
         }
         precondition(!SaveHelper.batch(db, "rollback", commit: { _ in throw SimulatedFailure.disk }, change: insert))
         let empty = try db.fetch(request)
+        print("AFTER-ROLLBACK", empty.count, db.hasChanges, owner.entries.count)
         precondition(empty.isEmpty && !db.hasChanges)
         precondition(SaveHelper.batch(db, "retry", change: insert))
         let rows = try db.fetch(request)
