@@ -72,22 +72,18 @@ struct TodayHeroCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Circle().fill(Color(rgb: ThemeAccent.shared.hexes.dark)).frame(width: 7, height: 7).accessibilityHidden(true)
-                Text(isToday ? "今日实收" : "当日实收")
-                    .font(.subheadline.weight(.medium))
-                Spacer(minLength: 4)
-                PrivacyEyeButton(inkOverride: .white.opacity(0.76))
+                Text(isToday ? "今日实收" : "当日实收").font(.headline)
+                PrivacyEyeButton(inkOverride: .secondary)
+                Spacer(minLength: 0)
             }
-            .foregroundStyle(Color.white.opacity(0.74))
-            PrivacyAmountText(value: income, font: PaperType.number, inkOverride: .white)
+            PrivacyAmountText(value: income, font: .system(.title, design: .rounded, weight: .bold), inkOverride: .primary)
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: SodaSpacing.module) { cashBreakdown }
+                    .fixedSize(horizontal: true, vertical: false)
                 VStack(alignment: .leading, spacing: 8) { cashBreakdown }
             }
-            .padding(.vertical, SodaSpacing.group)
-            // Keep useful comparisons; don't repeat the zero directly below the amount.
-            if amountHidden || income > 0 {
-                Text(subtitle).font(.caption).foregroundStyle(Color.white.opacity(0.72))
+            if amountHidden || (income > 0 && !monthCaption.hasPrefix("本月比上月")) {
+                Text(subtitle).font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if !amountHidden && monthCaption.hasPrefix("本月比上月") {
@@ -104,14 +100,15 @@ struct TodayHeroCard: View {
                                 .rotationEffect(.degrees(showsMonth ? 180 : 0))
                                 .accessibilityHidden(true)
                         }
-                        .foregroundStyle(Color.white.opacity(0.88))
+                        .foregroundStyle(Color.primary)
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.pressScale)
                     .accessibilityValue(showsMonth ? "已展开" : "已收起")
                     if showsMonth {
-                        Text(monthCaption).font(.footnote).foregroundStyle(Color.white.opacity(0.80))
+                        if income > 0 { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
+                        Text(monthCaption).font(.footnote).foregroundStyle(Color.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                             .transition(.opacity)
                     }
@@ -121,9 +118,9 @@ struct TodayHeroCard: View {
 
             PaperWeekSelector(selected: $selected, isMarked: isMarked, income: weeklyIncome, hidden: amountHidden)
         }
-        .padding(.horizontal, SodaSpacing.pageMargin).padding(.vertical, SodaSpacing.keyCardPadding)
+        .padding(.horizontal, SodaSpacing.pageMargin).padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .heroCard()
+        .glassCard(.strong)
         .onChange(of: amountHidden) { _, hidden in
             if hidden { showsMonth = false }
         }
@@ -134,14 +131,14 @@ struct TodayHeroCard: View {
     }
 
     @ViewBuilder private var cashBreakdown: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("支出").font(.caption).foregroundStyle(Color.white.opacity(0.72))
-            PrivacyAmountText(value: expense, font: .headline, weight: .medium, inkOverride: .white)
+        HStack(spacing: 8) {
+            Text("支出").font(.caption).foregroundStyle(Color.secondary)
+            PrivacyAmountText(value: expense, font: .headline, weight: .medium, inkOverride: .primary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        VStack(alignment: .leading, spacing: 4) {
-            Text("结余").font(.caption).foregroundStyle(Color.white.opacity(0.72))
-            PrivacyAmountText(value: income - expense, font: .headline, weight: .semibold, inkOverride: .white)
+        HStack(spacing: 8) {
+            Text("结余").font(.caption).foregroundStyle(Color.secondary)
+            PrivacyAmountText(value: income - expense, font: .headline, weight: .semibold, inkOverride: .primary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -274,7 +271,7 @@ private struct PaperWeekSelector: View {
         Haptics.tap()
         selected = calendar.startOfDay(for: day)
     }
-    private var accent: Color { Color(rgb: ThemeAccent.shared.hexes.dark) }
+    private var accent: Color { Brand.color }
     private var days: [Date] { WeekMath.days(inWeekOf: selected, calendar: calendar) }
     private func shift(_ delta: Int) {
         if let date = calendar.date(byAdding: .day, value: delta, to: selected) { select(date) }
@@ -282,18 +279,17 @@ private struct PaperWeekSelector: View {
     var body: some View {
         VStack(spacing: 4) {
             HStack(spacing: 4) {
+                Text(WeekMath.weekTitle(selected)).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.75)
+                Spacer(minLength: 0)
                 Button { shift(-7) } label: {
                     Image(systemName: "chevron.left").frame(width: 44, height: 44).contentShape(Rectangle())
                 }.accessibilityLabel("上一周")
-                Spacer(minLength: 0)
-                Text(WeekMath.weekTitle(selected)).font(.caption).lineLimit(1).minimumScaleFactor(0.75)
-                Spacer(minLength: 0)
                 Button { shift(7) } label: {
                     Image(systemName: "chevron.right").frame(width: 44, height: 44).contentShape(Rectangle())
                 }.accessibilityLabel("下一周")
             }
             .buttonStyle(.pressScale)
-            .foregroundStyle(Color.white.opacity(0.78))
+            .foregroundStyle(Color.primary)
             let week = days
             let values = week.map { hidden ? 0.0 : income($0) }
             let peak = max(values.filter { $0.isFinite }.max() ?? 0, 1)
@@ -303,30 +299,30 @@ private struct PaperWeekSelector: View {
                     let committed = calendar.isDate(day, inSameDayAs: selected)
                     let isSelected = scrub.index.map { $0 == index } ?? committed
                     let amount = values[index]
-                    let height: CGFloat = hidden ? 12 : (amount.isFinite && amount > 0 ? max(5, 34 * CGFloat(min(amount / peak, 1))) : 4)
+                    let height: CGFloat = hidden ? 12 : (amount.isFinite && amount > 0 ? max(5, 18 * CGFloat(min(amount / peak, 1))) : 4)
                     Button {
                         guard scrub.index == nil else { return }
                         select(day)
                     } label: {
-                        VStack(spacing: 5) {
-                            Capsule().fill(isSelected ? accent : Color.white.opacity(0.26))
-                                .frame(height: height)
-                                .frame(maxWidth: 18)
-                                .frame(height: 34, alignment: .bottom)
+                        VStack(spacing: 4) {
                             if !typeSize.isAccessibilitySize {
                                 Text(WeekMath.weekdayLetter(day)).font(.caption2)
                             }
+                            Capsule().fill(isSelected ? Brand.onColor : Color.primary.opacity(0.2))
+                                .frame(height: height)
+                                .frame(maxWidth: 18)
+                                .frame(height: 18, alignment: .bottom)
                             Text("\(calendar.component(.day, from: day))").font(.caption.weight(isSelected ? .bold : .regular))
                                 .monospacedDigit().lineLimit(1).minimumScaleFactor(0.65)
-                            Circle().fill(isMarked(day) ? (isSelected ? accent : Color.white.opacity(0.65)) : Color.clear)
+                            Circle().fill(isMarked(day) ? (isSelected ? Brand.onColor : Color.secondary) : Color.clear)
                                 .frame(width: 4, height: 4)
                         }
-                        .foregroundStyle(isSelected ? Color.white : Color.white.opacity(0.72))
+                        .foregroundStyle(isSelected ? Brand.onColor : Color.secondary)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, 4)
                         .background {
                             if isSelected {
-                                Capsule().fill(accent.opacity(0.18))
+                                Capsule().fill(accent)
                                     .padding(.horizontal, 2)
                                     .matchedGeometryEffect(id: "day", in: weekPill)
                                     .allowsHitTesting(false)

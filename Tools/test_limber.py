@@ -63,10 +63,11 @@ class Limber(unittest.TestCase):
             for widget in [False,True]:
                 subprocess.run([sys.executable,'-B','Tools/make_project.py','--bundle','com.xiaozhu.Soda']+(['--widgets'] if widget else []),cwd=tmp,check=True)
                 project=pathlib.Path(tmp)/('WithWidgets' if widget else 'Core')
+                self.assertIn('App/Studio.swift',(project/'Soda.xcodeproj/project.pbxproj').read_text())
                 self.assertIn('App/Limber.swift',(project/'Soda.xcodeproj/project.pbxproj').read_text())
                 self.assertEqual(len(list(project.glob('*.plist'))),2 if widget else 1)
                 for p in project.glob('*.plist'):
                     info=plistlib.loads(p.read_bytes())
-                    self.assertEqual(info['CFBundleVersion'],'3701')
-                    self.assertEqual(info['CFBundleShortVersionString'],'3.7.0')
+                    self.assertEqual(info['CFBundleVersion'],'3702')
+                    self.assertEqual(info['CFBundleShortVersionString'],'3.7.1')
 if __name__=='__main__': unittest.main()

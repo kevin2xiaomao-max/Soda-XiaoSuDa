@@ -878,6 +878,11 @@ private struct SoundHapticsPage: View {
 
 /// 外观与浮动控件材质。
 private struct AppearanceSettingsPage: View {
+    private enum Target: Int, Identifiable {
+        case day, night
+        var id: Int { rawValue }
+    }
+    @State private var target: Target?
     @AppStorage("soda.paper.glassSaver") private var adapt = true
     @Environment(\.accessibilityReduceTransparency) private var opaque
     @Environment(\.themeMaterial) private var effectiveMaterial
@@ -906,19 +911,8 @@ private struct AppearanceSettingsPage: View {
                     .foregroundStyle(palette.textSecondary)
             }
             Section {
-                ForEach(ThemeMaterial.allCases) { option in
-                    if option == .liquid {
-                        Toggle("液态玻璃", isOn: Binding(
-                            get: { theme.material == .liquid },
-                            set: { theme.setMaterial($0 ? .liquid : .solid) }
-                        )).settingsRow()
-                    } else {
-                        materialRow(option)
-                    }
-                }
-                if theme.material != .solid {
-                    Toggle("低电量模式下使用实色", isOn: $adapt).settingsRow()
-                }
+                ForEach(ThemeMaterial.allCases) { option in materialRow(option) }
+                Toggle("低电量模式下使用实色", isOn: $adapt).settingsRow()
                 ZStack {
                     Capsule().fill(Brand.color.opacity(0.45)).frame(width: 46, height: 76).rotationEffect(.degrees(35))
                     Label("当前效果 · " + effectiveMaterial.title, systemImage: "square.on.square")
@@ -926,9 +920,26 @@ private struct AppearanceSettingsPage: View {
                         .paperFloat(Capsule(), solid: Paper.card)
                 }.frame(maxWidth: .infinity).settingsRow()
                 hint(materialHint)
-            } header: { SettingsSectionTitle("浮动控件") }
+            } header: { SettingsSectionTitle("全局材质") }
             Section {
-                accentRow("品牌绿", light: 0x146B52, dark: 0x2FBF71, isDefault: true)
+                ForEach(StudioZone.allCases, id: \.rawValue) { zone in StudioChoice(zone).settingsRow() }
+                hint("分区设置优先。选「跟随全局」可同步顶部材质。列表行和确认弹窗保持实色。")
+            } header: { SettingsSectionTitle("分区材质") }
+            Section {
+                ForEach([Target.day, Target.night]) { mode in
+                    Button { target = mode } label: {
+                        HStack {
+                            Label(mode == .night ? "深色壁纸" : "浅色壁纸", systemImage: mode == .night ? "moon" : "sun.max")
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                        }.frame(minHeight: 44)
+                    }.settingsRow()
+                }
+                hint("可为两种外观分别选择照片。默认使用纯色，开启降低透明度后会暂时隐藏壁纸。")
+            } header: { SettingsSectionTitle("自定义壁纸") }
+            Section {
+                accentRow("黑白极简", light: 0x000000, dark: 0xFFFFFF, isDefault: true)
+                accentRow("品牌绿", light: 0x146B52, dark: 0x2FBF71)
                 accentRow("系统蓝", light: 0x007AFF, dark: 0x0A84FF)
                 accentRow("活力橙", light: 0xC34614, dark: 0xFF5A1E)
                 accentRow("暖灰褐", light: 0x625E55, dark: 0xA8A49A)
@@ -938,14 +949,14 @@ private struct AppearanceSettingsPage: View {
             }
             Section {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("暖纸 · 石墨").font(PaperType.headline)
+                    Text("外观与材质").font(PaperType.headline)
                     Text("Soda 小苏打").font(PaperType.number)
-                    Text("内容卡片 · 实色").font(.caption).foregroundStyle(Color.white.opacity(0.72))
+                    Text("内容卡片").font(.caption).foregroundStyle(.secondary)
                 }
-                .foregroundStyle(Color.white)
+                .foregroundStyle(Color.primary)
                 .padding(SodaSpacing.section)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .heroCard()
+                .glassCard()
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             } header: {
@@ -954,6 +965,7 @@ private struct AppearanceSettingsPage: View {
         }
         .settingsListChrome()
         .environment(\.colorScheme, scheme)
+        .sheet(item: $target) { mode in StudioEditor(dark: mode == .night) }
     }
 
     /// B-1：脚注用当前已解析的次文字色与行底，不跟滞后 trait
@@ -1089,7 +1101,7 @@ private struct AppearanceSettingsPage: View {
             if adapt && ProcessInfo.processInfo.isLowPowerModeEnabled { return "低电量模式下暂时使用实色，退出后自动恢复。" }
             return "当前系统暂不支持所选材质，已使用实色。"
         }
-        return "切换材质只影响底栏、加号、AI 输入栏和浮动按钮。内容卡片、列表和侧栏始终使用实色。"
+        return "全局材质应用于浮动按钮及选择「跟随全局」的分区。"
     }
 }
 

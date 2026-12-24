@@ -14,9 +14,9 @@ import UIKit
 
 // MARK: - 浅 / 深两份令牌
 
-/// 一套设计令牌，浅色、深色各一份。背景是纯白 / 中性近黑，品牌绿只做点缀。
+/// 一套设计令牌，浅色、深色各一份。背景是浅灰 / 中性近黑，品牌绿只做点缀。
 struct ThemePalette: Equatable {
-    /// 页面底：浅 #FFFFFF / 深 #0B0F0E（中性近黑，不带绿）
+    /// 页面底：浅 #F5F5F7 / 深 #0E0E10（中性近黑，不带绿）
     let background: Color
     /// 卡片表面：浅 #FFFFFF / 深 #161B19
     let surface: Color
@@ -32,13 +32,13 @@ struct ThemePalette: Equatable {
     let separator: Color
 
     static let light = ThemePalette(
-        background: Color(rgb: 0xE8E5DF),
-        surface: Color(rgb: 0xF8F7F4),
-        stroke: Color(rgb: 0xD7D3CC),
+        background: Color(rgb: 0xF5F5F7),
+        surface: Color(rgb: 0xFFFFFF),
+        stroke: Color(rgb: 0xDEDEE2),
         shadow: Color.clear,
         textPrimary: Color(rgb: 0x18181C),
         textSecondary: Color(rgb: 0x66635E),
-        separator: Color(rgb: 0xD7D3CC)
+        separator: Color(rgb: 0xDEDEE2)
     )
 
     static let dark = ThemePalette(
@@ -58,13 +58,13 @@ struct ThemePalette: Equatable {
 
     /// 跟随系统明暗的当前令牌：直接用系统语义色
     static let current = ThemePalette(
-        background: dynamic(0xE8E5DF, 0x0E0E10),
-        surface: dynamic(0xF8F7F4, 0x28282D),
-        stroke: dynamic(0xD7D3CC, 0x414145),
+        background: dynamic(0xF5F5F7, 0x0E0E10),
+        surface: dynamic(0xFFFFFF, 0x28282D),
+        stroke: dynamic(0xDEDEE2, 0x414145),
         shadow: Color.clear,
         textPrimary: dynamic(0x18181C, 0xF3F1ED),
         textSecondary: dynamic(0x66635E, 0xB9B7B4),
-        separator: dynamic(0xD7D3CC, 0x414145)
+        separator: dynamic(0xDEDEE2, 0x414145)
     )
 
     private static func dynamic(_ light: UInt32, _ dark: UInt32) -> Color {
@@ -95,8 +95,8 @@ enum ThemeSemantic {
 
     /// 金额：主文字色 + 等宽数字
     static let amountLight = Color(rgb: 0x0E0E10)
-    static let amountDark = Color(rgb: 0xF8F7F4)
-    static let amount = dynamic(0x0E0E10, 0xF8F7F4)
+    static let amountDark = Color(rgb: 0xFFFFFF)
+    static let amount = dynamic(0x0E0E10, 0xFFFFFF)
 
     private static func dynamic(_ light: UInt32, _ dark: UInt32) -> Color {
         Color(uiColor: UIColor { trait in
@@ -161,7 +161,7 @@ enum ThemeMaterial: String, CaseIterable, Identifiable, Hashable {
 
     var title: String {
         switch self {
-        case .liquid: "液态"
+        case .liquid: "液态玻璃"
         case .frosted: "毛玻璃"
         case .solid: "实色"
         }
@@ -169,9 +169,9 @@ enum ThemeMaterial: String, CaseIterable, Identifiable, Hashable {
 
     var caption: String {
         switch self {
-        case .liquid: "浮动控件使用原生液态玻璃。"
-        case .frosted: "浮动控件使用柔和的半透明背景。"
-        case .solid: "卡片与列表随外观切换，始终使用实色。"
+        case .liquid: "原生玻璃，呈现通透的边缘和层次。"
+        case .frosted: "柔化背后的壁纸，方便阅读。"
+        case .solid: "使用不透明背景。"
         }
     }
 
@@ -186,12 +186,12 @@ enum ThemeMaterial: String, CaseIterable, Identifiable, Hashable {
 
 // MARK: - 材质解析（可查询原因）
 
-/// 材质用在哪一层：液态只给重点卡片 / 浮动胶囊，列表行永远不套玻璃。
+/// 材质用在哪一层：卡片与浮动胶囊可选材质，列表行永远不套玻璃。
 enum ThemeSurfaceRole: String, Hashable {
     /// 重点卡片（大数字卡、主要承载面）
     case keyCard
     /// 普通卡片（工作台格子、工具卡、阅读卡……）：T2 新增的第四档。
-    /// 内容保持实色。
+    /// 由内容卡片分区决定。
     case normalCard
     /// 浮动胶囊 / 页眉 / 圆钮这类游离在页面底上的控件
     case floatingCapsule
@@ -233,16 +233,13 @@ struct ThemeSurfaceResolution: Equatable {
 extension ThemeMaterial {
     /// 唯一解析入口：所选材质 × 使用角色 × 降低透明度 → 实际材质 + 原因。
     ///
-    /// 只有浮动控件可以使用透明材质。
+    /// 列表行保持实色，卡片与控件分别选择。
     func resolved(role: ThemeSurfaceRole = .keyCard, reduceTransparency: Bool) -> ThemeSurfaceResolution {
         if reduceTransparency {
             return ThemeSurfaceResolution(requested: self, effective: .solid, reason: .reduceTransparency)
         }
         if role == .listRow {
             return ThemeSurfaceResolution(requested: self, effective: .solid, reason: .listRow)
-        }
-        if role != .floatingCapsule {
-            return ThemeSurfaceResolution(requested: self, effective: .solid, reason: .normalCard)
         }
         return ThemeSurfaceResolution(requested: self, effective: self, reason: .chosen)
     }
@@ -264,13 +261,19 @@ private struct ThemeSurfaceModifier<S: InsettableShape>: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.themeMaterial) private var environmentMaterial
 
+    @AppStorage("soda.studio.v1.cards") private var cards = ThemeMaterial.frosted.rawValue
+    @Environment(\.studioLocked) private var locked
+    @Environment(\.colorSchemeContrast) private var contrast
     func body(content: Content) -> some View {
         let palette = ThemePalette.of(scheme)
-        let resolution = (materialOverride ?? environmentMaterial)
-            .resolved(role: role, reduceTransparency: reduceTransparency)
+        let card = role == .keyCard || role == .normalCard
+        let choice = card ? (ThemeMaterial(rawValue: cards) ?? environmentMaterial) : environmentMaterial
+        let resolution = (materialOverride ?? choice)
+            .resolved(role: role, reduceTransparency: reduceTransparency || locked || contrast == .increased)
 
         content.background {
             surface(palette: palette, effective: resolution.effective)
+                .shadow(color: .black.opacity(card && resolution.effective != .liquid ? 0.045 : 0), radius: 10, y: 4)
         }
     }
 
@@ -285,6 +288,7 @@ private struct ThemeSurfaceModifier<S: InsettableShape>: ViewModifier {
                     .overlay { shape.fill(palette.surface.opacity(0.55)) }
             case .liquid:
                 Color.clear.glassEffect(liquidGlass, in: shape)
+                    .overlay { if role != .floatingCapsule { shape.fill(palette.surface.opacity(0.19)) } }
             }
         }
         .overlay {
@@ -386,7 +390,7 @@ final class ThemeSettingsStore {
         } else {
             // 旧键只读映射：省电 → solid，其余（含 lite / full / 没存过）→ frosted
             let legacyRaw = ud.string(forKey: Self.legacyQualityKey)
-            material = Self.legacyMaterial(from: legacyRaw)
+            material = legacyRaw == nil ? .liquid : Self.legacyMaterial(from: legacyRaw)
         }
 
         // 新版统一偏好优先。旧版明确设置过的浮动开关优先于卡片偏好。
@@ -397,13 +401,13 @@ final class ThemeSettingsStore {
         }
 
         if ud.integer(forKey: Self.schemaVersionKey) < Self.currentSchema {
-            // T4：壁纸库与节日主题整体退役——旧键和用户存过的壁纸照片删一次（只删一次）
+            // 仅清理旧偏好，不删除用户照片
             Self.retireLegacyWallpaper(ud)
             ud.set(Self.currentSchema, forKey: Self.schemaVersionKey)
         }
     }
 
-    /// T4 退役清理：壁纸库 / 节日主题删掉之后，把还留在本机的旧键和壁纸照片文件清一次。
+    /// T4 退役清理：壁纸库 / 节日主题删掉之后，仅清理退役偏好键。
     /// 只动壁纸 / 节日 / 节日强调色这几组键；`visualQuality`（旧视觉效果键）保留只读映射，
     /// 自定义强调色（`accent.customLight` / `accent.customDark`）也不碰。
     private static func retireLegacyWallpaper(_ defaults: UserDefaults) {
@@ -419,11 +423,6 @@ final class ThemeSettingsStore {
         ]
         legacyKeys.forEach { defaults.removeObject(forKey: $0) }
 
-        if let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
-            for name in ["wallpaper-light.jpg", "wallpaper-dark.jpg"] {
-                try? FileManager.default.removeItem(at: base.appendingPathComponent(name))
-            }
-        }
     }
 
     /// 旧键 → 新材质（只读映射表，供验收与测试查询）
@@ -483,9 +482,9 @@ struct PageBackgroundFill: View {
 }
 
 extension View {
-    /// 全 App 页面最底层背景（T1）：统一铺令牌 `background`，钻到上下安全区，不再铺壁纸。
+    /// 全 App 页面最底层背景（T1）：可选本地壁纸，缺图时使用实色。
     func pageBackground() -> some View {
-        background { PageBackgroundFill().ignoresSafeArea() }
+        background { StudioBackdrop().ignoresSafeArea() }
     }
 }
 

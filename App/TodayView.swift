@@ -419,7 +419,7 @@ struct TodayView: View {
             }
             .scrollIndicators(.hidden)
             // 页底：T1 起全 App 统一为令牌 background（浅白 / 深中性近黑），
-            // 铺满整屏（含安全区），不再铺壁纸；页眉直接浮在它上面（`band: .none`）。
+            // 支持本机壁纸，铺满整屏（含安全区）；页眉直接浮在它上面（`band: .none`）。
             .pageBackground()
             .undoInset($undo)
             // 顶上是页眉浮在壁纸上：内容滚到标题后面时用系统那道柔和边缘化一下，
@@ -618,7 +618,7 @@ struct TodayView: View {
         case .summary:
             BentoRow {
                     paperTaskMini(snap)
-                    BentoStatCard(label: "待收款", value: Privacy.money(snap.receivables.reduce(0) { $0 + $1.amount }), sentence: "\(snap.receivables.count) 笔待结算", icon: "wallet.bifold", tone: .ink) { openNudge() }
+                    BentoStatCard(label: "待收款", value: Privacy.money(snap.receivables.reduce(0) { $0 + $1.amount }), sentence: "\(snap.receivables.count) 笔待结算", icon: "wallet.bifold", tone: .paper) { openNudge() }
                 }
         case .assistant:
             Button {
@@ -715,7 +715,13 @@ struct TodayView: View {
         return Button { openZoom(.agenda) } label: {
             VStack(alignment: .leading, spacing: 8) {
                 Text(isToday ? "今日待办" : "这天待办").font(.caption.weight(.semibold)).foregroundStyle(Ink.secondary)
-                Text("\(done)/\(total)").font(PaperType.metric).monospacedDigit()
+                HStack(spacing: 6) {
+                    if done > 0 {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(ThemeSemantic.brand)
+                            .accessibilityHidden(true)
+                    }
+                    Text("\(done)/\(total)").font(PaperType.metric).monospacedDigit()
+                }
                     .foregroundStyle(Color.primary).minimumScaleFactor(0.65).lineLimit(1)
                 HStack(spacing: 4) {
                     ForEach(0..<5, id: \.self) { index in

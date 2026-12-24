@@ -5,10 +5,11 @@ def app(name):
     return (Path(__file__).resolve().parents[1]/'App'/(name+'.swift')).read_text(encoding='utf8')
 class Wiring(unittest.TestCase):
     def test_material(self):
-        self.assertIn('role != .floatingCapsule',app('ThemeTokens'))
+        self.assertIn('role == .keyCard || role == .normalCard',app('ThemeTokens'))
+        self.assertIn('role == .listRow',app('ThemeTokens'))
         self.assertIn('environment(\\.themeMaterial, effective)',app('Glass'))
         self.assertIn('effective == .liquid',app('Glass'))
-        self.assertIn('theme.setMaterial($0 ? .liquid : .solid)',app('ProfileView'))
+        self.assertIn('theme.setMaterial(option)',app('ProfileView'))
     def test_layout(self):
         for name in ['TodaySummary','BusinessInfoCards','AIView','TodoListView','ProfileView']:
             self.assertIn('SodaSpacing.',app(name))

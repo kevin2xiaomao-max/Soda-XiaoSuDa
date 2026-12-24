@@ -1326,7 +1326,12 @@ struct AIView: View {
         !trimmedInput.isEmpty && !isBusy && !awaitingDecision
     }
 
-    @Environment(\.themeMaterial) private var dockMaterial
+    @AppStorage("soda.studio.v1.input") private var inputChoice = "inherit"
+    @Environment(\.studioLocked) private var inputLocked
+    @Environment(\.studioBase) private var inputBase
+    private var dockMaterial: ThemeMaterial {
+        inputLocked ? .solid : (ThemeMaterial(rawValue: inputChoice) ?? inputBase)
+    }
     private var inputDock: some View {
         VStack(alignment: .leading, spacing: SodaSpacing.group) {
             if awaitingDecision {
@@ -1408,11 +1413,12 @@ struct AIView: View {
         // 44pt 操作钮半径 22 + 12pt 内距。发送图形为 18 + 4 + 12。
         .padding(SodaSpacing.actions)
         .paperFloat(RoundedRectangle(cornerRadius: 22 + SodaSpacing.actions, style: .continuous), solid: Paper.card)
+        .studioZone(.input)
         .padding(.horizontal, SodaSpacing.actions)
         .padding(.top, 8)
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(alignment: .top) { FloatingEdgeFade() }
+        .background(alignment: .top) { FloatingEdgeFade().studioZone(.input) }
         .background { if dockMaterial == .solid { PageBackgroundFill().ignoresSafeArea(edges: .bottom) } }
         .tint(.primary)
     }

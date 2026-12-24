@@ -121,13 +121,13 @@ struct CustomersView: View {
             } else {
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("待收合计").font(.subheadline.weight(.medium)).foregroundStyle(Color.white.opacity(0.74))
-                        PrivacyAmountText(value: totalDebt, font: PaperType.number, inkOverride: .white)
-                        Text("\(found.count) 位客户 · 当前筛选").font(.caption).foregroundStyle(Color.white.opacity(0.72))
+                        Text("待收合计").font(.subheadline.weight(.medium)).foregroundStyle(Color.primary.opacity(0.74))
+                        PrivacyAmountText(value: totalDebt, font: PaperType.number, inkOverride: .primary)
+                        Text("\(found.count) 位客户 · 当前筛选").font(.caption).foregroundStyle(Color.primary.opacity(0.72))
                     }
                     .padding(20)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .heroCard()
+                    .glassCard(.strong)
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)

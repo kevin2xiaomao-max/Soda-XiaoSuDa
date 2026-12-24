@@ -9,7 +9,7 @@ import SwiftUI
 // （income = 已收收入；expense = 成本 + 经营；net = income − expense）。
 // 金额隐藏仍沿用已有的 `PrivacyAmountText`（同一个全局开关），没改 `Privacy.swift`。
 
-/// 本月总览卡：收入、支出、结余——首屏唯一焦点（`.heroCard()` = 重点卡片）。
+/// 本月总览卡：收入、支出、结余——首屏唯一焦点（`.glassCard(.strong)` = 重点卡片）。
 struct BusinessSummaryCard: View {
     /// 已收收入（Business.Summary.income）
     let income: Double
@@ -27,13 +27,13 @@ struct BusinessSummaryCard: View {
             VStack(alignment: .leading, spacing: SodaSpacing.group) {
                 Text("实收")
                     .font(.subheadline)
-                    .foregroundStyle(Color.white.opacity(0.72))
+                    .foregroundStyle(Color.primary.opacity(0.72))
 
-                PrivacyAmountText(value: income, font: PaperType.number, inkOverride: .white)
+                PrivacyAmountText(value: income, font: PaperType.number, inkOverride: .primary)
 
                 Text(count == 0 ? "所选日期暂无记录" : "共 \(count) 笔，含待收")
                     .font(.footnote)
-                    .foregroundStyle(Color.white.opacity(0.72))
+                    .foregroundStyle(Color.primary.opacity(0.72))
                     .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
@@ -48,23 +48,23 @@ struct BusinessSummaryCard: View {
                         font: .subheadline,
                         weight: .medium,
                         muted: true,
-                        inkOverride: .white
+                        inkOverride: .primary
                     )
                 }
 
                 row(profitCaption) {
-                    if let gross { PrivacyAmountText(value: gross, font: .subheadline, inkOverride: .white) }
-                    else { Text("暂无数据").font(.subheadline).foregroundStyle(.white) }
+                    if let gross { PrivacyAmountText(value: gross, font: .subheadline, inkOverride: .primary) }
+                    else { Text("暂无数据").font(.subheadline).foregroundStyle(.primary) }
                 }
                 row("结余") {
-                    PrivacyAmountText(value: net, font: .title3.weight(.semibold), inkOverride: .white)
+                    PrivacyAmountText(value: net, font: .title3.weight(.semibold), inkOverride: .primary)
                 }
             }
         }
         .padding(.horizontal, SodaSpacing.pageMargin)
         .padding(.vertical, SodaSpacing.keyCardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .heroCard()
+        .glassCard(.strong)
         .accessibilityElement(children: .contain)
     }
 
@@ -75,12 +75,12 @@ struct BusinessSummaryCard: View {
     ) -> some View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .firstTextBaseline, spacing: SodaSpacing.group) {
-                Text(label).font(.subheadline).foregroundStyle(Color.white.opacity(0.72))
+                Text(label).font(.subheadline).foregroundStyle(Color.primary.opacity(0.72))
                 Spacer(minLength: SodaSpacing.group)
                 value()
             }
             VStack(alignment: .leading, spacing: SodaSpacing.iconText) {
-                Text(label).font(.subheadline).foregroundStyle(Color.white.opacity(0.72))
+                Text(label).font(.subheadline).foregroundStyle(Color.primary.opacity(0.72))
                 value()
             }
         }

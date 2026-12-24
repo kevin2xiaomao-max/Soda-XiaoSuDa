@@ -496,9 +496,9 @@ struct ColorTool: View {
                 Button {
                     Haptics.soft()
                     accent.clearCustom()
-                    accentNote = "已经改回品牌绿。"
+                    accentNote = "已经改回黑白极简。"
                 } label: {
-                    Text("恢复品牌绿")
+                    Text("恢复黑白极简")
                         .font(PaperType.action)
                         .foregroundStyle(Color.primary)
                         .frame(maxWidth: .infinity, minHeight: 44)
@@ -508,7 +508,7 @@ struct ColorTool: View {
                 .buttonStyle(.pressScale)
                 .disabled(accent.custom == nil)
                 .opacity(accent.custom == nil ? 0.45 : 1)
-                .accessibilityLabel("恢复品牌绿")
+                .accessibilityLabel("恢复黑白极简")
             }
 
             if let accentNote {

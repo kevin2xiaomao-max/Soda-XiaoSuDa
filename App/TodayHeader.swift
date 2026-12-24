@@ -10,7 +10,7 @@ struct TodayHeaderBar: View {
     let onAdd: () -> Void
 
     var body: some View {
-        PageHeader(title: "Soda", band: .plate, showsSidebar: true, subtitle: date.fullDayText) {
+        PageHeader(title: "Soda", band: .none, showsSidebar: true, subtitle: date.fullDayText) {
 
             Button {
                 onVoice()
@@ -20,7 +20,7 @@ struct TodayHeaderBar: View {
             .buttonStyle(.pressScale)
             .accessibilityLabel("语音记一笔")
             .accessibilityHint("说一句就记一笔账")
-            Button(action: onAdd) { HeaderActionIcon(icon: "plus") }
+            Button(action: onAdd) { HeaderActionIcon(icon: "plus").studioZone(.plus) }
                 .buttonStyle(.pressScale)
                 .accessibilityLabel("记一笔")
         }

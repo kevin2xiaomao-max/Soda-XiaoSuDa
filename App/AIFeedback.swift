@@ -242,14 +242,14 @@ struct AIProcessingRow: View {
 // MARK: - 确认卡统一容器
 
 extension View {
-    /// 确认卡（改账 / 账目 / 待办）统一视觉：同一圆角、同一材质档（普通卡片：液态降毛玻璃 / 毛玻璃 / 实色）、
+    /// 确认卡（改账 / 账目 / 待办）统一视觉：同一圆角、同一材质档（确认区固定实色）、
     /// 同一描边与明暗适配。确认、取消、保存逻辑仍由页面原来的代码负责。
     func aiConfirmCardSurface() -> some View {
         self
             .frame(maxWidth: .infinity, alignment: .leading)
             .themeSurface(
                 RoundedRectangle(cornerRadius: Radius.card, style: .continuous),
-                role: .normalCard
+                role: .normalCard, material: .solid
             )
     }
 }

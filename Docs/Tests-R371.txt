@@ -1,0 +1,78 @@
+Python source / project generation checks only. Swift and iOS: NOT RUN
+python -B Tools/test_tools.py -v
+test_baseline (__main__.Checks.test_baseline) ... ok
+test_checklist (__main__.Checks.test_checklist) ... ok
+test_database_boundary_static (__main__.Checks.test_database_boundary_static) ... ok
+test_network_guards_static (__main__.Checks.test_network_guards_static) ... ok
+test_p1_static (__main__.Checks.test_p1_static) ... ok
+test_projects (__main__.Checks.test_projects) ... <tmp>/Core/Soda.xcodeproj 264 objects
+<tmp>/WithWidgets/Soda.xcodeproj 279 objects
+ok
+test_release_config (__main__.Checks.test_release_config) ... ok
+test_unsafe_paths (__main__.Checks.test_unsafe_paths) ... ok
+test_variants (__main__.Checks.test_variants) ... ok
+test_windows_order (__main__.Checks.test_windows_order) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.422s
+
+OK
+Structure OK. Verify actual signatures, profiles, groups and device behavior separately.
+Structure OK. Verify actual signatures, profiles, groups and device behavior separately.
+python -B Tools/test_ui351.py -v
+test_interactions (__main__.Wiring.test_interactions) ... ok
+test_layout (__main__.Wiring.test_layout) ... ok
+test_material (__main__.Wiring.test_material) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.002s
+
+OK
+python -B Tools/test_r36.py -v
+test_bad_binary (__main__.Checks.test_bad_binary) ... ok
+test_header_layout (__main__.Checks.test_header_layout) ... ok
+test_live_event_wiring (__main__.Checks.test_live_event_wiring) ... ok
+test_routes_and_versions (__main__.Checks.test_routes_and_versions) ... ok
+test_trial_isolation (__main__.Checks.test_trial_isolation) ... ok
+test_widget_boundaries (__main__.Checks.test_widget_boundaries) ... ok
+test_windows_copy (__main__.Checks.test_windows_copy) ... ok
+test_xcode_target (__main__.Checks.test_xcode_target) ... <tmp>/WithWidgets/Soda.xcodeproj 279 objects
+ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.372s
+
+OK
+WARNING: MH_APP_EXTENSION_SAFE absent (normal for Xcode extensions)
+WARNING: MH_APP_EXTENSION_SAFE absent (normal for Xcode extensions)
+WARNING: MH_APP_EXTENSION_SAFE absent (normal for Xcode extensions)
+Models: 7 Queries: 50
+python -B Tools/test_limber.py -v
+test_async_identity (__main__.Limber.test_async_identity) ... ok
+test_focus_and_return (__main__.Limber.test_focus_and_return) ... ok
+test_gesture_wiring (__main__.Limber.test_gesture_wiring) ... ok
+test_haptic_gate (__main__.Limber.test_haptic_gate) ... ok
+test_host_source (__main__.Limber.test_host_source) ... ok
+test_modes (__main__.Limber.test_modes) ... ok
+test_projects (__main__.Limber.test_projects) ... <tmp>/Core/Soda.xcodeproj 264 objects
+<tmp>/WithWidgets/Soda.xcodeproj 279 objects
+ok
+test_recurring (__main__.Limber.test_recurring) ... ok
+test_transactions (__main__.Limber.test_transactions) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 0.337s
+
+OK
+python -B Tools/test_studio.py -v
+test_commit_order (__main__.Studio.test_commit_order) ... ok
+test_fallback (__main__.Studio.test_fallback) ... ok
+test_independent_settings (__main__.Studio.test_independent_settings) ... ok
+test_math_harness (__main__.Studio.test_math_harness) ... ok
+test_privacy (__main__.Studio.test_privacy) ... ok
+test_today (__main__.Studio.test_today) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.008s
+
+OK

@@ -322,7 +322,13 @@ struct SidebarView: View {
         .padding(.bottom, safeBottom + 8)
         .frame(width: width, alignment: .leading)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background { panelShape.fill(Paper.ink(for: scheme)) }
+         .background {
+            Color.clear
+                .paperFloat(panelShape, solid: Paper.ink(for: scheme), tint: Color.black.opacity(0.68))
+                .studioZone(.sidebar)
+                .background { StudioBackdrop() }
+                .overlay { panelShape.fill(Color.black.opacity(0.24)) }
+        }
         .clipShape(panelShape)
         .background { SidebarSafeAreaProbe { measuredInsets = $0 } }
         .accessibilityElement(children: .contain)

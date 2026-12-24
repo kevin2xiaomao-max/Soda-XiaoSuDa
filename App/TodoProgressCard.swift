@@ -65,13 +65,13 @@ struct TodoProgressCard: View {
 
             Text(sentence)
                 .font(compact ? .caption2 : .caption)
-                .foregroundStyle(.white.opacity(0.62))
+                .foregroundStyle(.primary.opacity(0.62))
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, compact ? 16 : 18)
         .padding(.vertical, compact ? 14 : 16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background { cardBackground }
+        .glassCard(.strong)
 
         .onAppear {
             if still {
@@ -94,12 +94,12 @@ struct TodoProgressCard: View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text("已完成")
                 .font(compact ? .caption : .subheadline)
-                .foregroundStyle(.white.opacity(0.78))
+                .foregroundStyle(.primary.opacity(0.78))
 
             Text(total > 0 ? "\(done)/\(total)" : "—")
                 .font(.system(size: compact ? 20 : 32, weight: .heavy, design: .rounded))
                 .monospacedDigit()
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
 
@@ -109,7 +109,7 @@ struct TodoProgressCard: View {
                 Text("\(percent)%")
                     .font(compact ? .caption2.weight(.medium) : .footnote.weight(.medium))
                     .monospacedDigit()
-                    .foregroundStyle(.white.opacity(0.72))
+                    .foregroundStyle(.primary.opacity(0.72))
             }
         }
     }
@@ -122,7 +122,7 @@ struct TodoProgressCard: View {
                 HStack(spacing: compact ? 3 : 4) {
                     ForEach(0..<segments, id: \.self) { index in
                         Capsule(style: .continuous)
-                            .fill(index < litSegments ? Color(rgb: ThemeAccent.shared.hexes.dark) : Color.white.opacity(0.20))
+                            .fill(index < litSegments ? ThemeSemantic.brand : Color.primary.opacity(0.20))
                             .frame(height: barHeight)
                             .frame(maxWidth: .infinity)
                             .scaleEffect(x: 1, y: grown ? 1 : 0.55, anchor: .center)
@@ -133,7 +133,7 @@ struct TodoProgressCard: View {
                 .animation(still ? nil : Motion.pill(reduceMotion), value: litSegments)
             } else {
                 Capsule(style: .continuous)
-                    .fill(Color.white.opacity(0.18))
+                    .fill(Color.primary.opacity(0.18))
                     .frame(height: barHeight)
             }
         }
@@ -141,39 +141,4 @@ struct TodoProgressCard: View {
     }
 
     // MARK: 长相：跟 BusinessInsightHero 同一套
-
-    private var shape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-    }
-
-    private var cardBackground: some View {
-        shape
-            .fill(Paper.ink(for: scheme))
-            .overlay {
-                shape.strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
-            }
-            // Flat Paper surface: no double frame or shadow.
-    }
-
-    /// 内发光描边：一圈亮白描边，外加一圈糊开的同色光，用卡形自己裁边，
-    /// 光只留在内侧，看着像玻璃被从里面点亮。
-    private var innerGlow: some View {
-        ZStack {
-            shape
-                .inset(by: 1)
-                .stroke(Color.white.opacity(0.5), lineWidth: 2.5)
-                .blur(radius: 5)
-                .mask(
-                    shape.fill(
-                        LinearGradient(
-                            colors: [Color.white, Color.white.opacity(0.35), .clear],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                )
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
 }

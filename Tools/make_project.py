@@ -35,8 +35,8 @@ def build(bundle, ext, group, number):
     products=[]; targets=[]; plists={}
     for name,files,kind,suffix,bid in ([('SodaWidgets',shared+extra,'app-extension','appex',bundle+'.widgets')] if ext else [])+[('Soda',app+shared,'application','app',bundle)]:
         widget=suffix=='appex'
-        info=dict(CFBundleName=name,CFBundleDisplayName='Soda 今天' if widget else 'Soda 小苏打',CFBundleIdentifier='$(PRODUCT_BUNDLE_IDENTIFIER)',CFBundleExecutable='$(EXECUTABLE_NAME)',CFBundleInfoDictionaryVersion='6.0',CFBundlePackageType='XPC!' if widget else 'APPL',CFBundleShortVersionString='3.7.0',CFBundleVersion=str(number))
-        settings=dict(PRODUCT_NAME=name,PRODUCT_BUNDLE_IDENTIFIER=bid,INFOPLIST_FILE=name+'.plist',GENERATE_INFOPLIST_FILE='NO',MARKETING_VERSION='3.7.0',CURRENT_PROJECT_VERSION=str(number),SWIFT_VERSION='5.9',SWIFT_STRICT_CONCURRENCY='minimal',IPHONEOS_DEPLOYMENT_TARGET='26.0',SDKROOT='iphoneos',TARGETED_DEVICE_FAMILY='1',LD_RUNPATH_SEARCH_PATHS=['$(inherited)','@executable_path/Frameworks'])
+        info=dict(CFBundleName=name,CFBundleDisplayName='Soda 今天' if widget else 'Soda 小苏打',CFBundleIdentifier='$(PRODUCT_BUNDLE_IDENTIFIER)',CFBundleExecutable='$(EXECUTABLE_NAME)',CFBundleInfoDictionaryVersion='6.0',CFBundlePackageType='XPC!' if widget else 'APPL',CFBundleShortVersionString='3.7.1',CFBundleVersion=str(number))
+        settings=dict(PRODUCT_NAME=name,PRODUCT_BUNDLE_IDENTIFIER=bid,INFOPLIST_FILE=name+'.plist',GENERATE_INFOPLIST_FILE='NO',MARKETING_VERSION='3.7.1',CURRENT_PROJECT_VERSION=str(number),SWIFT_VERSION='5.9',SWIFT_STRICT_CONCURRENCY='minimal',IPHONEOS_DEPLOYMENT_TARGET='26.0',SDKROOT='iphoneos',TARGETED_DEVICE_FAMILY='1',LD_RUNPATH_SEARCH_PATHS=['$(inherited)','@executable_path/Frameworks'])
         if widget:
             settings.update(APPLICATION_EXTENSION_API_ONLY='YES',SKIP_INSTALL='YES',OTHER_LDFLAGS=['$(inherited)','-Wl,-application_extension'])
             settings['LD_RUNPATH_SEARCH_PATHS'].append('@executable_path/../../Frameworks')
@@ -78,7 +78,7 @@ if __name__=='__main__':
     ap.add_argument('--bundle',required=True)
     ap.add_argument('--widgets',action='store_true')
     ap.add_argument('--group')
-    ap.add_argument('--build',type=int,default=3701)
+    ap.add_argument('--build',type=int,default=3702)
     a=ap.parse_args()
     if not re.fullmatch(r'[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+){2,}',a.bundle) or a.build<1:ap.error('Check bundle and build')
     if a.group and (not a.widgets or not re.fullmatch(r'group\.[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+',a.group)):ap.error('Check widgets and group')

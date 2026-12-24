@@ -15,7 +15,7 @@ extension UIColor {
 /// 全 App 唯一的强调色：系统蓝（浅 #007AFF / 深 #0A84FF），可在颜色转换页自定义。
 /// 只给这几处：图标、选中态（底栏/侧边栏胶囊/今天圆点）、主按钮、开屏中线。
 enum Brand {
-    /// 强调色：默认系统蓝；颜色转换页手动设过自定义强调色时按它走，随时能恢复默认。
+    /// 强调色：默认黑白；颜色转换页手动设过自定义强调色时按它走，随时能恢复默认。
     static var color: Color { ThemeAccent.shared.tint }
     static func tint(for scheme: ColorScheme) -> Color {
         let pair = ThemeAccent.shared.hexes
@@ -87,15 +87,15 @@ enum Success {
 enum Paper {
     /// 两档底的色值（导出 / 固定外观用）
     static let darkBaseRGB: UInt32 = 0x0E0E10
-    static let lightBaseRGB: UInt32 = 0xE8E5DF
+    static let lightBaseRGB: UInt32 = 0xF5F5F7
 
     /// 写死外观的两档实色底（不随系统外观变）
     static let night = Color(rgb: darkBaseRGB)
     static let day = Color(rgb: lightBaseRGB)
 
-    static let backgroundUIColor = UIColor { $0.userInterfaceStyle == .dark ? .hex(0x0E0E10) : .hex(0xE8E5DF) }
-    static let cardUIColor = UIColor { $0.userInterfaceStyle == .dark ? .hex(0x28282D) : .hex(0xF8F7F4) }
-    static let hairlineUIColor = UIColor { $0.userInterfaceStyle == .dark ? .hex(0x414145) : .hex(0xD7D3CC) }
+    static let backgroundUIColor = UIColor { $0.userInterfaceStyle == .dark ? .hex(0x0E0E10) : .hex(0xF5F5F7) }
+    static let cardUIColor = UIColor { $0.userInterfaceStyle == .dark ? .hex(0x28282D) : .hex(0xFFFFFF) }
+    static let hairlineUIColor = UIColor { $0.userInterfaceStyle == .dark ? .hex(0x414145) : .hex(0xDEDEE2) }
 
     static let background = Color(uiColor: backgroundUIColor)
     static let card = Color(uiColor: cardUIColor)

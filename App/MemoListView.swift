@@ -65,7 +65,7 @@ struct MemoListView: View {
                 if keyword.isEmpty {
                     Section {
                         BentoRow {
-                            BentoStatCard(label: "全部备忘", value: "\(memos.count)", sentence: "随时记录", icon: "note.text", tone: .ink)
+                            BentoStatCard(label: "全部备忘", value: "\(memos.count)", sentence: "随时记录", icon: "note.text", tone: .paper)
                             BentoStatCard(label: "置顶", value: "\(pinned.count)", sentence: "重要内容", icon: "pin")
                         }
                         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))

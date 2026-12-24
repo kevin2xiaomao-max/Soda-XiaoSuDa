@@ -314,7 +314,7 @@ struct DeliveryListView: View {
                 } else {
                     Section {
                         BentoRow {
-                            BentoStatCard(label: "待送", value: "\(pending.count)", sentence: "当前筛选", icon: "bicycle", tone: .ink)
+                            BentoStatCard(label: "待送", value: "\(pending.count)", sentence: "当前筛选", icon: "bicycle", tone: .paper)
                             BentoStatCard(label: "已送达", value: "\(finished.count)", sentence: "当前筛选", icon: "checkmark.circle")
                         }
                         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))

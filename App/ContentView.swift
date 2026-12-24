@@ -478,6 +478,7 @@ struct ContentView: View {
                     Haptics.tap()
                     showingCreate = true
                 })
+                .studioZone(.dock)
                 .disabled(shell.blockedTabBars.contains(shell.tab))
                 .accessibilityHidden(shell.blockedTabBars.contains(shell.tab))
                 .overlay {
@@ -931,7 +932,7 @@ private struct PaperTabDock: View {
                         VStack(spacing: 4) {
                             Image(systemName: tab.icon)
                                 .font(.system(size: 19, weight: selected == tab ? .semibold : .regular))
-                                .foregroundStyle(selected == tab ? accent : palette.textSecondary)
+                                .foregroundStyle(selected == tab ? Brand.foreground(for: scheme) : palette.textSecondary)
                                 .background {
                                     if tab == .business {
                                         GeometryReader { proxy in
@@ -944,7 +945,7 @@ private struct PaperTabDock: View {
                                 }
                             Text(tab.title)
                                 .font(.caption2.weight(selected == tab ? .semibold : .regular))
-                                .foregroundStyle(selected == tab ? palette.textPrimary : palette.textSecondary)
+                                .foregroundStyle(selected == tab ? Brand.foreground(for: scheme) : palette.textSecondary)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.7)
                         }
@@ -953,7 +954,7 @@ private struct PaperTabDock: View {
                         .background {
                             if selected == tab {
                                 RoundedRectangle(cornerRadius: SodaRadius.inner(outer: Radius.card, padding: SodaSpacing.iconText), style: .continuous)
-                                    .fill(accent.opacity(scheme == .dark ? 0.16 : 0.10))
+                                    .fill(accent)
                                     .matchedGeometryEffect(id: "active-tab", in: dockPill)
                                     .allowsHitTesting(false)
                             }
@@ -977,6 +978,7 @@ private struct PaperTabDock: View {
                     .animation(dockReduced || !dockQuality.animates ? nil : limber.panel, value: expanded)
                     .frame(width: 54, height: 54)
                     .paperFloat(Circle(), solid: accent, tint: accent, button: true)
+                    .studioZone(.plus)
                     .contentShape(Circle())
             }
             .buttonStyle(.pressScale)

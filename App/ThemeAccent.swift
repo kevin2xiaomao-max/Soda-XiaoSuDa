@@ -4,8 +4,8 @@ import UIKit
 // MARK: - 强调色
 //
 // T4：节日主题（圣诞 / 春节 / 端午 / 中秋）连壁纸带强调色整套退役，这里只剩两件事：
-// 1. 品牌绿（浅 #146B52 / 深 #2FBF71）——默认、也是恢复后的那一档；
-// 2. 颜色转换页手动设的一套自定义强调色（浅 / 深各一个十六进制），随时能恢复品牌绿。
+// 1. 黑白极简（浅 #000000 / 深 #FFFFFF）——默认、也是恢复后的那一档；
+// 2. 颜色转换页手动设的一套自定义强调色（浅 / 深各一个十六进制），随时能恢复黑白极简。
 //
 // 用 `@Observable` 存：`Brand.color` 每次都读一眼 `hexes`，
 // 所以改强调色时本来就在重画的地方会自己跟上，不需要把每个视图都接一遍。
@@ -23,7 +23,7 @@ final class ThemeAccent {
 
     private let defaults = UserDefaults.standard
 
-    /// 手动设的强调色：设过就先按它走，能随时恢复品牌绿。
+    /// 手动设的强调色：设过就先按它走，能随时恢复黑白极简。
     /// 存的是两位十六进制而不是 `Color`：要跨启动、要能改回默认。
     private(set) var custom: UInt32?
 
@@ -54,7 +54,7 @@ final class ThemeAccent {
         defaults.set(NSNumber(value: dark), forKey: Self.customDarkKey)
     }
 
-    /// 恢复品牌绿
+    /// 恢复黑白极简
     func clearCustom() {
         custom = nil
         customDark = nil
@@ -67,7 +67,7 @@ final class ThemeAccent {
         if let custom {
             return (custom, customDark ?? custom)
         }
-        return (0x146B52, 0x2FBF71)
+        return (0x000000, 0xFFFFFF)
     }
 
     /// 跟随系统明暗的强调色

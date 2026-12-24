@@ -9,12 +9,16 @@ struct IntroView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 PaperSodaMark(side: 64)
-                Text("Soda 3.7 新功能")
+                Text("Soda 3.7.1 新功能")
                     .font(PaperType.number)
                     .accessibilityAddTraits(.isHeader)
                 Text("从屏幕左边缘向右滑打开侧栏，向左滑收起。")
                     .font(.body).foregroundStyle(.secondary)
                 VStack(spacing: 0) {
+                    item("photo", "添加壁纸", "设置 → 主题与外观，为浅色和深色分别选择、裁剪照片。")
+                    Divider()
+                    item("square.stack.3d.up", "分区材质", "卡片、侧栏、底栏、加号与 AI 输入栏可以分别选择实色、毛玻璃或液态玻璃。")
+                    Divider()
                     item("hand.draw", "滑动选日期", "在今天页的周条左右滑动，松手查看当天收支。也可以直接点日期。")
                     Divider()
                     item("slider.horizontal.3", "选择动效风格", "在设置里选择灵动、自然或简约。系统减弱动态效果优先。")

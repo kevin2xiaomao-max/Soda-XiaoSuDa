@@ -364,6 +364,8 @@ struct PaperEffects: ViewModifier {
             .environment(\.limber, LimberStyle.resolve(choice, simple: simple, reduced: reduced, saving: saving || !quality.animates))
             .environment(\.paperGlass, effective == .liquid)
             .environment(\.themeMaterial, effective)
+            .environment(\.studioLocked, reduceTransparency || (adapt && saving))
+            .environment(\.studioBase, effective)
             .environment(\.visualQuality, saving || simple || reduced ? .economy : quality)
             .transaction { tx in
                 if simple || reduced { tx.animation = nil; tx.disablesAnimations = true }

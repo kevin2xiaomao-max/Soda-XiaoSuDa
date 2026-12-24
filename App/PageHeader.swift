@@ -128,9 +128,9 @@ struct HeaderActionIcon: View {
     var body: some View {
         Image(systemName: icon)
             .font(.system(size: 17, weight: .bold))
-            .foregroundStyle(isPrimary ? Brand.foreground(for: scheme) : (glass ? Color.primary : Paper.onInk))
+            .foregroundStyle(isPrimary ? Brand.foreground(for: scheme) : Color.primary)
             .frame(width: 44, height: 44)
-            .paperFloat(Circle(), solid: isPrimary ? Brand.tint(for: scheme) : Paper.ink(for: scheme),
+            .paperFloat(Circle(), solid: isPrimary ? Brand.tint(for: scheme) : Paper.card,
                         tint: isPrimary ? Brand.tint(for: scheme) : nil, button: true)
             .contentShape(Rectangle())
     }

@@ -120,7 +120,7 @@ struct BusinessInsightHero: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("近 7 天")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.78))
+                    .foregroundStyle(.primary.opacity(0.78))
 
                 Spacer(minLength: 8)
 
@@ -132,17 +132,16 @@ struct BusinessInsightHero: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
-                .background(Color.white.opacity(0.16), in: Capsule(style: .continuous))
-                .overlay(Capsule(style: .continuous).strokeBorder(Color.white.opacity(0.20), lineWidth: 0.75))
+                .background(Color.primary.opacity(0.16), in: Capsule(style: .continuous))
             }
 
             bars(snapshot)
 
             Rectangle()
-                .fill(Color.white.opacity(0.14))
+                .fill(Color.primary.opacity(0.14))
                 .frame(height: 0.75)
 
             budgetBlock(snapshot)
@@ -150,16 +149,7 @@ struct BusinessInsightHero: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-                .fill(Paper.ink(for: scheme))
-                .overlay {
-                    RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
-                }
-                .shadow(color: .black.opacity(0.20), radius: 14, y: 8)
-        }
-
+        .glassCard(.strong)
         .onAppear {
             if still {
                 grown = true
@@ -182,7 +172,7 @@ struct BusinessInsightHero: View {
                             Spacer(minLength: 0)
 
                             Capsule(style: .continuous)
-                                .fill(bar.isToday ? Color(rgb: ThemeAccent.shared.hexes.dark) : Color.white.opacity(0.24))
+                                .fill(bar.isToday ? Color.primary : Color.primary.opacity(0.24))
                                 .frame(height: barHeight(bar, peak: snapshot.peak))
                                 .opacity(grown ? 1 : 0.15)
                         }
@@ -190,7 +180,7 @@ struct BusinessInsightHero: View {
 
                         Text(bar.label)
                             .font(.caption2.weight(bar.isToday ? .semibold : .regular))
-                            .foregroundStyle(.white.opacity(bar.isToday ? 1 : 0.62))
+                            .foregroundStyle(.primary.opacity(bar.isToday ? 1 : 0.62))
                     }
                     .frame(maxWidth: .infinity)
                     .accessibilityHidden(true)
@@ -200,7 +190,7 @@ struct BusinessInsightHero: View {
 
             // 一条很淡的基线：零收款的那天就只剩底下一小段
             Rectangle()
-                .fill(Color.white.opacity(0.16))
+                .fill(Color.primary.opacity(0.16))
                 .frame(height: 0.75)
                 .padding(.bottom, 4)
         }
@@ -219,14 +209,14 @@ struct BusinessInsightHero: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("本月预算")
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.72))
+                    .foregroundStyle(.primary.opacity(0.72))
 
                 Spacer(minLength: 8)
 
                 Text(budgetLine)
                     .font(PaperType.action)
                     .monospacedDigit()
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
@@ -234,11 +224,11 @@ struct BusinessInsightHero: View {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule(style: .continuous)
-                        .fill(Color.white.opacity(0.18))
+                        .fill(Color.primary.opacity(0.18))
 
                     if budget > 0 && !Privacy.isHidden {
                         Capsule(style: .continuous)
-                            .fill(Color.white)
+                            .fill(Color.primary)
                             .frame(width: max(grown ? geo.size.width * usedRatio : 0, 3))
                     }
                 }
@@ -253,7 +243,7 @@ struct BusinessInsightHero: View {
             )
             .font(.caption2)
             .monospacedDigit()
-            .foregroundStyle(.white.opacity(0.62))
+            .foregroundStyle(.primary.opacity(0.62))
             .fixedSize(horizontal: false, vertical: true)
         }
     }
