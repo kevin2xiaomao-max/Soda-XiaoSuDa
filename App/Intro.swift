@@ -9,13 +9,13 @@ struct IntroView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 PaperSodaMark(side: 64)
-                Text("Soda 3.7.4 新功能")
+                Text("Soda 3.8.0 新功能")
                     .font(PaperType.number)
                     .accessibilityAddTraits(.isHeader)
                 VStack(spacing: 0) {
-                    item("clock", "连续时间轴", "待办按时间排列，未定日期的事项放在最后。")
-                    item("checkmark.circle", "今日完成与待处理", "当天进度单独统计，逾期事项保留在待处理清单里。")
-                    item("rectangle.bottomthird.inset.filled", "悬浮底栏", "壁纸延伸至底部，列表末端平滑淡出。")
+                    item("calendar", "日期与渠道", "语音和 AI 记账支持核对日期、客户和收款渠道。")
+                    item("plus.circle", "连续记账", "长按底部加号直达记账，连续补录可保留日期和分类。")
+                    item("arrow.uturn.backward", "撤销操作", "删除账目、删除配送单和标记已收后可撤销。")
                 }
                 .padding(.horizontal, 20)
                 .background(Paper.card, in: RoundedRectangle(cornerRadius: Radius.card))

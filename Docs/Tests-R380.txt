@@ -1,0 +1,130 @@
+python -B Tools/test_tools.py -v
+test_baseline (__main__.Checks.test_baseline) ... ok
+test_checklist (__main__.Checks.test_checklist) ... ok
+test_database_boundary_static (__main__.Checks.test_database_boundary_static) ... ok
+test_network_guards_static (__main__.Checks.test_network_guards_static) ... ok
+test_p1_static (__main__.Checks.test_p1_static) ... ok
+test_projects (__main__.Checks.test_projects) ... <tmp>/Core/Soda.xcodeproj 274 objects
+<tmp>/WithWidgets/Soda.xcodeproj 289 objects
+ok
+test_release_config (__main__.Checks.test_release_config) ... ok
+test_unsafe_paths (__main__.Checks.test_unsafe_paths) ... ok
+test_variants (__main__.Checks.test_variants) ... ok
+test_windows_order (__main__.Checks.test_windows_order) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.345s
+
+OK
+Structure OK. Verify actual signatures, profiles, groups and device behavior separately.
+Structure OK. Verify actual signatures, profiles, groups and device behavior separately.
+python -B Tools/test_ui351.py -v
+test_interactions (__main__.Wiring.test_interactions) ... ok
+test_layout (__main__.Wiring.test_layout) ... ok
+test_material (__main__.Wiring.test_material) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.004s
+
+OK
+python -B Tools/test_r36.py -v
+test_bad_binary (__main__.Checks.test_bad_binary) ... ok
+test_header_layout (__main__.Checks.test_header_layout) ... ok
+test_live_event_wiring (__main__.Checks.test_live_event_wiring) ... ok
+test_routes_and_versions (__main__.Checks.test_routes_and_versions) ... ok
+test_trial_isolation (__main__.Checks.test_trial_isolation) ... ok
+test_widget_boundaries (__main__.Checks.test_widget_boundaries) ... ok
+test_windows_copy (__main__.Checks.test_windows_copy) ... ok
+test_xcode_target (__main__.Checks.test_xcode_target) ... <tmp>/WithWidgets/Soda.xcodeproj 289 objects
+ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.294s
+
+OK
+WARNING: MH_APP_EXTENSION_SAFE absent (normal for Xcode extensions)
+WARNING: MH_APP_EXTENSION_SAFE absent (normal for Xcode extensions)
+WARNING: MH_APP_EXTENSION_SAFE absent (normal for Xcode extensions)
+Models: 7 Queries: 50
+python -B Tools/test_limber.py -v
+test_async_identity (__main__.Limber.test_async_identity) ... ok
+test_focus_and_return (__main__.Limber.test_focus_and_return) ... ok
+test_gesture_wiring (__main__.Limber.test_gesture_wiring) ... ok
+test_haptic_gate (__main__.Limber.test_haptic_gate) ... ok
+test_host_source (__main__.Limber.test_host_source) ... ok
+test_modes (__main__.Limber.test_modes) ... ok
+test_projects (__main__.Limber.test_projects) ... <tmp>/Core/Soda.xcodeproj 274 objects
+<tmp>/WithWidgets/Soda.xcodeproj 289 objects
+ok
+test_recurring (__main__.Limber.test_recurring) ... ok
+test_transactions (__main__.Limber.test_transactions) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 0.262s
+
+OK
+python -B Tools/test_studio.py -v
+test_commit_order (__main__.Studio.test_commit_order) ... ok
+test_fallback (__main__.Studio.test_fallback) ... ok
+test_independent_settings (__main__.Studio.test_independent_settings) ... ok
+test_math_harness (__main__.Studio.test_math_harness) ... ok
+test_privacy (__main__.Studio.test_privacy) ... ok
+test_today (__main__.Studio.test_today) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.002s
+
+OK
+python -B Tools/test_agenda.py -v
+test_accessible (__main__.Agenda.test_accessible) ... ok
+test_calendar (__main__.Agenda.test_calendar) ... ok
+test_host (__main__.Agenda.test_host) ... ok
+test_scope (__main__.Agenda.test_scope) ... ok
+test_settings (__main__.Agenda.test_settings) ... ok
+test_shared_time (__main__.Agenda.test_shared_time) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.004s
+
+OK
+python -B Tools/test_polish.py -v
+test_calendar_and_period (__main__.Polish.test_calendar_and_period) ... ok
+test_contacts (__main__.Polish.test_contacts) ... ok
+test_memo (__main__.Polish.test_memo) ... ok
+test_private_total (__main__.Polish.test_private_total) ... ok
+test_tasks (__main__.Polish.test_tasks) ... ok
+test_viewport (__main__.Polish.test_viewport) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.003s
+
+OK
+python -B Tools/test_continuity.py -v
+test_floating (__main__.Continuity.test_floating) ... ok
+test_home (__main__.Continuity.test_home) ... ok
+test_labels (__main__.Continuity.test_labels) ... ok
+test_order (__main__.Continuity.test_order) ... ok
+test_search (__main__.Continuity.test_search) ... ok
+test_single_section (__main__.Continuity.test_single_section) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.004s
+
+OK
+python -B Tools/test_r38.py -v
+test_continue (__main__.Ledger.test_continue) ... ok
+test_deletion (__main__.Ledger.test_deletion) ... ok
+test_edit (__main__.Ledger.test_edit) ... ok
+test_entry (__main__.Ledger.test_entry) ... ok
+test_fields (__main__.Ledger.test_fields) ... ok
+test_fonts (__main__.Ledger.test_fonts) ... ok
+test_gesture_and_alerts (__main__.Ledger.test_gesture_and_alerts) ... ok
+test_host_source (__main__.Ledger.test_host_source) ... ok
+test_keypad (__main__.Ledger.test_keypad) ... ok
+test_private (__main__.Ledger.test_private) ... ok
+test_settled (__main__.Ledger.test_settled) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 0.013s
+
+OK

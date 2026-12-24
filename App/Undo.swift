@@ -257,3 +257,22 @@ extension Memo {
         )
     }
 }
+
+@MainActor
+enum Settlement {
+    static func mark(_ entry: LedgerEntry, in context: ModelContext,
+                     restored: @escaping () -> Void = {}) -> UndoBanner? {
+        guard !entry.isDeleted, !entry.isExpense, !entry.isSettled,
+              SaveHelper.transaction(context, "标记已收", change: { entry.isSettled = true }) else { return nil }
+        let id = entry.persistentModelID
+        let after = EditApplier.snapshot(of: entry)
+        return UndoBanner(message: "已标记为已收") {
+            guard entry.modelContext === context, !entry.isDeleted, entry.persistentModelID == id,
+                  !entry.isExpense, entry.isSettled else { return true }
+            guard EditApplier.snapshot(of: entry) == after else { return false }
+            guard SaveHelper.transaction(context, "撤销已收", change: { entry.isSettled = false }) else { return false }
+            restored()
+            return true
+        }
+    }
+}

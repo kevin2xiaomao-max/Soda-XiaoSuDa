@@ -690,9 +690,9 @@ enum ReadingType {
     /// 正文 / 标题字体：楷体优先（书页档），否则系统衬线
     static func font(size: Double, weight: Font.Weight = .regular, kai: Bool) -> Font {
         if kai, let name = kaiName {
-            return .custom(name, size: size)
+            return .custom(name, size: size, relativeTo: .body)
         }
-        return .system(size: size, weight: weight, design: .serif)
+        return .system(size: UIFontMetrics(forTextStyle: .body).scaledValue(for: size), weight: weight, design: .serif)
     }
 
     /// 行距 = 字号 × 1.6（规范里的 1.6 倍行高：行间距是额外的 0.6 倍）

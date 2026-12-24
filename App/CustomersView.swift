@@ -377,10 +377,10 @@ struct CustomerDetailView: View {
                             .swipeActions(edge: .leading, allowsFullSwipe: false) {
                                 if !entry.isExpense && !entry.isSettled {
                                     Button("标记已收", systemImage: "checkmark") {
-                                        entry.isSettled = true
-                                        if !SaveHelper.save(context, "标记已收") {
-                                            entry.isSettled = false
-                                        } else { Haptics.success() }
+                                        if let receipt = Settlement.mark(entry, in: context) {
+                                            undo = receipt
+                                            Haptics.success()
+                                        }
                                     }
                                     .tint(Brand.color)
                                 }
@@ -415,7 +415,7 @@ struct CustomerDetailView: View {
             proxy.scrollTo(previous)
         }
         .sheet(item: $draft) { item in
-            AddEntryView(draft: item)
+            AddEntryView(draft: item, undo: $undo)
         }
         }
         // NAV-02：客户详情可被今天页 / 经营页推入，自己的记账 sheet 也要上报

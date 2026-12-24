@@ -12,41 +12,6 @@ enum TodayLayout {
     static let paddingV: CGFloat = SodaSpacing.cardPadding
 }
 
-// MARK: - 今天页上半截
-//
-// 从 TodayView 拆出来：周条卡、日期那一行、收款大卡、晨报小卡。
-// 版式、留白、折角手势、无障碍动作全部原样，只把「读哪份数据」换成参数。
-
-/// 周条卡（七格周条 + 七根收入柱）。
-/// V1：保留全部功能（换周 / 选日 / 收款柱），但不再套玻璃卡，直接落在页面底上，
-/// 柱子高度和格高各收一档——把首屏的视觉重量让给收款主卡和今日待办。
-struct TodayWeekCard: View {
-    @Binding var selected: Date
-    let isMarked: (Date) -> Bool
-    let income: (Date) -> Double
-
-    var body: some View {
-        VStack(spacing: 0) {
-            WeekStrip(selected: $selected, isMarked: isMarked, dayHeight: 50)
-            WeekBars(selected: $selected, barHeight: 20) { income($0) }
-        }
-        .frame(maxWidth: .infinity)
-    }
-}
-
-/// 周条下面那行日期（12月13日 · 周日）
-struct TodayDayCaption: View {
-    let date: Date
-
-    var body: some View {
-        Text(date.fullDayText)
-            .font(.caption.weight(.medium))
-            .foregroundStyle(Ink.secondary)
-            .padding(.horizontal, 2)
-            .accessibilityAddTraits(.isHeader)
-    }
-}
-
 // MARK: - 收款大卡
 
 /// 收款大卡：今日收款、藏金额的折角、当日支出。
@@ -163,41 +128,6 @@ struct TodayMorningCard: View {
             Haptics.tap()
             onOpen()
         }
-    }
-}
-
-// MARK: - 本月增减小胶囊
-
-/// 收款大卡里那一小颗「本月比上月 ↑ 12%」。
-/// 中性底 + 中性字：金额和涨跌都用颜色说话的话，一张卡会同时出现绿、橙、黑三种语气；
-/// 这里只让箭头交代方向，数字用等宽。
-struct MonthDeltaPill: View {
-    let text: String
-
-    private var icon: String {
-        if text.contains("↑") { return "arrow.up.right" }
-        if text.contains("↓") { return "arrow.down.right" }
-        return "equal"
-    }
-
-    var body: some View {
-        HStack(spacing: 5) {
-            Image(systemName: icon)
-                .font(.system(size: 10, weight: .bold))
-                .accessibilityHidden(true)
-
-            Text(text)
-                .font(.caption2.weight(.semibold))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-        }
-        .foregroundStyle(Ink.secondary)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(Color(uiColor: .tertiarySystemFill), in: Capsule(style: .continuous))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(text)
     }
 }
 

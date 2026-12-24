@@ -44,6 +44,7 @@ struct ContentView: View {
     /// 灵动岛提示条点下来要去的地方（改那一笔 / 去待办页）
     @State private var islandRouter = IslandRouter.shared
 
+    @State private var undo: UndoBanner?
     @State private var showingCreate = false
     @Namespace private var quickSource
     @Environment(\.visualQuality) private var motionQuality
@@ -121,6 +122,7 @@ struct ContentView: View {
         rootStack
 
         .overlay { drawerOverlay }
+        .undoInset($undo)
         .environment(shell)
         .background {
             GeometryReader { proxy in
@@ -170,7 +172,7 @@ struct ContentView: View {
             }
         }
         .sheet(item: $createDraft, onDismiss: finishQuickAction) { item in
-            AddEntryView(draft: item).paperPresentation(inherited: scheme)
+            AddEntryView(draft: item, undo: $undo).paperPresentation(inherited: scheme)
         }
         .sheet(isPresented: $createTodo, onDismiss: finishQuickAction) {
             TodoEditorView(defaultDate: .now).paperPresentation(inherited: scheme)
@@ -477,6 +479,11 @@ struct ContentView: View {
                     guard !drawerBlocking, !anotherSheetUp, !showIntro, pendingCreate == nil, inbox.pending == nil else { return }
                     Haptics.tap()
                     showingCreate = true
+                }, onRecord: {
+                    guard !drawerBlocking, !anotherSheetUp, !showIntro, pendingCreate == nil, inbox.pending == nil else { return }
+                    Haptics.tap()
+                    returnToPlus = true
+                    createDraft = EntryDraft(date: .now)
                 })
                 .studioZone(.dock)
                 .disabled(shell.blockedTabBars.contains(shell.tab))
@@ -908,6 +915,7 @@ private struct PaperTabDock: View {
     @Namespace private var dockPill
     let onSelect: (AppTab) -> Void
     let onCreate: () -> Void
+    let onRecord: () -> Void
     @Environment(\.colorScheme) private var scheme
 
     private var palette: ThemePalette { .of(scheme) }
@@ -969,8 +977,7 @@ private struct PaperTabDock: View {
             .padding(SodaSpacing.iconText)
             .paperFloat(RoundedRectangle(cornerRadius: Radius.card, style: .continuous), solid: palette.surface)
 
-            Button(action: onCreate) {
-                Image(systemName: "plus")
+            Image(systemName: "plus")
                     .font(.system(size: 24, weight: .semibold))
                     .foregroundStyle(Brand.foreground(for: scheme))
                     .rotationEffect(.degrees(expanded ? 45 : 0))
@@ -979,8 +986,21 @@ private struct PaperTabDock: View {
                     .paperFloat(Circle(), solid: accent, tint: accent, button: true)
                     .studioZone(.plus)
                     .contentShape(Circle())
-            }
-            .buttonStyle(.pressScale)
+            .gesture(
+                LongPressGesture(minimumDuration: 0.45, maximumDistance: 12)
+                    .exclusively(before: TapGesture())
+                    .onEnded { result in
+                        switch result {
+                        case .first(true): onRecord()
+                        case .first(false): break
+                        case .second: onCreate()
+                        }
+                    }
+            )
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onCreate() }
+            .accessibilityAction(named: "直接记账") { onRecord() }
             .matchedTransitionSource(id: "new-entry", in: quickSource)
             .accessibilityFocused($createFocused)
             .onChange(of: expanded) { _, up in

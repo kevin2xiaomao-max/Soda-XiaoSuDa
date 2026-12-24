@@ -161,7 +161,7 @@ struct IncomeTrendDetail: View {
 
             HStack(alignment: .center, spacing: 8) {
                 Text("收入趋势")
-                    .font(.system(size: 26, weight: .semibold))
+                    .font(.system(.title, design: .default, weight: .semibold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .accessibilityAddTraits(.isHeader)

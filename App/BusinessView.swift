@@ -307,7 +307,7 @@ struct BusinessView: View {
                 }
             }
             .sheet(item: $draft) { item in
-                AddEntryView(draft: item)
+                AddEntryView(draft: item, undo: $undo)
             }
             .sheet(isPresented: $showingBudget) {
                 BudgetSheet(budget: $budget)
@@ -738,10 +738,13 @@ struct BusinessView: View {
     /// 语音：解出金额和分类就带出编辑页（和今天页同一套口径）。
     /// 语音页还在屏幕上，第二个 sheet 同时弹会被吞掉，所以等它收完（520ms）再给 draft
     private func handleVoice(_ text: String) {
-        let entryDate = voiceEntryDate
+        let hints = LedgerHints(text)
+        let entryDate = hints.dated ? hints.date : voiceEntryDate
+        let owners = LedgerMatch.owners(text, (try? context.fetch(FetchDescriptor<Customer>())) ?? [])
+        let owner = owners.count == 1 ? owners.first : nil
 
         guard let parsed = VoiceEntryParser.parse(text) else {
-            let pending = EntryDraft(note: text, date: entryDate)
+            let pending = EntryDraft(note: text, customer: owner, date: entryDate, channel: hints.channel ?? "微信")
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(520))
                 draft = pending
@@ -753,12 +756,12 @@ struct BusinessView: View {
             amountText: parsed.amount.plainAmount,
             isExpense: parsed.isExpense,
             category: parsed.category,
-            note: parsed.note,
+            note: parsed.note, customer: owner,
             isSettled: parsed.isSettled,
             dueDate: parsed.isSettled
                 ? nil
                 : calendar.date(byAdding: .day, value: 7, to: entryDate),
-            date: entryDate
+            date: entryDate, channel: hints.channel ?? "微信"
         )
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(520))

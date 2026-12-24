@@ -475,7 +475,7 @@ struct TodayView: View {
                 refreshToday()
             }
             .sheet(item: $draft) { item in
-                AddEntryView(draft: item)
+                AddEntryView(draft: item, undo: $undo)
             }
             .sheet(isPresented: $showingVoice) {
                 VoiceRecordSheet { voiceDraft in
@@ -499,7 +499,7 @@ struct TodayView: View {
                 DeliveryEditorView()
             }
             .sheet(item: $editingDelivery) { delivery in
-                DeliveryEditorView(delivery: delivery)
+                DeliveryEditorView(delivery: delivery, undo: $undo)
             }
         }
         // NAV-02：本页所有局部 sheet 汇总上报，版本介绍不在它们头上抢着弹
@@ -578,31 +578,39 @@ struct TodayView: View {
     }
 
     @ViewBuilder private func priorityLine(_ snap: TodaySnapshot, hidden: Set<HomeSection>) -> some View {
-        let late = snap.dayDeliveries.filter { $0.lateMinutes != nil }.count
-        if !hidden.contains(.deliveries), late > 0 {
-            priorityButton("配送超时 \(late) 单", icon: "bicycle", warning: true) { showingDeliveries = true }
-        } else if !hidden.contains(.tasks), snap.agendaOverdueCount > 0 {
-            priorityButton("\(snap.agendaOverdueCount) 项待办已逾期", icon: "clock", warning: true) { openZoom(.agenda) }
-        } else if !hidden.contains(.money), snap.overdueCount > 0 {
-            priorityButton("\(snap.overdueCount) 笔款项已逾期", icon: "wallet.bifold", warning: true) { openNudge() }
+        let late = hidden.contains(.deliveries) ? 0 : snap.dayDeliveries.filter { $0.lateMinutes != nil }.count
+        let tasks = hidden.contains(.tasks) ? 0 : snap.agendaOverdueCount
+        let unpaid = hidden.contains(.money) ? 0 : snap.overdueCount
+        if late + tasks + unpaid > 0 {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { alerts(late, tasks, unpaid) }.fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: 0) { alerts(late, tasks, unpaid) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12).glassCard(.light)
         } else if !hidden.contains(.deliveries), !snap.dayDeliveries.isEmpty {
-            priorityButton("待送 \(snap.dayDeliveries.count) 单", icon: "bicycle") { showingDeliveries = true }
+            reminder("待送", "bicycle", snap.dayDeliveries.count, warning: false) { showingDeliveries = true }
         } else if !hidden.contains(.tasks), !snap.agenda.isEmpty {
-            priorityButton("待处理 \(snap.agenda.count) 件", icon: "checklist") { openZoom(.agenda) }
+            reminder("待处理", "checklist", snap.agenda.count, warning: false) { openZoom(.agenda) }
         }
     }
 
-    private func priorityButton(_ title: String, icon: String, warning: Bool = false,
-                                action: @escaping () -> Void) -> some View {
+    @ViewBuilder private func alerts(_ late: Int, _ tasks: Int, _ unpaid: Int) -> some View {
+        if late > 0 { reminder("配送", "bicycle", late) { showingDeliveries = true } }
+        if tasks > 0 { reminder("待办", "checklist", tasks) { openZoom(.agenda) } }
+        if unpaid > 0 { reminder("欠款", "wallet.bifold", unpaid) { openNudge() } }
+    }
+
+    private func reminder(_ name: String, _ symbol: String, _ count: Int, warning: Bool = true,
+                          action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: icon).foregroundStyle(warning ? Color.orange : Color.secondary)
-                Text(title).font(.subheadline.weight(.medium)).multilineTextAlignment(.leading)
-                Spacer(minLength: 4)
-                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 4).frame(minHeight: 44).contentShape(Rectangle())
-        }.buttonStyle(.pressScale)
+            HStack(spacing: 5) {
+                Image(systemName: symbol)
+                Text(name)
+                Text("\(count)").monospacedDigit().fontWeight(.semibold)
+                    .foregroundStyle(warning ? Warning.ink : Color.primary)
+            }.font(.subheadline).frame(minHeight: 44).contentShape(Rectangle())
+        }.buttonStyle(.pressScale).accessibilityLabel("\(name)\(warning ? "逾期" : "") \(count)")
     }
 
     @AppStorage("soda.home.order") private var layout = ""
@@ -1168,28 +1176,12 @@ struct TodayView: View {
 
     private func markSettled(_ entry: LedgerEntry) {
         let id = entry.persistentModelID
-        // 胶囊先变灰「已收」（弹簧过渡），一秒后这一行才从待收里离开
+        guard let receipt = Settlement.mark(entry, in: context, restored: {
+            _ = justSettled.remove(id)
+        }) else { return }
         justSettled.insert(id)
-        withAnimation(Motion.pill(reduceMotion)) {
-            entry.isSettled = true
-        }
-        // 写不进去就把这一下退回来，别让人以为已经收过了
-        guard SaveHelper.save(context, "标记已收") else {
-            withAnimation(Motion.pill(reduceMotion)) { entry.isSettled = false }
-            justSettled.remove(id)
-            return
-        }
-
+        undo = receipt
         Haptics.success()
-        // 灵动岛提示条：已收多少钱、谁给的；点胶囊回到这一笔
-        IslandToastCenter.shared.show(
-            IslandToast(
-                icon: "checkmark.circle.fill",
-                title: "已收 " + Privacy.money(entry.amount),
-                subtitle: entry.customer?.nameLine ?? entry.displayTitle,
-                action: { IslandRouter.shared.open(entry) }
-            )
-        )
 
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(1100))

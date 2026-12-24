@@ -419,7 +419,7 @@ struct DeliveryListView: View {
                 DeliveryEditorView()
             }
             .sheet(item: $editing) { delivery in
-                DeliveryEditorView(delivery: delivery)
+                DeliveryEditorView(delivery: delivery, undo: $undo)
             }
         }
         // NAV-02：本页局部 sheet 汇总上报
@@ -517,7 +517,14 @@ struct DeliveryEditorView: View {
 
     @FocusState private var nameFocused: Bool
 
-    init(delivery: Delivery? = nil, defaultExpected: Date? = nil, sourceCustomer: Customer? = nil) {
+    @Binding private var deletionUndo: UndoBanner?
+    @State private var confirmingDelete = false
+    @State private var amountSheet = false
+    @State private var amountDraft = ""
+
+    init(delivery: Delivery? = nil, defaultExpected: Date? = nil, sourceCustomer: Customer? = nil,
+         undo: Binding<UndoBanner?> = .constant(nil)) {
+        _deletionUndo = undo
         self.delivery = delivery
 
         let calendar = Calendar.current
@@ -630,10 +637,14 @@ struct DeliveryEditorView: View {
                         Text("金额")
                             .foregroundStyle(Ink.secondary)
                         Spacer(minLength: 8)
-                        TextField("0.00", text: $amountText)
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
-                            .monospacedDigit()
+                        Button {
+                            nameFocused = false
+                            amountDraft = amountText
+                            amountSheet = true
+                        } label: {
+                            Text(amountText.isEmpty ? "0.00" : amountText)
+                                .monospacedDigit().frame(minWidth: 88, minHeight: 44, alignment: .trailing)
+                        }.buttonStyle(.borderless).accessibilityLabel("配送金额 " + amountText)
                     }
 
                     DatePicker("下单时间", selection: $orderedAt, displayedComponents: [.date, .hourAndMinute])
@@ -681,15 +692,42 @@ struct DeliveryEditorView: View {
 
                 if delivery != nil {
                     Section {
-                        Button("删掉这单", role: .destructive) {
-                            if let delivery {
-                                guard SaveHelper.transaction(context, "删除这一单", change: { context.delete(delivery) }) else { return }
-                            }
-                            dismiss()
-                        }
+                        Button("删除这单", role: .destructive) { confirmingDelete = true }
                     }
                     .paperRowFill()
                 }
+            }
+            .confirmationDialog("删除这张配送单？", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                Button("删除", role: .destructive) {
+                    guard let delivery, !delivery.isDeleted else { return }
+                    let snapshot = delivery.snapshot
+                    let db = context
+                    guard SaveHelper.transaction(db, "删除配送单", change: { db.delete(delivery) }) else { return }
+                    deletionUndo = UndoBanner(message: "已删除配送单") { snapshot.restore(in: db) }
+                    dismiss()
+                }
+                Button("取消", role: .cancel) {}
+            }
+            .sheet(isPresented: $amountSheet) {
+                NavigationStack {
+                    ScrollView {
+                        AmountReadout(text: amountDraft, pulse: 1).padding()
+                        AmountKeypad { key in
+                            amountDraft = AmountInput.next(amountDraft, key)
+                            Haptics.tap()
+                        }
+                    }
+                    .navigationTitle("配送金额")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("取消") { amountSheet = false }
+                        }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("完成") { amountText = amountDraft; amountSheet = false }
+                        }
+                    }
+                }.presentationDetents([.medium, .large])
             }
             .navigationTitle(delivery == nil ? "新配送" : "这一单")
             .navigationBarTitleDisplayMode(.inline)

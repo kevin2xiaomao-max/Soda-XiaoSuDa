@@ -25,7 +25,7 @@ enum EditOrigin: Equatable {
         case .rules:
             "按「刚才那笔」「今天的进货」这类说法在账本里找的。确认后才会改，改完还能撤销。"
         case .ai:
-            "只把最近几笔的日期、类型、分类、备注、金额发了出去，没有客户电话和地址。确认后才会改。"
+            "已发送确认过的脱敏内容，确认修改后才会写账。"
         }
     }
 }
@@ -53,6 +53,7 @@ struct EditPatch {
 struct EditProposal: Identifiable {
     let id = UUID()
     let entryID: PersistentIdentifier
+    let baseline: EditApplier.Snapshot
     /// 改的是哪一笔：12月13日 · 门店补货 · 微信
     let headline: String
     /// 为什么是它
@@ -92,28 +93,19 @@ enum EditDetector {
 // MARK: - 本地定位（不联网也能改）
 
 enum EditRules {
-    /// 账本里最近的那几笔：先今天，再往前
-    static func candidates(_ entries: [LedgerEntry], limit: Int = 12) -> [LedgerEntry] {
-        entries
-            .sorted { $0.date > $1.date }
-            .prefix(limit)
-            .map { $0 }
-    }
-
     static func propose(
         text: String,
         entries: [LedgerEntry],
         customers: [Customer]
     ) -> EditProposal? {
-        let pool = candidates(entries)
-        guard !pool.isEmpty else { return nil }
+        guard entries.count == 1, let target = entries.first else { return nil }
 
         let patch = Read.patch(from: text)
-        guard patch.amount != nil || patch.category != nil || patch.isExpense != nil || patch.isSettled != nil else {
+        guard patch.note != nil || patch.amount != nil || patch.category != nil || patch.isExpense != nil || patch.isSettled != nil else {
             return nil
         }
 
-        guard let target = Read.target(from: text, pool: pool, customers: customers) else { return nil }
+
 
         var changes: [EditChange] = []
         if let amount = patch.amount {
@@ -138,8 +130,9 @@ enum EditRules {
 
         let proposal = EditProposal(
             entryID: target.persistentModelID,
+            baseline: EditApplier.snapshot(of: target),
             headline: Read.headline(target),
-            reason: "按你说的「\(Read.squeeze(text))」找到这一笔，是最近记录里最像的那一条。",
+            reason: "按你说的「\(Read.squeeze(text))」找到这一笔，请核对后确认。",
             changes: changes,
             patch: patch,
             origin: .rules
@@ -152,7 +145,8 @@ enum EditRules {
         static func headline(_ entry: LedgerEntry) -> String {
             let name = entry.note.trimmingCharacters(in: .whitespacesAndNewlines)
             let title = name.isEmpty ? entry.category : name
-            return entry.date.dayTitle + " · " + title + " · " + entry.channel
+            let owner = entry.customer?.nameLine ?? "散客"
+            return [entry.date.dayTitle, owner, title, entry.channel].joined(separator: " · ")
         }
 
         static func kindText(_ isExpense: Bool) -> String { isExpense ? "支出" : "收款" }
@@ -171,7 +165,11 @@ enum EditRules {
             var patch = EditPatch()
 
             // 金额：「改成 86」「应该是 86」「不是 520，是 86」
-            patch.amount = VoiceEntryParser.firstAmount(in: text)
+            let amountText = text.replacingOccurrences(of: #"(?:[0-9]{4}年)?[0-9]{1,2}月[0-9]{1,2}[日号]?"#, with: "", options: .regularExpression)
+            if !text.contains("备注"), !text.contains("分类"), ["改成", "改为", "应该是", "改到", "是"].contains(where: { amountText.contains($0) }) {
+                let suffix = amountText.components(separatedBy: "改").last ?? amountText
+                patch.amount = VoiceEntryParser.firstAmount(in: suffix)
+            }
 
             // 类型
             if ["是支出", "算支出", "记成支出", "是花的", "花钱的"].contains(where: { text.contains($0) }) {
@@ -209,93 +207,8 @@ enum EditRules {
             return patch
         }
 
-        /// 找那笔账：日期、客户、旧金额三个线索，越具体越优先
-        static func target(from text: String, pool: [LedgerEntry], customers: [Customer]) -> LedgerEntry? {
-            var pool = pool
-
-            // 1. 日子：「昨天的」「12月13日」
-            if let day = dayHint(in: text) {
-                let same = pool.filter { Calendar.current.isDate($0.date, inSameDayAs: day) }
-                if !same.isEmpty { pool = same }
-            }
-
-            // 2. 客户名
-            if let customer = CustomerMatcher.match(text, in: customers) {
-                let owned = pool.filter { $0.customer?.id == customer.id }
-                if !owned.isEmpty { pool = owned }
-            }
-
-            // 3. 旧金额：「把 520 改成 86」里的 520
-            let newAmount = VoiceEntryParser.firstAmount(in: text)
-            let hits = amountList(in: text)
-            if hits.count >= 2 {
-                let old = hits.first { $0 != newAmount }
-                if let old {
-                    let matched = pool.filter { abs($0.amount - old) < 0.005 }
-                    if !matched.isEmpty { pool = matched }
-                }
-            }
-
-            // 4. 类型：说「那笔支出」就先在支出里找
-            if text.contains("支出") {
-                let only = pool.filter(\.isExpense)
-                if !only.isEmpty { pool = only }
-            } else if text.contains("收款") {
-                let only = pool.filter { !$0.isExpense }
-                if !only.isEmpty { pool = only }
-            }
-
-            return pool.first
-        }
-
-        /// 句子里所有的钱数（用来认「把 520 改成 86」）
-        static func amountList(in text: String) -> [Double] {
-            var result: [Double] = []
-            var rest = text
-            while let value = VoiceEntryParser.firstAmount(in: rest) {
-                result.append(value)
-                // 把最后那个数从串里挖掉，再找下一个
-                let token = value.plainAmount
-                if let range = rest.range(of: token, options: .backwards) {
-                    rest = String(rest[rest.startIndex..<range.lowerBound])
-                } else {
-                    break
-                }
-            }
-            return result
-        }
-
-        /// 「昨天」「前天」「12月13日」
-        static func dayHint(in text: String) -> Date? {
-            let calendar = Calendar.current
-            if text.contains("前天") {
-                return calendar.date(byAdding: .day, value: -2, to: .now)
-            }
-            if text.contains("昨天") {
-                return calendar.date(byAdding: .day, value: -1, to: .now)
-            }
-            if text.contains("今天") || text.contains("刚才") || text.contains("刚刚") {
-                return .now
-            }
-            // 12月13日 / 12月13号
-            guard let monthRange = text.range(of: "月") else { return nil }
-            let head = text[text.startIndex..<monthRange.lowerBound]
-            let monthDigits = head.reversed().prefix { $0.isNumber }.reversed()
-            guard let month = Int(String(monthDigits)), (1...12).contains(month) else { return nil }
-
-            let tail = text[monthRange.upperBound...]
-            let dayDigits = tail.prefix { $0.isNumber }
-            guard let day = Int(String(dayDigits)), (1...31).contains(day) else { return nil }
-
-            var comps = calendar.dateComponents([.year], from: .now)
-            comps.month = month
-            comps.day = day
-            return calendar.date(from: comps)
-        }
     }
 }
-
-// MARK: - 让 AI 认（能认出「刚才那笔」指的是哪一笔）
 
 enum AIEditService {
     static func propose(
@@ -306,22 +219,23 @@ enum AIEditService {
     ) async -> Result<EditProposal, AIFailure> {
         if let missing = config.missing { return .failure(AIFailure(missing)) }
 
-        let pool = EditRules.candidates(entries)
-        guard !pool.isEmpty else { return .failure("账本里还没有能改的账。") }
+        let pool = entries
+        guard pool.count == 1 else { return .failure("请先选定一笔账。") }
 
+        let baseline = EditApplier.snapshot(of: pool[0])
         var lines: [String] = []
         for (index, entry) in pool.enumerated() {
             var line = "\(index + 1). \(entry.date.dayTitle) \(entry.isExpense ? "支出" : "收款") \(entry.category) \(Money.text(entry.amount))"
             if !entry.note.isEmpty { line += " 备注：\(entry.note)" }
-            if let customer = entry.customer { line += " 客户：\(customer.nameLine)" }
+
             if !entry.isExpense, !entry.isSettled { line += " 未收" }
             lines.append(line)
         }
 
         let system = """
-        你是「\(Soda.name)」里帮店主改账的伙计。用户说一句要改哪一笔、改成什么，你从给的列表里挑出最像的那一笔。
+        你是「\(Soda.name)」里帮店主改账的伙计。用户说一句要改哪一笔、改成什么，本机已选定唯一候选，只分析明确要求变更的字段。
         只输出 JSON：
-        {"index":3,"amount":86,"note":null,"category":null,"kind":null,"settled":null,"why":"一句话为什么是这笔"}
+        {"index":1,"amount":86,"note":null,"category":null,"kind":null,"settled":null,"why":"一句话为什么是这笔"}
         规则：
         1. index 是列表里的序号（从 1 开始），必须真实存在；完全找不到就给 0。
         2. 只填用户明确要改的字段，其余一律 null：
@@ -333,9 +247,9 @@ enum AIEditService {
         只输出 JSON，不要解释、不要代码块。
         """
 
-        let user = "最近几笔账（新的在前）：\n" + lines.joined(separator: "\n") + "\n\n店主说：" + text
+        let user = "本机选定的账目：\n" + lines.joined(separator: "\n") + "\n\n店主说：" + text
 
-        switch await AIChat.complete(system: system, user: user, config: config, jsonMode: true) {
+        switch await AIChat.complete(system: system, user: LedgerMatch.transportText(user, customers: customers), config: config, jsonMode: true) {
         case .failure(let reason):
             return .failure(reason)
         case .success(let content):
@@ -348,13 +262,16 @@ enum AIEditService {
                 return .failure("AI 没认出是哪一笔")
             }
             let entry = pool[index - 1]
+            guard !entry.isDeleted, entry.modelContext != nil, EditApplier.snapshot(of: entry) == baseline else {
+                return .failure("账目已变化，请重新核对。")
+            }
 
             var patch = EditPatch()
             if let raw = root["amount"], !(raw is NSNull) {
-                if let number = Double(AIChat.text(raw)), number > 0 { patch.amount = number }
+                if let number = Double(AIChat.text(raw)), number.isFinite, number > 0 { patch.amount = number }
             }
             let note = AIChat.text(root["note"])
-            if !note.isEmpty, note.lowercased() != "null" { patch.note = note }
+            if !note.isEmpty, !note.contains("〔已隐藏〕"), note.lowercased() != "null" { patch.note = note }
             let category = AIChat.text(root["category"])
             if !category.isEmpty, category.lowercased() != "null" {
                 let all = Categories.expense + Categories.income
@@ -405,8 +322,9 @@ enum AIEditService {
             let why = AIChat.text(root["why"])
             let proposal = EditProposal(
                 entryID: entry.persistentModelID,
+                baseline: baseline,
                 headline: EditRules.Read.headline(entry),
-                reason: why.isEmpty ? "AI 从最近几笔里挑的这一条。" : why,
+                reason: why.isEmpty ? "请核对修改内容。" : why,
                 changes: changes,
                 patch: patch,
                 origin: .ai(config.model)
@@ -421,7 +339,12 @@ enum AIEditService {
 
 enum EditApplier {
     /// 改之前抄一份，撤销时按字段写回去（不删不建，id、对账状态都不动）
-    struct Snapshot {
+    struct Snapshot: Equatable {
+        let owner: PersistentIdentifier?
+        let date: Date
+        let channel: String
+        let nature: String
+        let reconciled: Bool
         let amount: Double
         let note: String
         let category: String
@@ -432,6 +355,8 @@ enum EditApplier {
 
     static func snapshot(of entry: LedgerEntry) -> Snapshot {
         Snapshot(
+            owner: entry.customer?.persistentModelID, date: entry.date, channel: entry.channel,
+            nature: entry.nature, reconciled: entry.isReconciled,
             amount: entry.amount,
             note: entry.note,
             category: entry.category,
@@ -449,7 +374,10 @@ enum EditApplier {
         if let isExpense = patch.isExpense {
             entry.isExpense = isExpense
             // 收款才有「未收」；改成支出就是已经付掉了
-            if isExpense { entry.isSettled = true }
+            if isExpense { entry.isSettled = true; entry.dueDate = nil }
+        }
+        if patch.isExpense != nil || patch.category != nil {
+            entry.nature = entry.isExpense ? Business.nature(for: entry.category) : ""
         }
         if let isSettled = patch.isSettled, !entry.isExpense {
             entry.isSettled = isSettled
@@ -462,6 +390,7 @@ enum EditApplier {
     }
 
     static func restore(_ snapshot: Snapshot, to entry: LedgerEntry) {
+        entry.nature = snapshot.nature
         entry.amount = snapshot.amount
         entry.note = snapshot.note
         entry.category = snapshot.category

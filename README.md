@@ -1,3 +1,7 @@
+# Soda 3.8.0（3801）源码候选版
+
+请看 [Muse 交接](Docs/R380.md) 与 [工具检查](Docs/Tests-R380.txt)。以下为历史资料。
+
 # Soda 3.7.4（3705）源码候选版
 
 本轮请看 [Muse 交接](Docs/R374.md) 与 [静态检查记录](Docs/Tests-R374.txt)。以下为历史资料。

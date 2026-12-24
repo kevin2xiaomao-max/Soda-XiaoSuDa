@@ -1,4 +1,4 @@
-"""R3.7.4 source contracts. These do not exercise SwiftUI layout at runtime."""
+"""R3.8.0 source contracts. These do not exercise SwiftUI layout at runtime."""
 from pathlib import Path
 import unittest
 

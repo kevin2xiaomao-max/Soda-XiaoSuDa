@@ -340,7 +340,7 @@ struct CurrencyTool: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(base.symbol)
-                    .font(.system(size: 26, weight: .semibold, design: .rounded))
+                    .font(.system(.title, design: .rounded, weight: .semibold))
                     .foregroundStyle(Ink.tertiary)
 
                 TextField("0", text: $amount)

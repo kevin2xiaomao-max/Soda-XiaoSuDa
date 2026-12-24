@@ -186,3 +186,18 @@ struct AmountKeypad: View {
         }
     }
 }
+
+enum AmountInput {
+    static func next(_ text: String, _ key: AmountKey) -> String {
+        switch key {
+        case .digit(let number):
+            guard (0...9).contains(number), text.count < 9 else { return text }
+            if let dot = text.firstIndex(of: "."), text[dot...].count > 2 { return text }
+            return (text == "0" ? "" : text) + String(number)
+        case .dot:
+            return text.contains(".") ? text : (text.isEmpty ? "0." : text + ".")
+        case .delete:
+            return String(text.dropLast())
+        }
+    }
+}

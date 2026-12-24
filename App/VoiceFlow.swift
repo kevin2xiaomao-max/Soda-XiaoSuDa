@@ -38,6 +38,7 @@ struct VoiceRecordSheet: View {
     @State private var rowsIn = 0
     @State private var parsed: VoiceEntryParser.Parsed?
     @State private var matched: Customer?
+    @State private var hints = LedgerHints("")
     /// 逐字流出的转写（识别结果是成串来的，这里按字追上）
     @State private var typing = ""
     /// 连点不排队：每次重录 / 停止都递增，旧的等待链看到号变了就退出
@@ -448,7 +449,7 @@ struct VoiceRecordSheet: View {
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark")
                         .font(.footnote.weight(.bold))
-                    Text("记下来")
+                    Text("核对账目")
                         .font(.subheadline.weight(.semibold))
                 }
                 .frame(maxWidth: .infinity, minHeight: 50)
@@ -561,7 +562,9 @@ struct VoiceRecordSheet: View {
         }
 
         parsed = result
-        matched = CustomerMatcher.match(text, in: customers)
+        hints = LedgerHints(text)
+        let owners = LedgerMatch.owners(text, customers)
+        matched = owners.count == 1 ? owners.first : nil
         rowsIn = 0
         stage = .parsed
 
@@ -610,8 +613,8 @@ struct VoiceRecordSheet: View {
             isSettled: parsed.isSettled,
             dueDate: parsed.isSettled
                 ? nil
-                : Calendar.current.date(byAdding: .day, value: 7, to: .now),
-            date: .now
+                : Calendar.current.date(byAdding: .day, value: 7, to: hints.date),
+            date: hints.date, channel: hints.channel ?? "微信"
         )
     }
 }

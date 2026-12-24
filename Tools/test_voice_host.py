@@ -9,7 +9,7 @@ def src(file,left='',right=None):
 code='import Foundation\ntypealias PersistentIdentifier = UUID\n'
 code+='struct Customer { let name:String\n'+src('Models','private var nameParts:', '\n}\n')+'}\n'
 code+=src('Support','enum AppLocale','extension Date')+src('Support','extension Double')
-code+=src('AIView','struct AICard:', 'private struct ShopAnswer:')
+code+=src('AICards','struct AICard:')
 code+=src('AIEntryParser','enum AIGap:', 'enum AIEntryOutcome')
 code+=src('AIEntryParser','enum AIEntryService','private struct Failure')
 code+=src('AIEntryParser','static func items(fromContent','// MARK: 提示词')+'}\n'

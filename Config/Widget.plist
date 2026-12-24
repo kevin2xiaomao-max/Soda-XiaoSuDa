@@ -7,9 +7,9 @@
 	<key>CFBundleDisplayName</key>
 	<string>Soda 今天</string>
 	<key>CFBundleShortVersionString</key>
-	<string>3.7.4</string>
+	<string>3.8.0</string>
 	<key>CFBundleVersion</key>
-	<string>3705</string>
+	<string>3801</string>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionPointIdentifier</key>

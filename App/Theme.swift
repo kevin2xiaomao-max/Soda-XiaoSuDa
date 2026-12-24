@@ -188,24 +188,6 @@ extension View {
     }
 }
 
-/// List + cardRow 的分区脚注：字号 13pt，左右和卡片内容同一个 32，行底清掉、
-/// 行高按内容算。它落在卡片外（卡片由上面的 cardRow(bottom:) 封口）。
-private struct ListSectionNoteModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .font(.footnote)
-            .foregroundStyle(Ink.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 32)
-            .padding(.top, 2)
-            .padding(.bottom, 4)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .listRowInsets(EdgeInsets())
-            .listRowSeparator(.hidden)
-            .listRowBackground(Color.clear)
-    }
-}
-
 /// Form 的分区脚注：**不动行底、不动内距**，只把文字降一档。
 /// 保留系统默认行底，分组卡的下缘才画得出圆角；左右内距也跟上面几行一致。
 private struct FormSectionNoteModifier: ViewModifier {
@@ -266,22 +248,6 @@ enum Ink {
 
     /// 链接 / 可点信息：系统链接蓝
     static let link = Color(uiColor: .link)
-}
-
-/// 未完成数角标：中性灰底白字（红色只留给真正的错误）
-struct CountBadge: View {
-    let count: Int
-
-    var body: some View {
-        Text("\(count)")
-            .font(.caption2.weight(.semibold))
-            .monospacedDigit()
-            .foregroundStyle(.white)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .background(Neutral.badgeFill, in: Capsule())
-            .accessibilityLabel("\(count) 件未完成")
-    }
 }
 
 /// 全 App 统一圆角（十条规范·同心圆角）：外24/内边距8→内16；弹层28→内20。不许另写数值

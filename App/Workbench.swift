@@ -264,7 +264,7 @@ struct WorkbenchView: View {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Date.now.shortDay)
-                        .font(.system(size: 26, weight: .bold))
+                        .font(.system(.title, design: .default, weight: .bold))
                         .foregroundStyle(.primary)
                         .accessibilityAddTraits(.isHeader)
 
@@ -969,7 +969,7 @@ private struct WorkbenchBusinessHero: View {
                             .monospacedDigit()
 
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 9, weight: .bold))
+                            .font(.system(size: 11, weight: .bold))
                     }
                     .foregroundStyle(.white)
                     .padding(.horizontal, 8)

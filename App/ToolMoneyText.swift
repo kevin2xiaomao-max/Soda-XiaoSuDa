@@ -217,7 +217,7 @@ struct MoneyTextTool: View {
             }
 
             Text(result)
-                .font(.system(size: 26, weight: .semibold))
+                .font(.system(.title, design: .default, weight: .semibold))
                 .foregroundStyle(.primary)
                 .lineSpacing(4)
                 .fixedSize(horizontal: false, vertical: true)

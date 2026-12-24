@@ -23,6 +23,7 @@ struct GlobalSearchView: View {
     private var deliveries: [Delivery]
 
     @State private var query = ""
+    @State private var undo: UndoBanner?
     @State private var editingEntry: EntryDraft?
     @State private var editingTodo: TodoItem?
     @State private var editingDelivery: Delivery?
@@ -131,14 +132,15 @@ struct GlobalSearchView: View {
                     }
                 }
             }
+            .undoInset($undo)
             .sheet(item: $editingEntry) { draft in
-                AddEntryView(draft: draft)
+                AddEntryView(draft: draft, undo: $undo)
             }
             .sheet(item: $editingTodo) { todo in
                 TodoEditorView(todo: todo)
             }
             .sheet(item: $editingDelivery) { delivery in
-                DeliveryEditorView(delivery: delivery)
+                DeliveryEditorView(delivery: delivery, undo: $undo)
             }
         }
         // NAV-02：本页局部 sheet 汇总上报

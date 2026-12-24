@@ -46,7 +46,7 @@ enum ParseChannel: Equatable {
         case .rules:
             "已在本机识别，请核对后保存。"
         case .ai:
-            "只把这一句原话和客户名单里的名字发了出去，账本内容一概不上传。卡上的金额、分类、客户仍可逐项改。"
+            "已发送你确认的脱敏文本。客户在本机匹配。"
         case .localFallback(let reason):
             "\(reason)。已退回本地规则，结果一样要你确认。"
         }
@@ -128,6 +128,7 @@ struct AIView: View {
 
     /// 图片：选一张 → 本地 OCR 认出字 → 原文上屏（可对照）→ 再走同一条解析
     /// 改账：一句话定位到某一笔，摆出改前改后，确认才动
+    @State private var editChoice: LedgerChoice?
     @State private var editProposal: EditProposal?
     @State private var editBusy = false
     @State private var editNote: String?
@@ -241,6 +242,13 @@ struct AIView: View {
             matching: .images,
             photoLibrary: .shared()
         )
+        .sheet(item: $editChoice) { choice in
+            LedgerChoiceView(choice: choice) { entry in
+                editChoice = nil
+                guard !Privacy.isHidden, choice.generation == generation else { return }
+                scheduleEdit(choice.text, selectedID: entry.persistentModelID)
+            }
+        }
         .sheet(isPresented: $showSettings) { AISettingsSheet().paperPresentation(inherited: paperScheme) }
         .sheet(isPresented: $showReminders) { AIRemindersSheet(assistant: assistant).paperPresentation(inherited: paperScheme) }
         .onAppear {
@@ -808,7 +816,7 @@ struct AIView: View {
                     .foregroundStyle(Ink.secondary)
             }
 
-            Text("这段字是在这台手机上认的（Vision），原图没上传；发给 AI 的也只有这段字。逐条核对卡上的金额再落账。")
+            Text("原图留在本机，联网前请核对脱敏文本。")
                 .font(.footnote)
                 .foregroundStyle(Ink.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1147,7 +1155,7 @@ struct AIView: View {
             .foregroundStyle(Ink.secondary)
             .frame(minHeight: 36)
 
-            Text("只有点了「就改这一笔」才会写进账本；改完底部有撤销，4 秒内能改回去。日期、客户、对账状态都不动。")
+            Text("日期、客户和对账状态保持不变。")
                 .font(.footnote)
                 .foregroundStyle(Ink.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1194,7 +1202,7 @@ struct AIView: View {
             .opacity(cards.isEmpty || !invalidCardIDs.isEmpty ? 0.4 : 1)
 
             if !invalidCardIDs.isEmpty {
-                Text("有 \(invalidCardIDs.count) 张卡有空白待办或无效金额，请补好再确认。")
+                Text("有 \(invalidCardIDs.count) 张卡待核对。")
                     .font(.footnote)
                     .foregroundStyle(Ink.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1287,19 +1295,12 @@ struct AIView: View {
                     .padding(.top, 8)
             }
 
-            Text(value.kind == .entry ? "记成一笔账" : "记成待办")
-                .font(.caption)
-                .foregroundStyle(Ink.secondary)
-                .padding(.horizontal, 16)
-                .padding(.top, 12)
-
-            Text(cardFooter(value))
-                .font(.footnote)
-                .foregroundStyle(Ink.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 16)
-                .padding(.top, 4)
-                .padding(.bottom, 12)
+            if value.kind == .todo {
+                Text(cardFooter(value))
+                    .font(.footnote).foregroundStyle(Ink.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 16).padding(.bottom, 12)
+            }
         }
         // 确认卡统一容器：普通卡片档（液态降毛玻璃 / 毛玻璃 / 实色），浅深都跟令牌走
         .aiConfirmCardSurface()
@@ -1503,7 +1504,7 @@ struct AIView: View {
                 armedMode = nil
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(Ink.tertiary)
                     .frame(width: 24, height: 24)
                     .contentShape(Rectangle())
@@ -2176,7 +2177,7 @@ struct AIView: View {
 
     private var invalidCardIDs: Set<UUID> {
         Set(cards.filter { card in
-            invalidAmount(card) || (card.kind == .todo && card.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            invalidAmount(card) || card.reviewNeeded || (card.ownerID != nil && !customers.contains { $0.persistentModelID == card.ownerID }) || (card.kind == .todo && card.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }.map(\.id))
     }
 
@@ -2193,6 +2194,8 @@ struct AIView: View {
         parts.append(card.isExpense ? "支出" : "收款")
         parts.append(VoiceText.money(card.amountValue))
         parts.append("分类" + card.category)
+        parts.append(card.entryDate.fullDayText)
+        if !card.isExpense { parts.append(card.paymentChannel) }
         parts.append("客户" + (card.customerName ?? "散客"))
 
         if !card.isExpense {
@@ -2219,9 +2222,6 @@ struct AIView: View {
 
     /// 这一张确认卡的脚注：金额能改、已在待办里不新增、否则就是加进今天
     private func cardFooter(_ card: AICard) -> String {
-        if card.kind == .entry {
-            return "金额、分类、客户都可以在这里改，确认后才落账。"
-        }
         if card.linkedTodoID != nil {
             return "这条已经在你待办里了，确认后会把日子定到今天，不新增一条。"
         }
@@ -2283,14 +2283,8 @@ struct AIView: View {
 
             segmentDivider
 
-            cardSegment("客户") {
-                Picker("客户", selection: card.customerName) {
-                    Text("散客（不记名）").tag(String?.none)
-                    ForEach(customers) { customer in
-                        Text(customer.name).tag(Optional(customer.name))
-                    }
-                }
-                .pickerStyle(.menu)
+            cardSegment("日期与客户") {
+                LedgerFields(card: card, customers: customers)
             }
 
             if !card.wrappedValue.isExpense {
@@ -2376,12 +2370,12 @@ struct AIView: View {
         }
     }
 
-    private func scheduleEdit(_ text: String) {
+    private func scheduleEdit(_ text: String, selectedID: PersistentIdentifier? = nil) {
         let token = generation
         editBusy = true
         editTask = Task { @MainActor in
             guard !Task.isCancelled, token == generation else { return }
-            await runEdit(text)
+            await runEdit(text, selectedID: selectedID)
         }
     }
 
@@ -2411,12 +2405,22 @@ struct AIView: View {
 
     /// 先拿本地规则找一份，再（配了 Key 的话）让 AI 核认一次；AI 不行就退本地的
     @MainActor
-    private func runEdit(_ text: String) async {
+    private func runEdit(_ text: String, selectedID: PersistentIdentifier?) async {
         let gen = generation
         editBusy = true
         defer { if gen == generation { editBusy = false } }
 
-        let recent = Array(allEntries.prefix(20))
+        guard !Privacy.isHidden else { return }
+        let candidates = LedgerMatch.targets(text, entries: allEntries, customers: customers)
+        let recent = selectedID.map { id in candidates.filter { $0.persistentModelID == id } } ?? candidates
+        guard !recent.isEmpty else {
+            editNote = "没有匹配的账目，请核对客户和日期。"
+            return
+        }
+        if recent.count > 1 || (selectedID == nil && LedgerMatch.requiresChoice(text, customers: customers)) {
+            editChoice = LedgerChoice(text: text, generation: gen, entries: recent)
+            return
+        }
         let local = EditRules.propose(text: text, entries: recent, customers: customers)
         let config = AISettingsSnapshot.load()
 
@@ -2488,13 +2492,18 @@ struct AIView: View {
     @MainActor
     private func applyEdit(_ proposal: EditProposal) {
         guard !Privacy.isHidden, !isBusy, editProposal?.id == proposal.id else { return }
-        guard let entry = context.model(for: proposal.entryID) as? LedgerEntry else {
+        guard let entry = allEntries.first(where: { $0.persistentModelID == proposal.entryID }), !entry.isDeleted else {
             withAnimation(Motion.slide(reduceMotion)) { editProposal = nil }
             editNote = "这一笔已经不在了，可能刚被删掉。"
             return
         }
 
         let before = EditApplier.snapshot(of: entry)
+        guard before == proposal.baseline else {
+            editProposal = nil
+            editNote = "账目已变化，请重新核对。"
+            return
+        }
         guard SaveHelper.transaction(context, "改这一笔", change: {
             EditApplier.apply(proposal, to: entry)
         }) else {
@@ -2505,14 +2514,14 @@ struct AIView: View {
         Feedback.play(.saved)
         let summary = proposal.changed.map { "\($0.label)改成 \($0.after)" }.joined(separator: "，")
         withAnimation(Motion.slide(reduceMotion)) { editProposal = nil }
+        let after = EditApplier.snapshot(of: entry)
         undo = UndoBanner(message: "已改：\(summary)") {
-            let current = EditApplier.snapshot(of: entry)
-            EditApplier.restore(before, to: entry)
-            guard SaveHelper.save(context, "撤销改动") else {
-                EditApplier.restore(current, to: entry)
-                return false
+            guard !entry.isDeleted, entry.modelContext === context,
+                  EditApplier.snapshot(of: entry) == after else {
+                AlertPresenter.present(title: "账目已变化", message: "为保留后续修改，本次未撤销。")
+                return true
             }
-            return true
+            return SaveHelper.transaction(context, "撤销改动") { EditApplier.restore(before, to: entry) }
         }
     }
 
@@ -2586,15 +2595,17 @@ struct AIView: View {
     @MainActor
     private func runParse(_ text: String, fromImage: Bool = false) async {
         let gen = generation
+        let reference = Date.now
         let localCards = fromImage
             ? imageCards(for: text)
             : AICardFactory.cards(for: text, customers: customers)
 
+        let prepared = LedgerMatch.enrich(localCards, source: text, customers: customers, reference: reference, cloud: false)
         // 规则认得准：一个 token 都不花
         guard let gap = AIGate.gap(in: text) else {
             guard gen == generation else { return }
             channel = .rules
-            withAnimation(Motion.slide(reduceMotion)) { cards = localCards }
+            withAnimation(Motion.slide(reduceMotion)) { cards = prepared }
             return
         }
 
@@ -2602,7 +2613,7 @@ struct AIView: View {
         let config = AISettingsSnapshot.load()
         if let missing = config.missing {
             channel = .localFallback(missing)
-            withAnimation(Motion.slide(reduceMotion)) { cards = localCards }
+            withAnimation(Motion.slide(reduceMotion)) { cards = prepared }
             notice = AINotice(
                 kind: .config,
                 message: "还没配好 AI，先用本地规则解析。",
@@ -2613,7 +2624,7 @@ struct AIView: View {
         }
 
         parsing = true
-        let outcome = await AIEntryService.parse(text: text, gap: gap, config: config)
+        let outcome = await AIEntryService.parse(text: LedgerMatch.transportText(text, customers: customers), gap: gap, config: config)
         guard gen == generation, !Task.isCancelled else {
             if gen == generation { parsing = false }
             return
@@ -2624,11 +2635,12 @@ struct AIView: View {
         case .ready(let items, let model):
             channel = .ai(model)
             withAnimation(Motion.slide(reduceMotion)) {
-                cards = AIEntryFactory.cards(items: items, customers: customers, keep: localCards)
+                let cloud = AIEntryFactory.cards(items: items, customers: customers, keep: localCards)
+                cards = LedgerMatch.enrich(cloud, source: text, customers: customers, reference: reference, cloud: true)
             }
         case .unusable(let reason):
             channel = .localFallback(reason)
-            withAnimation(Motion.slide(reduceMotion)) { cards = localCards }
+            withAnimation(Motion.slide(reduceMotion)) { cards = prepared }
             let kind = AINoticeKind.classify(reason)
             notice = AINotice(
                 kind: kind,
@@ -2647,18 +2659,18 @@ struct AIView: View {
         var insertedTodos: [TodoItem] = []
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: .now)
-        let now = Date.now
         let saved = SaveHelper.batch(context, "这些确认卡") {
         for card in cards {
             if card.kind == .entry {
-                let customer = customers.first { $0.name == card.customerName }
+                let customer = customers.first { $0.persistentModelID == card.ownerID }
                 for part in card.ledgerParts() {
                     let entry = LedgerEntry(
                         amount: part.amount, isExpense: card.isExpense,
-                        category: card.category, note: part.note, date: now,
+                        category: card.category, note: part.note, date: card.entryDate,
                         isSettled: part.isSettled,
-                        dueDate: part.isSettled ? nil : calendar.date(byAdding: .day, value: 7, to: now),
+                        dueDate: part.isSettled ? nil : calendar.date(byAdding: .day, value: 7, to: card.entryDate),
                         customer: customer,
+                        channel: card.paymentChannel,
                         nature: card.isExpense ? Business.nature(for: card.category) : ""
                     )
                     context.insert(entry)
@@ -2696,250 +2708,4 @@ struct AIView: View {
         dismiss()
     }
 
-}
-
-// MARK: - 设置入口（复用现有 AISettingsSection：服务商 / 地址 / Key / 模型 / 余额）
-
-private struct AISettingsSheet: View {
-    var body: some View {
-        NavigationStack {
-            SettingsDetailShell(title: "AI 服务") {
-                List { AISettingsSection() }.settingsListChrome()
-            }
-        }
-    }
-}
-
-// MARK: - 我的提醒（本地通知列表：复用 AssistantModel 的删除链）
-
-private struct AIRemindersSheet: View {
-    @Bindable var assistant: AssistantModel
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    if assistant.reminders.isEmpty {
-                        EmptyStateView(
-                            icon: "bell.slash",
-                            title: "还没有提醒",
-                            message: "说一句「明早 8 点提醒进货」，确认后到点响一声。"
-                        )
-                    } else {
-                        ForEach(assistant.reminders) { reminder in
-                            HStack(alignment: .center, spacing: 12) {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(reminder.title)
-                                        .font(.subheadline)
-                                        .foregroundStyle(Color.primary)
-                                        .lineLimit(2)
-
-                                    Text(reminder.timeText + (reminder.isPast ? " · 已过" : ""))
-                                        .font(.caption)
-                                        .monospacedDigit()
-                                        .foregroundStyle(Ink.secondary)
-                                }
-
-                                Spacer(minLength: 8)
-
-                                Button {
-                                    withAnimation(Motion.rows(reduceMotion)) {
-                                        assistant.deleteReminder(reminder)
-                                    }
-                                } label: {
-                                    Image(systemName: "trash")
-                                        .font(.system(size: 14, weight: .medium))
-                                        .foregroundStyle(Ink.secondary)
-                                        .frame(width: 36, height: 36)
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("删除提醒：\(reminder.title)")
-                            }
-                        }
-                    }
-
-                    Text("提醒只存在这台手机上（本机设置 + 系统本地通知），不联服务器、不进账本备份；过点的会标「已过」，随手能删。")
-                        .font(.footnote)
-                        .foregroundStyle(Ink.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                } header: {
-                    Text("我的提醒")
-                }
-            }
-            .settingsListChrome()
-            .toolbar(.hidden, for: .navigationBar)
-            .safeAreaInset(edge: .top, spacing: 0) {
-                PageHeader(title: "我的提醒", onBack: { dismiss() }) { EmptyView() }
-            }
-        }
-        .presentationDetents([.medium, .large])
-    }
-}
-
-struct AICard: Identifiable {
-    enum Kind {
-        case entry
-        case todo
-    }
-
-    let id = UUID()
-    var kind: Kind
-    var amountText: String = ""
-    /// 客户当场已经掏出来的钱（「先付 86」）：0 或不填就是一分没付
-    var paidText: String = ""
-    var isExpense: Bool = true
-    var category: String = "进货"
-    var note: String = ""
-    var customerName: String?
-    /// 收款是不是已经收到：语音说「还没收钱」时不能默认已收
-    var isSettled: Bool = true
-    /// 从晨报拆出来时的排单理由（例如「逾期 6 天，排在前面」）
-    var planReason: String?
-    /// 从已有待办拆出来的卡：保存时改这条待办，而不是新增
-    var linkedTodoID: PersistentIdentifier?
-    /// 这张卡是本地规则读的还是 AI 读的：只用来在卡上标注，不影响落账
-    var origin: AICardOrigin = .local
-}
-
-enum AICardOrigin {
-    case local
-    case ai
-}
-
-extension AICard {
-    /// 落账的一笔：拆账时一张卡会变成两笔
-    struct LedgerPart {
-        let amount: Double
-        let isSettled: Bool
-        let note: String
-    }
-
-    private static func number(_ text: String) -> Double {
-        Double(text.replacingOccurrences(of: ",", with: "")) ?? 0
-    }
-
-    var amountValue: Double { Self.number(amountText) }
-    var paidValue: Double { Self.number(paidText) }
-
-    /// 「已付」写了个不是数、或者负数——这种不能自己当 0 算，得让人改
-    var paidIsInvalid: Bool {
-        let trimmed = paidText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return false }
-        guard let value = Double(trimmed.replacingOccurrences(of: ",", with: "")) else { return true }
-        return !value.isFinite || value < 0
-    }
-
-    /// 要拆的话给出两笔的金额（已收 / 待收）；不需要拆就是 nil
-    var splitPreview: (paid: Double, unpaid: Double)? {
-        guard kind == .entry, !isExpense, !paidIsInvalid else { return nil }
-        let total = amountValue
-        let paid = paidValue
-        guard total.isFinite, paid.isFinite, total > 0, paid > 0, paid < total else { return nil }
-        return (paid, total - paid)
-    }
-
-    /// 这张卡落账后的形态：
-    /// - 已付 0：一笔，收没收看「还没收到钱」那个开关；
-    /// - 已付满额（或多付）：一笔，按收齐算；
-    /// - 中间的才拆成「已收 paid」+「待收 余款」两笔。
-    func ledgerParts() -> [LedgerPart] {
-        let total = amountValue
-        guard kind == .entry, !paidIsInvalid, total.isFinite, total > 0 else { return [] }
-
-        if let split = splitPreview {
-            let base = note.trimmingCharacters(in: .whitespacesAndNewlines)
-            return [
-                LedgerPart(amount: split.paid, isSettled: true, note: base),
-                LedgerPart(
-                    amount: split.unpaid,
-                    isSettled: false,
-                    note: base.isEmpty ? "余款" : base + " · 余款"
-                )
-            ]
-        }
-
-        let settled = isExpense ? true : (paidValue >= total ? true : isSettled)
-        return [LedgerPart(amount: total, isSettled: settled, note: note)]
-    }
-}
-
-/// 把一句话变成确认卡：解析 → 客户名匹配 → 一张卡一张卡地摆出来
-/// （抽成工厂是为了让语料回归能跑同一条管线，而不是另写一份）
-enum AICardFactory {
-    static func cards(for input: String, customers: [Customer]) -> [AICard] {
-        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        var result: [AICard] = []
-
-        for clause in AIEngine.split(trimmed) {
-            if let parsed = VoiceEntryParser.parse(clause) {
-                result.append(
-                    AICard(
-                        kind: .entry,
-                        amountText: parsed.amount.plainAmount,
-                        paidText: parsed.paid.map { $0.plainAmount } ?? "",
-                        isExpense: parsed.isExpense,
-                        category: parsed.category,
-                        note: clause,
-                        customerName: CustomerMatcher.match(clause, in: customers)?.name,
-                        isSettled: parsed.isSettled
-                    )
-                )
-            } else if clause.count >= 2 {
-                result.append(AICard(kind: .todo, note: clause))
-            }
-        }
-
-        if result.isEmpty {
-            result = [AICard(kind: .todo, note: trimmed)]
-        }
-        return result
-    }
-}
-
-enum AIEngine {
-    /// 复合意图：一句话里可能有多件事
-    static func split(_ text: String) -> [String] {
-        let separators = ["。", "；", ";", "\n", "，还有", "，然后", "，另外", "，顺便", "，还", "，又"]
-        var parts = [text]
-        for separator in separators {
-            parts = parts.flatMap { $0.components(separatedBy: separator) }
-        }
-        return parts
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-    }
-}
-
-private struct ShopAnswer: Identifiable {
-    let id = UUID()
-    var name: String
-    let question: String
-    let answer: String
-}
-private struct ShopAnswerLog: View {
-    @Binding var items: [ShopAnswer]
-    var body: some View {
-        NavigationStack {
-            SettingsDetailShell(title: "本次问答") {
-                List {
-                    Section {
-                        if Privacy.isHidden { Text("金额隐藏期间暂停记录。") }
-                        else if items.isEmpty { Text("暂无问答记录") }
-                        else {
-                            ForEach($items) { item in
-                                VStack(alignment: .leading, spacing: SodaSpacing.group) {
-                                    TextField("记录名称", text: item.name).font(.headline)
-                                    Text(item.wrappedValue.question).font(.subheadline)
-                                    Text(item.wrappedValue.answer).foregroundStyle(.secondary).textSelection(.enabled)
-                                }.padding(.vertical, 6).settingsRow()
-                            }.onDelete { items.remove(atOffsets: $0) }
-                        }
-                    } footer: { Text("只保留本次打开期间最近 20 条文字问答。可改标题、左滑删除，关闭 AI 中心后清空。") }
-                }.settingsListChrome()
-            }
-        }
-    }
 }

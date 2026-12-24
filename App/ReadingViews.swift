@@ -179,7 +179,7 @@ struct ReadingView: View {
     private var titleBlock: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(filter == .favorites ? "收藏" : "今日")
-                .font(.system(size: 34, weight: .bold, design: .serif))
+                .font(.system(.largeTitle, design: .serif, weight: .bold))
                 .foregroundStyle(.primary)
 
             Text(subtitleLine)
@@ -543,7 +543,7 @@ struct ReadingView: View {
 
                     if source.builtin {
                         Text("内置")
-                            .font(.system(size: 10, weight: .medium))
+                            .font(.system(.caption2, design: .default, weight: .medium))
                             .foregroundStyle(Ink.tertiary)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
@@ -693,7 +693,7 @@ struct FocusCard: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 6) {
                     Text(article.sourceName)
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(.caption2, design: .default, weight: .semibold))
                         .foregroundStyle(Ink.secondary)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
@@ -702,12 +702,12 @@ struct FocusCard: View {
                     Spacer(minLength: 4)
 
                     Text(article.relativeText)
-                        .font(.system(size: 11))
+                        .font(.system(.caption2, design: .default, weight: .regular))
                         .foregroundStyle(Ink.tertiary)
                 }
 
                 Text(article.title)
-                    .font(.system(size: 20, weight: .semibold, design: .serif))
+                    .font(.system(.title3, design: .serif, weight: .semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(3)
                     .multilineTextAlignment(.leading)
@@ -725,13 +725,13 @@ struct FocusCard: View {
 
                 HStack(alignment: .firstTextBaseline) {
                     Text(article.category.title)
-                        .font(.system(size: 10))
+                        .font(.system(.caption2, design: .default, weight: .regular))
                         .foregroundStyle(Ink.tertiary)
 
                     Spacer(minLength: 8)
 
                     Text(String(format: "%02d/%02d", index, max(total, index)))
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(.caption2, design: .default, weight: .medium))
                         .monospacedDigit()
                         .foregroundStyle(Ink.tertiary)
                 }
@@ -782,7 +782,7 @@ struct ChannelCard: View {
 
                 HStack(spacing: 6) {
                     Text(source.category.title)
-                        .font(.system(size: 10))
+                        .font(.system(.caption2, design: .default, weight: .regular))
                         .foregroundStyle(Ink.tertiary)
 
                     Spacer(minLength: 0)
@@ -793,7 +793,7 @@ struct ChannelCard: View {
                             .foregroundStyle(Warning.color)
                     } else if unread > 0 {
                         Text("\(unread) 未读")
-                            .font(.system(size: 10, weight: .medium))
+                            .font(.system(.caption2, design: .default, weight: .medium))
                             .monospacedDigit()
                             .foregroundStyle(Ink.secondary)
                     }
@@ -838,15 +838,15 @@ struct ReadingArticleRow: View {
                 HStack(spacing: 6) {
                     if showSource {
                         Text(article.sourceName)
-                            .font(.system(size: 10))
+                            .font(.system(.caption2, design: .default, weight: .regular))
                             .foregroundStyle(Ink.tertiary)
                         Text("·")
-                            .font(.system(size: 10))
+                            .font(.system(.caption2, design: .default, weight: .regular))
                             .foregroundStyle(Ink.tertiary)
                     }
 
                     Text(article.relativeText)
-                        .font(.system(size: 10))
+                        .font(.system(.caption2, design: .default, weight: .regular))
                         .monospacedDigit()
                         .foregroundStyle(Ink.tertiary)
 
@@ -1042,7 +1042,7 @@ struct ArticleReadingPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Text("\(article.sourceName) · \(article.publishedAt.shortDay) \(article.publishedAt.clockText)")
-                    .font(.system(size: 12))
+                    .font(.system(.caption, design: .default, weight: .regular))
                     .foregroundStyle(Ink.tertiary)
                     .monospacedDigit()
                     .padding(.bottom, 12)
@@ -1322,7 +1322,7 @@ struct ReadingAppearancePage: View {
                             HStack(alignment: .firstTextBaseline, spacing: 12) {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(option.title)
-                                        .font(.system(size: 17, weight: .semibold, design: option.usesKai ? .serif : .serif))
+                                        .font(.system(.body, design: option.usesKai ? .serif : .serif, weight: .semibold))
                                         .foregroundStyle(.primary)
 
                                     Text(option.note + " · 正文 \(Int(option.baseSize))pt")
