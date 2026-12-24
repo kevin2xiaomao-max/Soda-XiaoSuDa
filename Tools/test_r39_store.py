@@ -23,7 +23,7 @@ def program():
         cut('Undo','struct EntrySnapshot','struct DeliverySnapshot'),
         cut('Undo','@MainActor\nenum Settlement'),
         'enum AlertPresenter { static func present(title: String, message: String) {} }',
-        'enum SaveHelper { static func report(what: String, error: Error) {}',
+        'enum SaveHelper { static func report(what: String, error: Error) { print("SAVE-FAIL", what, error) }',
         cut('SaveHelper','static func transaction(', '    /// 待办状态'),
         cut('SaveHelper','static func batch(', '    /// 一批写入')+'}',
         r'''
