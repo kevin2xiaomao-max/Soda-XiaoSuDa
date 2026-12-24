@@ -12,6 +12,8 @@ struct CalendarView: View {
     private var todos: [TodoItem]
 
     @State private var selected: Date = Calendar.current.startOfDay(for: .now)
+    @AppStorage("soda.calendar.compactWeek") private var compactWeek = false
+    @Environment(\.limber) private var limber
     @State private var showingAdd = false
     @State private var showingVoice = false
     @State private var editTarget: TodoItem?
@@ -27,52 +29,39 @@ struct CalendarView: View {
                 return calendar.isDate(due, inSameDayAs: selected)
             }
             .sorted { lhs, rhs in
-                if lhs.isDone != rhs.isDone { return !lhs.isDone }
-                return (lhs.dueDate ?? .now) < (rhs.dueDate ?? .now)
+                AgendaOrder.earlier(lhs.dueDate, rhs.dueDate)
             }
-    }
-
-    private var doneCount: Int { dayItems.filter(\.isDone).count }
-    private var monthItems: [TodoItem] {
-        todos.filter { todo in
-            guard let due = todo.dueDate else { return false }
-            return calendar.isDate(due, equalTo: selected, toGranularity: .month)
-        }
-    }
-
-    private func marked(_ day: Date) -> Bool {
-        todos.contains { todo in
-            guard let due = todo.dueDate else { return false }
-            return calendar.isDate(due, inSameDayAs: day)
-        }
     }
 
     var body: some View {
+        let marks = Set(todos.compactMap { $0.dueDate.map { calendar.startOfDay(for: $0) } })
         NavigationStack {
             List {
-                // V4：月历（含农历 / 节气 / 节日 / 待办标记 / 今天与选中）坐在最上面，
-                // 选中日的事项一律排在它下面，首屏第一眼是月份本身
                 Section {
-                    MonthGrid(selected: $selected, isMarked: marked)
-                        .padding(.vertical, 2)
-                        .cardRow()
+                    VStack(spacing: 4) {
+                        if compactWeek {
+                            WeekStrip(selected: $selected, isMarked: { marks.contains(calendar.startOfDay(for: $0)) })
+                        } else {
+                            MonthGrid(selected: $selected, isMarked: { marks.contains(calendar.startOfDay(for: $0)) })
+                        }
+                        Button {
+                            Haptics.tap()
+                            withAnimation(reduceMotion ? nil : limber.panel) { compactWeek.toggle() }
+                        } label: {
+                            Label(compactWeek ? "展开月历" : "收起为周历", systemImage: compactWeek ? "chevron.down" : "chevron.up")
+                                .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                    }.agendaPanel()
                 }
-                .listRowInsets(EdgeInsets(top: 4, leading: 32, bottom: 4, trailing: 32))
-
-                if todos.isEmpty {
-                    emptySection
-                } else {
-                    daySection
-                    if monthItems.isEmpty { monthEmptySection }
-                }
+                daySection
             }
             .listStyle(.insetGrouped)
-            .listSectionSpacing(Radius.gap)
-            .paperBackground()
+            .agendaCanvas()
             .undoInset($undo)
             // 顶部：大标题和动作胶囊同一行，下面直接接月历
             .safeAreaInset(edge: .top, spacing: 0) {
-                PageHeader(title: "日历", showsSidebar: true) {
+                PageHeader(title: "日历", band: .none, showsSidebar: true) {
 
                     Button {
                         showingVoice = true
@@ -88,7 +77,7 @@ struct CalendarView: View {
                         Haptics.tap()
                         showingAdd = true
                     } label: {
-                        HeaderActionIcon(icon: "plus")
+                        HeaderActionIcon(icon: "plus").studioZone(.plus)
                     }
                     .buttonStyle(.pressScale)
                     .accessibilityLabel("新增日程")
@@ -121,67 +110,26 @@ struct CalendarView: View {
 
     // MARK: 内容分区
 
-    /// 一件日程都没有：月历下面只留「日历还空着」一句和一颗按钮，不铺大图标、不再叠脚注
-    @ViewBuilder
-    private var emptySection: some View {
-        Section {
-            emptyCard(
-                title: "日历还空着",
-                message: "加一件要做的事，日子就有安排了；没空打字就说一句。"
-            )
-        }
-    }
-
-    @ViewBuilder
     private var daySection: some View {
-        Section {
-            if dayItems.isEmpty {
-                emptyCard(
-                    title: "这天没有安排",
-                    message: "加一件，会和待办一起出现在「今天」。"
-                )
+        let events = dayItems
+        let completed = events.filter(\.isDone).count
+        return Section {
+            if events.isEmpty {
+                AgendaEmpty(title: "这天还没有安排") { showingAdd = true }
             } else {
-                ForEach(Array(dayItems.enumerated()), id: \.element.id) { index, todo in
-                    row(todo)
-                        .cardRow(top: index == 0, bottom: index == dayItems.count - 1)
+                ForEach(Array(events.enumerated()), id: \.element.id) { index, todo in
+                    AgendaLine(item: todo, first: index == 0, last: index + 1 == events.count) {
+                        row(todo)
+                    }.agendaCell()
                 }
             }
         } header: {
-            // 哪天 + 农历（节气另起一段）+ 几件：和待办页同一份数据这件事不需要每屏再解释
-            Text(selectedHeaderText).pinnedHeader()
+            HStack {
+                Text(selected.fullDayText + " · " + selectedLunarText)
+                Spacer()
+                if !events.isEmpty { Text("已完成 \(completed)/\(events.count)").monospacedDigit() }
+            }.pinnedHeader()
         }
-    }
-
-    /// 空状态（V4 简洁版）：一句标题、一句说明、一颗「加一件」，没有大图标和 30pt 的上下留白
-    private func emptyCard(title: String, message: String) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title)
-                .font(PaperType.headline)
-
-            Text(message)
-                .font(.subheadline)
-                .foregroundStyle(Ink.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Button("加一件") { showingAdd = true }
-                .buttonStyle(InkSolidButtonStyle())
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 6)
-        .cardRow()
-    }
-
-    /// 这个月别的日子都没安排：一行脚注就够，不再多占一张卡
-    private var monthEmptySection: some View {
-        Section {
-            Text("这个月还没有别的日程。")
-                .sectionNote()
-        }
-    }
-
-    /// 选中日标题：12月15日 · 周二 · 冬月初七 · 2 件
-    private var selectedHeaderText: String {
-        [selected.fullDayText, selectedLunarText, summaryText].joined(separator: " · ")
     }
 
     /// 选中日的农历：节气（冬至这类）跟在农历后面，和月历格子里的小字同一套算法
@@ -189,12 +137,6 @@ struct CalendarView: View {
         let info = Almanac.lunarInfo(of: selected)
         if let term = info.term { return info.shortText + "·" + term }
         return info.shortText
-    }
-
-    private var summaryText: String {
-        if dayItems.isEmpty { return "没有安排" }
-        if doneCount == 0 { return "\(dayItems.count) 件" }
-        return "\(dayItems.count) 件 · 已做 \(doneCount)"
     }
 
     /// 语音说一件：直接排进当前选中的这一天
@@ -207,7 +149,7 @@ struct CalendarView: View {
     }
 
     private func row(_ todo: TodoItem) -> some View {
-        ScheduleRow(todo: todo, onEdit: { editTarget = todo }) {
+        ScheduleRow(todo: todo, showDate: false, onEdit: { editTarget = todo }) {
             guard withAnimation(Motion.rows(reduceMotion), {
                 SaveHelper.setDone(todo, to: !todo.isDone, in: context)
             }) else { return }
@@ -301,7 +243,7 @@ struct MonthGrid: View {
                 ForEach(letters, id: \.self) { letter in
                     Text(letter)
                         .font(.caption2)
-                        .foregroundStyle(Ink.tertiary)
+                        .foregroundStyle(Ink.secondary)
                         .frame(maxWidth: .infinity)
                 }
             }
@@ -339,7 +281,7 @@ struct MonthGrid: View {
             } label: {
                 Image(systemName: "chevron.left")
                     .font(.footnote.weight(.semibold))
-                    .frame(width: 36, height: 32)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.pressScale)
@@ -357,7 +299,7 @@ struct MonthGrid: View {
             } label: {
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
-                    .frame(width: 36, height: 32)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.pressScale)
@@ -400,10 +342,11 @@ struct MonthGrid: View {
             : (isToday ? Brand.color : Color.primary)
         let subInk: Color = isSelected
             ? Color(.systemBackground).opacity(0.85)
-            : ((tiny?.accent ?? false) ? Brand.color : Ink.tertiary)
+            : ((tiny?.accent ?? false) ? Color.primary : Ink.secondary)
         let dotInk: Color = isSelected ? Color(.systemBackground) : Ink.secondary
 
         return Button {
+            if !isSelected { Haptics.snap() }
             selected = calendar.startOfDay(for: day)
         } label: {
             VStack(spacing: 1) {
@@ -434,12 +377,11 @@ struct MonthGrid: View {
                 }
             }
             .overlay {
-                // 今天的绿圈：没选中贴着格子内缘，选中了（墨块）挪到块外一圈，
+                // 仅在今天未选中时保留细圈，
                 // 这样「今天」和「选中」同时成立时分得清是哪两个标记
-                if isToday {
-                    RoundedRectangle(cornerRadius: Radius.base + (isSelected ? 2.5 : 0), style: .continuous)
-                        .strokeBorder(Brand.color, lineWidth: 1.5)
-                        .padding(isSelected ? -2.5 : 0)
+                if isToday && !isSelected {
+                    RoundedRectangle(cornerRadius: Radius.base, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.6), lineWidth: 1)
                 }
             }
             .contentShape(Rectangle())

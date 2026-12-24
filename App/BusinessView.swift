@@ -269,10 +269,10 @@ struct BusinessView: View {
             .pageBackground()
             .undoInset($undo)
             // 顶部给硬边界（不铺渐变模糊），底部干脆交给底栏的液态玻璃
-            .scrollEdgeEffectStyle(.hard, for: .top)
+            .scrollEdgeEffectStyle(.soft, for: .top)
             .scrollEdgeEffectHidden(true, for: .bottom)
             .safeAreaInset(edge: .top, spacing: 0) {
-                PageHeader(title: "经营", showsSidebar: true) {
+                PageHeader(title: "经营", band: .none, showsSidebar: true) {
 
                     Button {
                         showingVoice = true

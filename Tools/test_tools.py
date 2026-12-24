@@ -28,8 +28,8 @@ class Checks(unittest.TestCase):
     self.assertNotIn('Baseline',cfg)
     for path in ['Config/Info.plist','Config/Widget.plist']:
         info=plistlib.loads((base/path).read_bytes())
-        self.assertEqual(info['CFBundleShortVersionString'],'3.7.1')
-        self.assertEqual(info['CFBundleVersion'],'3702')
+        self.assertEqual(info['CFBundleShortVersionString'],'3.7.2')
+        self.assertEqual(info['CFBundleVersion'],'3703')
     plistlib.loads((base/'Config/PrivacyInfo.xcprivacy').read_bytes())
     image=(base/'Config/Soda.png').read_bytes()
     self.assertEqual(image[:8],b'\x89PNG\r\n\x1a\n')

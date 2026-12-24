@@ -100,8 +100,7 @@ struct MemoListView: View {
             }
         }
             .listStyle(.insetGrouped)
-            .listSectionSpacing(Radius.gap)
-            .paperBackground()
+            .agendaCanvas()
             // 菜单文字一律墨色，不用品牌绿
             .tint(.primary)
             .confirmationDialog("新建备忘", isPresented: $showingCreate, titleVisibility: .hidden) {

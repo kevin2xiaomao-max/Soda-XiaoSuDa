@@ -123,11 +123,11 @@ enum Paper {
 // Reference memo typography: native Dynamic Type, rounded SF for digits/Latin,
 // system Chinese fallback. Keep long-form text in the standard body style.
 enum PaperType {
-    static let pageTitle = Font.system(.title2, design: .rounded, weight: .heavy)
+    static let pageTitle = Font.system(.title2, design: .rounded, weight: .bold)
     static let headline = Font.system(.headline, design: .rounded, weight: .heavy)
     static let action = Font.system(.subheadline, design: .rounded, weight: .bold)
     static let number = Font.system(.largeTitle, design: .rounded, weight: .heavy)
-    static let metric = Font.system(.title, design: .rounded, weight: .heavy)
+    static let metric = Font.system(.title2, design: .rounded, weight: .bold)
     static let cardLabel = Font.system(.caption, design: .rounded, weight: .semibold)
     static let section = Font.system(.caption2, design: .rounded, weight: .heavy)
 

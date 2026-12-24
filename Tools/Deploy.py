@@ -6,7 +6,7 @@ REQUIRED = {'AGENTS.md','README.md','Package.swift','xcross_project.yaml','Docs/
             'Docs/05-Status.md','App/App.swift','Tools/Windows.ps1','Baseline/Hotfix1.zip','baseline.json'}
 def locate(dst):
     files = {p.resolve() for d in (Path.home()/'Downloads',dst,Path.cwd()) if d.is_dir()
-             for p in d.glob('Soda-R3.7.1-Source*.zip') if p.is_file()}
+             for p in d.glob('Soda-R3.7.2-Source*.zip') if p.is_file()}
     if len(files)!=1:
         raise ValueError('Supply --archive with the exact source zip path.')
     return files.pop()

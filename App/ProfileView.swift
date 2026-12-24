@@ -905,7 +905,6 @@ private struct AppearanceSettingsPage: View {
                 ForEach(ThemeAppearance.allCases) { option in
                     appearanceRow(option)
                 }
-                hint("选择「跟随系统」可自动切换浅色和深色，也可以固定使用一种外观。")
             } header: {
                 Text("外观")
                     .foregroundStyle(palette.textSecondary)
@@ -943,7 +942,7 @@ private struct AppearanceSettingsPage: View {
                 accentRow("系统蓝", light: 0x007AFF, dark: 0x0A84FF)
                 accentRow("活力橙", light: 0xC34614, dark: 0xFF5A1E)
                 accentRow("暖灰褐", light: 0x625E55, dark: 0xA8A49A)
-                hint("强调色用于选中状态和主要按钮。也可以到「小工具」的颜色转换里自定义。")
+                hint("选中项与主按钮使用强调色。选择「黑白极简」即可恢复默认。")
             } header: {
                 SettingsSectionTitle("强调色")
             }
@@ -1000,7 +999,7 @@ private struct AppearanceSettingsPage: View {
         }
         .buttonStyle(.plain)
         .listRowBackground(palette.surface)
-        .listRowSeparatorTint(palette.separator.opacity(0.7))
+        .listRowSeparator(.hidden)
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 
@@ -1047,7 +1046,7 @@ private struct AppearanceSettingsPage: View {
         }
         .buttonStyle(.plain)
         .listRowBackground(palette.surface)
-        .listRowSeparatorTint(palette.separator.opacity(0.7))
+        .listRowSeparator(.hidden)
         .accessibilityLabel("\(option.title)，\(option.caption)")
         .accessibilityAddTraits(isOn ? [.isSelected] : [])
     }
@@ -1090,7 +1089,7 @@ private struct AppearanceSettingsPage: View {
         }
         .buttonStyle(.plain)
         .listRowBackground(palette.surface)
-        .listRowSeparatorTint(palette.separator)
+        .listRowSeparator(.hidden)
         .accessibilityLabel("\(option.title)，\(option.caption)")
         .accessibilityAddTraits(isOn ? [.isSelected] : [])
     }

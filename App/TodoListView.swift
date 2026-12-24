@@ -6,6 +6,7 @@ import SwiftData
 struct TodoRowView: View {
     @Environment(\.limber) private var limber
     let todo: TodoItem
+    var showDate = true
     var onEdit: (() -> Void)? = nil
     let onToggle: () -> Void
 
@@ -38,12 +39,12 @@ struct TodoRowView: View {
                             .lineLimit(2)
                     }
 
-                    if let due = todo.dueDate, !todo.isDone {
+                    if let due = todo.dueDate, !todo.isDone, showDate || todo.overdueDays != nil {
                         HStack(alignment: .center, spacing: 8) {
-                            Text(due.dayTitle + due.timeSuffix)
-                                .font(.caption)
-                                .monospacedDigit()
-                                .foregroundStyle(Ink.secondary)
+                            if showDate {
+                                Text(due.dayTitle + due.timeSuffix)
+                                    .font(.caption).monospacedDigit().foregroundStyle(Ink.secondary)
+                            }
 
                             // 逾期和今天页、经营页、搜索结果同一颗橙胶囊
                             if let days = todo.overdueDays {
@@ -98,6 +99,8 @@ struct TodoListView: View {
     @State private var editTarget: TodoItem?
     @State private var showingVoice = false
     @State private var showingMemos = false
+    @State private var dayOnly = false
+    @State private var showProgress = false
     @State private var createMemo = false
     @State private var memoSource: TodoItem?
     @State private var memoQuery = ""
@@ -157,7 +160,7 @@ struct TodoListView: View {
 
     /// 组内排序：按到期时刻从早到晚（同一时刻保持 Query 的创建时间倒序，稳定）
     private func dueSorted(_ items: [TodoItem]) -> [TodoItem] {
-        items.sorted { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
+        items.sorted { AgendaOrder.earlier($0.dueDate, $1.dueDate) }
     }
 
     private var overdueItems: [TodoItem] {
@@ -181,38 +184,66 @@ struct TodoListView: View {
         todos.filter { visible($0, as: .undated) }
     }
 
-    /// 周条小环：这一天约了几件事、做完了几件
-    private func dayProgress(_ day: Date) -> DayProgress? {
-        let items = todos.filter { todo in
-            guard let due = todo.dueDate else { return false }
-            return calendar.isDate(due, inSameDayAs: day)
-        }
-        guard !items.isEmpty else { return nil }
-        return DayProgress(done: items.filter(\.isDone).count, total: items.count)
-    }
-
     private var selectedIsToday: Bool { calendar.isDate(selected, inSameDayAs: todayStart) }
 
-    /// 完成度卡数的是哪一摊：选中这天有安排就数这天，这天空着就数全部（口径原样保留）
-    private var progressScope: (done: Int, total: Int, title: String) {
-        let dayItems = todos.filter { todo in
-            guard let due = todo.dueDate else { return false }
+    private var selectedTasks: [TodoItem] {
+        dueSorted(todos.filter { item in
+            guard let due = item.dueDate else { return false }
             return calendar.isDate(due, inSameDayAs: selected)
-        }
-        if !dayItems.isEmpty {
-            return (
-                dayItems.filter(\.isDone).count,
-                dayItems.count,
-                selectedIsToday ? "今天" : selected.shortDay
-            )
-        }
-        return (todos.filter(\.isDone).count, todos.count, "全部")
+        })
     }
 
-    private func marked(_ day: Date) -> Bool {
-        todos.contains { todo in
-            guard let due = todo.dueDate else { return false }
-            return calendar.isDate(due, inSameDayAs: day)
+    private var weekPanel: some View {
+        let counts = Dictionary(grouping: todos.compactMap { item -> (Date, Bool)? in
+            guard let date = item.dueDate else { return nil }
+            return (calendar.startOfDay(for: date), item.isDone)
+        }, by: { $0.0 }).mapValues { rows in
+            DayProgress(done: rows.filter { $0.1 }.count, total: rows.count)
+        }
+        let selection = Binding<Date>(get: { selected }, set: { value in
+            selected = value
+            dayOnly = true
+        })
+        return VStack(spacing: 8) {
+            WeekStrip(selected: selection, isMarked: { counts[calendar.startOfDay(for: $0)] != nil },
+                      progress: { counts[calendar.startOfDay(for: $0)] }, allowReselect: !dayOnly)
+            HStack {
+                if todos.isEmpty {
+                    Text(dayOnly ? selected.shortDay : "全部待办").font(.subheadline)
+                } else {
+                    Button { showProgress.toggle() } label: {
+                        Label(dayOnly ? selected.shortDay + " · 进度" : "全部进度", systemImage: showProgress ? "chevron.up" : "chevron.down")
+                            .font(.subheadline.weight(.medium)).frame(minHeight: 44)
+                    }.buttonStyle(.borderless)
+                }
+                Spacer()
+                Button(dayOnly ? "查看全部" : "只看当天") {
+                    Haptics.tap()
+                    if dayOnly { selected = todayStart }
+                    dayOnly.toggle()
+                }.buttonStyle(.borderless).font(.subheadline).frame(minHeight: 44)
+            }
+        }.agendaPanel()
+    }
+
+    @ViewBuilder private var dayTimeline: some View {
+        let tasks = selectedTasks
+        if tasks.isEmpty {
+            Section { AgendaEmpty(title: selected.shortDay + " 暂无待办") { showingAdd = true } }
+        } else {
+            Section {
+                timelineRows(tasks, showDay: false)
+            } header: {
+                Text("已完成 \(tasks.filter(\.isDone).count)/\(tasks.count)").pinnedHeader()
+            }
+        }
+    }
+
+    private func timelineRows(_ items: [TodoItem], showDay: Bool) -> some View {
+        ForEach(Array(items.enumerated()), id: \.element.id) { index, todo in
+            AgendaLine(item: todo, first: index == 0, last: index + 1 == items.count, includeDay: showDay) {
+                row(todo, timeline: true)
+            }.agendaCell()
         }
     }
 
@@ -240,6 +271,7 @@ struct TodoListView: View {
                 showingMemos = false
                 memoQuery = ""
                 selected = Calendar.current.startOfDay(for: .now)
+                dayOnly = true
                 shell?.showTasksFromWidget = false
             }
             .onChange(of: shell?.memoFromSearch?.persistentModelID, initial: true) { _, _ in
@@ -290,7 +322,7 @@ struct TodoListView: View {
 
     private var organizerHeader: some View {
         VStack(spacing: 4) {
-            PageHeader(title: showingMemos ? "备忘" : "待办", showsSidebar: true) {
+            PageHeader(title: showingMemos ? "备忘" : "待办", band: .none, showsSidebar: true) {
                 if showingMemos {
                     Button { createMemo = true } label: { HeaderActionIcon(icon: "plus") }
                         .buttonStyle(.pressScale).accessibilityLabel("新建备忘")
@@ -309,13 +341,14 @@ struct TodoListView: View {
                 quickFocused = false
                 Haptics.tap()
             }
-        }.background(Paper.background)
+        }
     }
 
     private var taskList: some View {
         ScrollViewReader { reader in
             List {
-                ModuleSearchField(prompt: "搜待办或标签，切换到备忘可继续搜索", query: $memoQuery, label: "搜索待办")
+                ModuleSearchField(prompt: "搜索待办或标签", query: $memoQuery, label: "搜索待办")
+                    .listRowInsets(EdgeInsets())
                 let term = memoQuery.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !term.isEmpty {
                     let results = todos.filter { $0.title.localizedCaseInsensitiveContains(term) || $0.detail.localizedCaseInsensitiveContains(term) }
@@ -324,33 +357,21 @@ struct TodoListView: View {
                         if results.isEmpty { Text("没有找到，切换到备忘试试。").settingsRow() }
                     }
                 } else {
-                    Section {
-                        WeekStrip(selected: $selected, isMarked: marked, progress: dayProgress)
-                            .cardRow()
-                    }
-
-                    if !todos.isEmpty {
+                    Section { weekPanel }
+                    if showProgress && !todos.isEmpty {
+                        let scope = dayOnly ? selectedTasks : todos
                         Section {
-                            // 周条选择对应完成范围，列表仍保留全部分组。
-                            TodoProgressCard(
-                                done: progressScope.done,
-                                total: progressScope.total,
-                                scope: progressScope.title,
-                                compact: false
-                            )
-                            .listRowInsets(EdgeInsets())
-                            .listRowSeparator(.hidden)
-                            .listRowBackground(Color.clear)
+                            TodoProgressCard(done: scope.filter(\.isDone).count, total: scope.count,
+                                             scope: dayOnly ? selected.shortDay : "全部", compact: true)
+                                .listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
+                                .listRowBackground(Color.clear)
                         }
                     }
-
-                    if todos.isEmpty {
-                        // 什么都没记：就这一张卡，不再让别的卡跟在后面叠着
-                        Section {
-                            emptyCard
-                        } header: {
-                            Text("待办").pinnedHeader()
-                        }
+                    if dayOnly {
+                        quickAddSection
+                        dayTimeline
+                    } else if todos.isEmpty {
+                        Section { AgendaEmpty(title: "还没有待办") { showingAdd = true } }
                     } else if open.isEmpty && sinking.isEmpty {
                         // 全部做完了：一张卡说完，下面只留折叠的已完成
                         Section {
@@ -387,11 +408,12 @@ struct TodoListView: View {
 
             }
             .listStyle(.insetGrouped)
-            .listSectionSpacing(Radius.gap)
-            .paperBackground()
+            .agendaCanvas()
             .onChange(of: editTarget?.persistentModelID) { old, current in
                 guard current == nil, let old,
-                      todos.contains(where: { $0.persistentModelID == old }) else { return }
+                      let target = todos.first(where: { $0.persistentModelID == old }) else { return }
+                if dayOnly && memoQuery.isEmpty && !selectedTasks.contains(where: { $0.persistentModelID == old }) { return }
+                if !dayOnly && memoQuery.isEmpty && target.isDone && !doneExpanded { return }
                 reader.scrollTo(old)
             }
         }
@@ -442,7 +464,7 @@ struct TodoListView: View {
             }
             .cardRow()
         } header: {
-            Text(overviewText).pinnedHeader()
+            Text(dayOnly ? selected.fullDayText : overviewText).pinnedHeader()
         }
     }
 
@@ -454,10 +476,7 @@ struct TodoListView: View {
         tone: StatusTone = .neutral
     ) -> some View {
         Section {
-            ForEach(Array(items.enumerated()), id: \.element.id) { index, todo in
-                row(todo)
-                    .cardRow(top: index == 0, bottom: index == items.count - 1)
-            }
+            timelineRows(items, showDay: true)
         } header: {
             groupHeader(title, count: items.count, tone: tone)
         }
@@ -466,20 +485,15 @@ struct TodoListView: View {
     /// 今天：首屏第一焦点。这一档永远摆出来（空着就给一句「今天没有安排」），件数照实写
     @ViewBuilder
     private var todaySection: some View {
+        let items = todayItems
         Section {
-            if todayItems.isEmpty {
-                Text("今天没有安排。上面写一件就会加进来。")
-                    .font(.subheadline)
-                    .foregroundStyle(Ink.secondary)
-                    .cardRow()
+            if items.isEmpty {
+                Text("今天没有安排").font(.subheadline).foregroundStyle(Ink.secondary).agendaPanel()
             } else {
-                ForEach(Array(todayItems.enumerated()), id: \.element.id) { index, todo in
-                    row(todo)
-                        .cardRow(top: index == 0, bottom: index == todayItems.count - 1)
-                }
+                timelineRows(items, showDay: false)
             }
         } header: {
-            groupHeader("今天", count: todayItems.count, emphasized: true)
+            groupHeader("今天", count: items.count, emphasized: true)
         }
     }
 
@@ -525,31 +539,7 @@ struct TodoListView: View {
 
     // MARK: 空状态（放进卡片里，不再覆盖在列表上）
 
-    /// 一条都没记：图标、标题、说明、按钮在同一张卡里竖排
-    private var emptyCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Image(systemName: "checklist")
-                .font(.title2)
-                .foregroundStyle(Ink.secondary)
-                .breathing()
-                .accessibilityHidden(true)
-
-            Text("这一页还空着")
-                .font(PaperType.headline)
-
-            Text("点加号安排第一件事，也可以用语音添加。")
-                .font(.subheadline)
-                .foregroundStyle(Ink.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Button("加第一件") { showingAdd = true }
-                .buttonStyle(InkSolidButtonStyle())
-        }
-        .padding(.vertical, 8)
-        .cardRow()
-    }
-
-    /// 全部做完了
+    /// 已全部完成
     private var doneCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Image(systemName: "checkmark.circle")
@@ -654,8 +644,8 @@ struct TodoListView: View {
         return parts.joined(separator: " · ")
     }
 
-    private func row(_ todo: TodoItem) -> some View {
-        TodoRowView(todo: todo, onEdit: { editTarget = todo }) {
+    private func row(_ todo: TodoItem, timeline: Bool = false) -> some View {
+        TodoRowView(todo: todo, showDate: !timeline, onEdit: { editTarget = todo }) {
             toggle(todo)
         }
         .id(todo.persistentModelID)

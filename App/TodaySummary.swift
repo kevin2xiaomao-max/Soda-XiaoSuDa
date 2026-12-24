@@ -279,7 +279,7 @@ private struct PaperWeekSelector: View {
     var body: some View {
         VStack(spacing: 4) {
             HStack(spacing: 4) {
-                Text(WeekMath.weekTitle(selected)).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.75)
+                Text(WeekMath.weekTitle(selected)).font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.75)
                 Spacer(minLength: 0)
                 Button { shift(-7) } label: {
                     Image(systemName: "chevron.left").frame(width: 44, height: 44).contentShape(Rectangle())
@@ -310,7 +310,7 @@ private struct PaperWeekSelector: View {
                             }
                             Capsule().fill(isSelected ? Brand.onColor : Color.primary.opacity(0.2))
                                 .frame(height: height)
-                                .frame(maxWidth: 18)
+                                .frame(maxWidth: 13)
                                 .frame(height: 18, alignment: .bottom)
                             Text("\(calendar.component(.day, from: day))").font(.caption.weight(isSelected ? .bold : .regular))
                                 .monospacedDigit().lineLimit(1).minimumScaleFactor(0.65)
@@ -323,7 +323,7 @@ private struct PaperWeekSelector: View {
                         .background {
                             if isSelected {
                                 Capsule().fill(accent)
-                                    .padding(.horizontal, 2)
+                                    .padding(.horizontal, 4)
                                     .matchedGeometryEffect(id: "day", in: weekPill)
                                     .allowsHitTesting(false)
                             }

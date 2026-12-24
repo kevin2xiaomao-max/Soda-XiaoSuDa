@@ -9,12 +9,14 @@ struct IntroView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 PaperSodaMark(side: 64)
-                Text("Soda 3.7.1 新功能")
+                Text("Soda 3.7.2 新功能")
                     .font(PaperType.number)
                     .accessibilityAddTraits(.isHeader)
                 Text("从屏幕左边缘向右滑打开侧栏，向左滑收起。")
                     .font(.body).foregroundStyle(.secondary)
                 VStack(spacing: 0) {
+                    item("clock", "按时间看安排", "点待办周条查看当天，点「查看全部」返回分组。日历支持月历和周历切换。")
+                    Divider()
                     item("photo", "添加壁纸", "设置 → 主题与外观，为浅色和深色分别选择、裁剪照片。")
                     Divider()
                     item("square.stack.3d.up", "分区材质", "卡片、侧栏、底栏、加号与 AI 输入栏可以分别选择实色、毛玻璃或液态玻璃。")

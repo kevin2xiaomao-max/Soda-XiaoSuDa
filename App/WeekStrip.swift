@@ -14,6 +14,7 @@ struct WeekStrip: View {
     var caption: String? = nil
     /// 每一天那一格的最小高度：今天页把周条降权时用 50，默认 58（待办页保持原样）
     var dayHeight: CGFloat = 58
+    var allowReselect = false
 
     /// 辅助功能字号里七格宽度不够同时放「周几 + 日号」，只留日号（周几在无障碍标签里）
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -102,7 +103,7 @@ struct WeekStrip: View {
         let isToday = calendar.isDateInToday(day)
 
         return Button {
-            guard !isSelected else { return }
+            guard !isSelected || allowReselect else { return }
             Haptics.tap()
             selected = calendar.startOfDay(for: day)
         } label: {
@@ -111,43 +112,41 @@ struct WeekStrip: View {
                 if !compact {
                     Text(WeekMath.weekdayLetter(day))
                         .font(.caption2)
-                        .foregroundStyle(isSelected ? Brand.tint(for: scheme) : Ink.secondary)
+                        .foregroundStyle(isSelected ? Brand.foreground(for: scheme) : Ink.secondary)
                 }
 
                 Text("\(calendar.component(.day, from: day))")
                     .font(.subheadline.monospacedDigit())
                     .fontWeight(isToday ? .semibold : .regular)
-                    .foregroundStyle(isSelected ? Brand.tint(for: scheme) : ThemePalette.of(scheme).textPrimary)
+                    .foregroundStyle(isSelected ? Brand.foreground(for: scheme) : ThemePalette.of(scheme).textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
 
                 if let progress {
-                    // 每天一颗小进度环：待办里做完的比例，今天那格加粗并用品牌绿
-                    DayProgressRing(
-                        done: progress(day)?.done ?? 0,
-                        total: progress(day)?.total ?? 0,
-                        selected: isSelected,
-                        isToday: isToday
-                    )
-                    .frame(height: 16)
+                    if let state = progress(day), state.total > 0 {
+                        DayProgressRing(done: state.done, total: state.total, selected: isSelected, isToday: isToday)
+                            .frame(height: 16)
+                    } else {
+                        Color.clear.frame(height: 16)
+                    }
                 } else if value != nil && Privacy.isHidden {
                     Capsule().fill(Color.secondary.opacity(0.35)).frame(width: 3, height: 6)
                         .frame(height: 11, alignment: .bottom)
                 } else if let value {
                     let weekMax = max(days.map(value).max() ?? 0, 1)
                     Capsule()
-                        .fill(isSelected ? Brand.tint(for: scheme) : Color.secondary.opacity(0.35))
+                        .fill(isSelected ? Brand.foreground(for: scheme) : Color.secondary.opacity(0.35))
                         .frame(width: 3, height: max(3, 11 * (value(day) / weekMax)))
                         .frame(height: 11, alignment: .bottom)
                         .opacity(value(day) > 0 ? 1 : 0.35)
                 } else if isToday {
                     // 今天：一个小绿点（全 App 只这一处绿点；选中时反色，仍然是一个圆点）
                     Circle()
-                        .fill(Brand.tint(for: scheme))
+                        .fill(isSelected ? Brand.foreground(for: scheme) : Brand.tint(for: scheme))
                         .frame(width: 4, height: 4)
                 } else if isMarked(day) {
                     Circle()
-                        .fill(isSelected ? Brand.tint(for: scheme) : Color.secondary)
+                        .fill(isSelected ? Brand.foreground(for: scheme) : Color.secondary)
                         .frame(width: 4, height: 4)
                 } else {
                     // 占位：有没有标记都不改变格高
@@ -159,7 +158,7 @@ struct WeekStrip: View {
             .background {
                 if isSelected {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(Brand.tint(for: scheme).opacity(scheme == .dark ? 0.20 : 0.12))
+                        .fill(Brand.tint(for: scheme))
                         .matchedGeometryEffect(id: "week-selection", in: activeDay)
                         .allowsHitTesting(false)
                 }
@@ -282,12 +281,12 @@ struct DayProgressRing: View {
     private var line: CGFloat { isToday ? 2.5 : 2 }
 
     private var trackColor: Color {
-        if selected { return Brand.color.opacity(0.28) }
+        if selected { return Brand.onColor.opacity(0.38) }
         return isToday ? Brand.color.opacity(0.24) : Color.secondary.opacity(0.20)
     }
 
     private var fillColor: Color {
-        Brand.color
+        selected ? Brand.onColor : Brand.color
     }
 
     var body: some View {
@@ -312,6 +311,7 @@ struct DayProgressRing: View {
 /// 一条日程/待办的紧凑标记，用在日历页
 struct ScheduleRow: View {
     let todo: TodoItem
+    var showDate = true
     var onEdit: (() -> Void)? = nil
     let onToggle: () -> Void
 
@@ -341,7 +341,7 @@ struct ScheduleRow: View {
                             .foregroundStyle(Ink.secondary)
                     }
 
-                    if let due = todo.dueDate {
+                    if showDate, let due = todo.dueDate {
                         Text(due.dayTitle + due.timeSuffix)
                             .font(.caption)
                             .monospacedDigit()

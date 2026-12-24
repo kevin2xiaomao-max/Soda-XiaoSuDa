@@ -625,10 +625,10 @@ struct TodayView: View {
                     aiRequest = AIRequest(seed: nil)
                 } label: {
                     HStack(spacing: 12) {
-                        Image(systemName: "sparkles").font(.title2.weight(.semibold))
-                            .foregroundStyle(Brand.color)
+                        Image(systemName: "sparkles").font(.title2.weight(.medium))
+                            .foregroundStyle(Color.primary)
                             .frame(width: 46, height: 46)
-                            .background(Brand.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+                            .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 14))
                         VStack(alignment: .leading, spacing: 4) {
                             Text("AI 中心").font(PaperType.headline).foregroundStyle(Color.primary)
                             Text("查账、试算增收或识别小票").font(.caption).foregroundStyle(Ink.secondary)
@@ -720,7 +720,7 @@ struct TodayView: View {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(ThemeSemantic.brand)
                             .accessibilityHidden(true)
                     }
-                    Text("\(done)/\(total)").font(PaperType.metric).monospacedDigit()
+                    Text(total == 0 ? "暂无" : "\(done)/\(total)").font(PaperType.metric).monospacedDigit()
                 }
                     .foregroundStyle(Color.primary).minimumScaleFactor(0.65).lineLimit(1)
                 HStack(spacing: 4) {
@@ -729,7 +729,7 @@ struct TodayView: View {
                         Capsule().fill(fill ? Brand.color : Color.secondary.opacity(0.18)).frame(height: 5)
                     }
                 }.accessibilityHidden(true)
-                Text("\(snap.agenda.count) 件待处理（含逾期）").font(.caption).foregroundStyle(Ink.secondary)
+                Text(snap.agenda.isEmpty ? "没有待处理事项" : "\(snap.agenda.count) 件待处理（含逾期）").font(.caption).foregroundStyle(Ink.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(16)

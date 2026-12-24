@@ -1,6 +1,6 @@
 import Foundation
 
-/// 品牌与版本：显示名一律从这里取，开发候选版 3.7.1。
+/// 品牌与版本：显示名一律从这里取，开发候选版 3.7.2。
 ///
 /// 只改「显示名」——数据存储键、钥匙串服务名、备份 JSON 的字段与版本号一个都不动，
 /// 老用户升级后账本、Key、备份文件照旧能用。
@@ -13,7 +13,7 @@ enum Soda {
     /// 开屏副标题
     static let tagline = "经营 · 助手 · RSS 新闻"
 
-    static let version = "3.7.1"
+    static let version = "3.7.2"
     /// 关于页那一行：Soda 小苏打 1.0.0
     static let versionLine = "\(name) \(version)"
 

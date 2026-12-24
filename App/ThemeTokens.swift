@@ -126,7 +126,7 @@ enum ThemeAppearance: String, CaseIterable, Identifiable, Hashable {
     var caption: String {
         switch self {
         case .system: "随手机的外观设置自动切换。"
-        case .light: "暖灰画布与纸白卡片。"
+        case .light: "浅灰背景，深色文字。"
         case .dark: "近黑画布与石墨卡片。"
         }
     }

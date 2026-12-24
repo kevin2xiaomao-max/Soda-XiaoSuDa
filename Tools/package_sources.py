@@ -12,7 +12,7 @@ for d in ['Tools','Docs','App','Shared','Extension']:
 data={n:(root/n).read_bytes() for n in sorted(names)}
 def write(label,items):
     sums=''.join(sha(b)+'  '+n+'\n' for n,b in items.items())
-    path=dest/('Soda-3.7.1-3702-'+label+'.zip')
+    path=dest/('Soda-3.7.2-3703-'+label+'.zip')
     with zipfile.ZipFile(path,'x',compression=zipfile.ZIP_DEFLATED) as z:
         for n,b in [*items.items(),('SHA256SUMS.txt',sums.encode())]:
             info=zipfile.ZipInfo(n,(2026,12,17,0,0,0))

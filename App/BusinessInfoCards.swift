@@ -98,18 +98,11 @@ struct BusinessBlankCard: View {
     let onAdd: () -> Void
 
     var body: some View {
-        BentoPanel {
-            CardLine(showsDivider: false) {
-                EmptyStateView(
-                    icon: "chart.bar",
-                    title: "还没有账目",
-                    message: "记一笔，收支、毛利和预算就有数了；没空打字就说一句。"
-                ) {
-                    Button("记一笔") { onAdd() }
-                        .buttonStyle(InkSolidButtonStyle())
-                }
-            }
-        }
+        VStack(alignment: .leading, spacing: 8) {
+            Label("这段时间还没有账目", systemImage: "chart.bar").font(.headline)
+            Text("记下第一笔收支，查看经营趋势。").font(.subheadline).foregroundStyle(.secondary)
+            Button("记一笔", action: onAdd).buttonStyle(InkSolidButtonStyle())
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(16).glassCard()
     }
 }
 

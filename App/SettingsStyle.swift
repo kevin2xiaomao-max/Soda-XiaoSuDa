@@ -3,11 +3,11 @@ import SwiftUI
 // MARK: - 设置页的列表外壳（本批：原生分组列表）
 //
 // 设置首页与二级页共用同一套模子：**系统 insetGrouped 分组列表**，底仍是全 App 的壁纸；
-// 行底用现有令牌实色 `Paper.card`，分隔线走 `Paper.hairline` 的同色系；
+// 行底用现有令牌实色 `Paper.card`，分隔线隐藏；
 // 不给每行套玻璃胶囊（本批只重整入口与分组，主题 / 材质留到 T 段）。
 
 extension View {
-    /// 设置列表的一行：现有令牌实色行底 + 现有分隔线
+    /// 设置列表的一行：使用组内留白代替横线
     func settingsRow() -> some View {
         modifier(PaperSettingsRowModifier())
     }
@@ -25,7 +25,8 @@ private struct PaperSettingsRowModifier: ViewModifier {
         content
             .foregroundStyle(palette.textPrimary)
             .listRowBackground(palette.surface)
-            .listRowSeparatorTint(palette.separator.opacity(0.7))
+            .listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
     }
 }
 
@@ -38,6 +39,7 @@ private struct PaperSettingsListModifier: ViewModifier {
         content
             .listStyle(.insetGrouped)
             .listSectionSpacing(SodaSpacing.module)
+            .listSectionSeparator(.hidden)
             .scrollContentBackground(.hidden)
             .foregroundStyle(palette.textPrimary)
             .background { palette.background.ignoresSafeArea() }
