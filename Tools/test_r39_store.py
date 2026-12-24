@@ -50,7 +50,6 @@ enum SimulatedFailure: Error { case disk }
         }
         precondition(!SaveHelper.batch(db, "rollback", commit: { _ in throw SimulatedFailure.disk }, change: insert))
         let empty = try db.fetch(request)
-        FileHandle.standardError.write(Data("AFTER-ROLLBACK \(empty.count) \(db.hasChanges) \(owner.entries.count)\\n".utf8))
         precondition(empty.isEmpty && !db.hasChanges)
         precondition(SaveHelper.batch(db, "retry", change: insert))
         let rows = try db.fetch(request)
