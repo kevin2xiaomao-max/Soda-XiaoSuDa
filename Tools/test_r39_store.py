@@ -22,8 +22,8 @@ def program():
         cut('Undo','struct UndoBanner:', 'private struct UndoInset'),
         cut('Undo','struct EntrySnapshot','struct DeliverySnapshot'),
         cut('Undo','@MainActor\nenum Settlement'),
-        'enum AlertPresenter { static func present(title: String, message: String) { FileHandle.standardError.write(Data("ALERT \(title) \(message)\n".utf8)) } }',
-        'enum SaveHelper { static func report(what: String, error: Error) { FileHandle.standardError.write(Data("SAVE-FAIL \(what) \(error)\n".utf8)) }',
+        'enum AlertPresenter { static func present(title: String, message: String) { FileHandle.standardError.write(Data("ALERT \(title) \(message)\\n".utf8)) } }',
+        'enum SaveHelper { static func report(what: String, error: Error) { FileHandle.standardError.write(Data("SAVE-FAIL \(what) \(error)\\n".utf8)) }',
         cut('SaveHelper','static func transaction(', '    /// 待办状态'),
         cut('SaveHelper','static func batch(', '    /// 一批写入')+'}',
         r'''
@@ -50,7 +50,7 @@ enum SimulatedFailure: Error { case disk }
         }
         precondition(!SaveHelper.batch(db, "rollback", commit: { _ in throw SimulatedFailure.disk }, change: insert))
         let empty = try db.fetch(request)
-        FileHandle.standardError.write(Data("AFTER-ROLLBACK \(empty.count) \(db.hasChanges) \(owner.entries.count)\n".utf8))
+        FileHandle.standardError.write(Data("AFTER-ROLLBACK \(empty.count) \(db.hasChanges) \(owner.entries.count)\\n".utf8))
         precondition(empty.isEmpty && !db.hasChanges)
         precondition(SaveHelper.batch(db, "retry", change: insert))
         let rows = try db.fetch(request)
