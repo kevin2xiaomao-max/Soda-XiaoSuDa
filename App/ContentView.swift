@@ -162,7 +162,7 @@ struct ContentView: View {
         // Paper dock 的独立新建按钮打开现有新建菜单。
     }
 
-    var body: some View {
+    private var stage2: some View {
         AnyView(stage1)
         .sheet(isPresented: $showingCreate, onDismiss: runPendingCreate) {
             if reduceMotion || !motionQuality.animates {
@@ -186,6 +186,10 @@ struct ContentView: View {
         .sheet(isPresented: $createAI, onDismiss: finishQuickAction) {
             AIView(mode: .assistant, seed: nil).paperPresentation(inherited: scheme)
         }
+    }
+
+    var body: some View {
+        AnyView(stage2)
         // 账本降级（磁盘库打不开、退回内存库）就在顶上说明一句。
         // 不走 AlertPresenter：启动期不弹系统 alert（见 SaveHelper）
         .overlay(alignment: .top) {
